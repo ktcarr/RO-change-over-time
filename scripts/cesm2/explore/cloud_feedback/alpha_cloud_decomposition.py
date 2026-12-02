@@ -49,6 +49,7 @@ def _(mo):
     `consolidated/flux_anom_with_clearsky.nc` (`fsns`, `fsnsc`).
 
     **Output**: `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_over_time.pdf`,
+    `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_over_time_levels.pdf`,
     `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_by_month.pdf` (and
     `.png`).
     """
@@ -124,7 +125,11 @@ def _(src):
         cldmed="Mid",
         cldhgh="High",
         resid="Residual",
+        recon="Low + mid + high",
     )
+
+    ## parts in the by-month figure
+    PARTS_BY_MONTH = ["total", "cldlow", "cldmed", "cldhgh", "resid"]
 
     ## colors: magenta for the total, so it stands out from the near-black low
     ## cloud ("magenta", not "m": seaborn's palette remaps "m" to pink);
@@ -136,6 +141,9 @@ def _(src):
     COLORS["total"] = "magenta"
     COLORS["resid"] = "0.6"
 
+    ## black for the reconstruction (the sum of the three levels)
+    COLORS["recon"] = "k"
+
     ## years marked on the time axis, and the year marked with a line
     XTICKS = [1870, 2010, 2080]
     XLINES = [2010]
@@ -143,6 +151,7 @@ def _(src):
         COLORS,
         H_ML,
         LABELS,
+        PARTS_BY_MONTH,
         REF_YEAR,
         REMOVE_MEDIAN,
         SEASONS,
@@ -294,9 +303,13 @@ def _(H_ML, T_scale, data, np, parts, parts_ref, src, xr):
     for _name, _F in parts_ref.items():
         alpha_ref[_name] = fit_part(_F)
 
-    ## check: the parts add up to the total
-    _sum = alpha["cldlow"] + alpha["cldmed"] + alpha["cldhgh"] + alpha["resid"]
-    print("max |sum of parts - total|:", float(abs(_sum - alpha["total"]).max()))
+    ## reconstruction: the sum of the three levels' parts (also with k fixed)
+    alpha["recon"] = alpha["cldlow"] + alpha["cldmed"] + alpha["cldhgh"]
+    alpha_ref["recon"] = alpha_ref["cldlow"] + alpha_ref["cldmed"] + alpha_ref["cldhgh"]
+
+    ## check: reconstruction plus residual is the total
+    _err = abs(alpha["recon"] + alpha["resid"] - alpha["total"]).max()
+    print("max |reconstruction + residual - total|:", float(_err))
     return alpha, alpha_ref
 
 
@@ -306,59 +319,135 @@ def _(mo):
         r"""
     ## Over time
 
-    Linear (top) and quadratic (bottom) coefficients, averaged over the calendar
-    months of each season (columns). Solid: the parts; dashed: each level's part
-    with $k$ held at 1870.
+    Two figures: the total, the reconstruction (low + mid + high) and the residual;
+    then the three levels. Linear (top) and quadratic (bottom) coefficients,
+    averaged over the calendar months of each season (columns), as the **change
+    since the 1870 window**. Solid: the parts; dashed: with $k$ held at 1870 (which
+    start from the same value, so also from 0).
     """
     )
     return
 
 
 @app.cell
-def _(COLORS, LABELS, SEASONS, XLINES, XTICKS, alpha, alpha_ref, plt, src):
-    ## one row per coefficient, one column per season
-    _fig, _axs = plt.subplots(
-        2, 2, figsize=(7, 5), sharex=True, sharey="row", layout="constrained"
-    )
+def _(
+    COLORS,
+    LABELS,
+    REF_YEAR,
+    SEASONS,
+    XLINES,
+    XTICKS,
+    alpha,
+    alpha_ref,
+    plt,
+    src,
+):
+    def plot_change(names, names_ref):
+        """
+        Change since the reference window of some parts of alpha_cloud, over time,
+        for each season.
 
-    ## row labels
-    _ylabels = dict(
-        T1=r"Lin. $\alpha$ (yr$^{-1}$)", T2=r"Quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)"
-    )
+        Args:
+            - names (list of str): parts to draw solid (keys of alpha)
+            - names_ref (list of str): parts to also draw dashed, with k held at
+              the reference window (keys of alpha_ref)
 
-    ## loop over rows (coefficients) and columns (seasons)
-    for _i, _param in enumerate(["T1", "T2"]):
-        for _j, (_season, _months) in enumerate(SEASONS.items()):
-            _ax = _axs[_i, _j]
+        Returns:
+            - fig (matplotlib Figure): 2 rows (linear, quadratic) x 1 column per
+              season
+        """
 
-            ## each part, averaged over the season's months, dims (year,)
-            for _name in LABELS:
-                _x = alpha[_name].sel(param=_param, cycle=_months).mean("cycle")
-                _ax.plot(_x.year, _x, c=COLORS[_name], label=LABELS[_name])
+        ## change since the reference window of one part, averaged over months
+        def get_change(x, param, months):
+            """
+            Seasonal mean of one coefficient, minus its value in REF_YEAR.
 
-            ## each level with k at the reference window (dashed)
-            for _name in src.data.CLOUD_VARNAMES:
-                _x = alpha_ref[_name].sel(param=_param, cycle=_months).mean("cycle")
-                _ax.plot(_x.year, _x, c=COLORS[_name], ls="--", lw=1)
+            Args:
+                - x (xr.DataArray): coefficients, dims (year, cycle, param)
+                - param (str): coefficient ("T1" or "T2")
+                - months (list of int): calendar months (1-12) to average over
 
-            ## zero line; season as the column title
-            _ax.axhline(0, ls="--", c="k", lw=0.8)
-            if _i == 0:
-                _ax.set_title(_season)
+            Returns:
+                - dx (xr.DataArray): change, dims (year,)
+            """
 
-        ## row label
-        _axs[_i, 0].set_ylabel(_ylabels[_param])
+            ## seasonal mean of the coefficient, dims (year,)
+            x_mean = x.sel(param=param, cycle=months).mean("cycle")
 
-    ## year ticks and the 2010 line
-    src.utils.add_vticks(_axs.ravel(), xticks=XTICKS, xlines=XLINES)
+            ## minus the reference window's value
+            return x_mean - x_mean.sel(year=REF_YEAR)
 
-    ## legend outside, to the right of the top row
-    _axs[0, 1].legend(loc="upper left", bbox_to_anchor=(1.02, 1), fontsize="small")
+        ## one row per coefficient, one column per season
+        fig, axs = plt.subplots(
+            2, 2, figsize=(7, 5), sharex=True, sharey="row", layout="constrained"
+        )
 
-    ## save
+        ## row labels
+        ylabels = dict(
+            T1=r"$\Delta$ lin. $\alpha$ (yr$^{-1}$)",
+            T2=r"$\Delta$ quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)",
+        )
+
+        ## loop over rows (coefficients) and columns (seasons)
+        for i, param in enumerate(["T1", "T2"]):
+            for j, (season, months) in enumerate(SEASONS.items()):
+                ax = axs[i, j]
+
+                ## each part (solid)
+                for name in names:
+                    dx = get_change(alpha[name], param, months)
+                    ax.plot(dx.year, dx, c=COLORS[name], label=LABELS[name])
+
+                ## the same with k held at the reference window (dashed)
+                for name in names_ref:
+                    dx = get_change(alpha_ref[name], param, months)
+                    ax.plot(dx.year, dx, c=COLORS[name], ls="--", lw=1)
+
+                ## zero line; season as the column title
+                ax.axhline(0, ls="--", c="k", lw=0.8)
+                if i == 0:
+                    ax.set_title(season)
+
+            ## row label
+            axs[i, 0].set_ylabel(ylabels[param])
+
+        ## year ticks and the 2010 line
+        src.utils.add_vticks(axs.ravel(), xticks=XTICKS, xlines=XLINES)
+
+        ## legend outside, to the right of the top row
+        axs[0, 1].legend(loc="upper left", bbox_to_anchor=(1.02, 1), fontsize="small")
+
+        return fig
+
+    return (plot_change,)
+
+
+@app.cell
+def _(plot_change, src):
+    ## total, reconstruction and residual; reconstruction also with k fixed
+    _fig = plot_change(["total", "recon", "resid"], ["recon"])
+
+    ## save PDF and PNG
     src.plot.save_fig(
         _fig,
         "alpha_cloud_decomposition_over_time",
+        subdir="cloud_feedback/figs",
+        png=True,
+    )
+    _fig
+    return
+
+
+@app.cell
+def _(plot_change, src):
+    ## the three levels, also with k fixed
+    _levels = src.data.CLOUD_VARNAMES
+    _fig = plot_change(_levels, _levels)
+
+    ## save PDF and PNG
+    src.plot.save_fig(
+        _fig,
+        "alpha_cloud_decomposition_over_time_levels",
         subdir="cloud_feedback/figs",
         png=True,
     )
@@ -380,7 +469,7 @@ def _(mo):
 
 
 @app.cell
-def _(COLORS, LABELS, YEARS, alpha, plt, src):
+def _(COLORS, LABELS, PARTS_BY_MONTH, YEARS, alpha, plt, src):
     ## one row per coefficient, one column per window
     _fig, _axs = plt.subplots(
         2, 3, figsize=(8.5, 5), sharex=True, sharey="row", layout="constrained"
@@ -397,7 +486,7 @@ def _(COLORS, LABELS, YEARS, alpha, plt, src):
             _ax = _axs[_i, _j]
 
             ## each part by calendar month
-            for _name in LABELS:
+            for _name in PARTS_BY_MONTH:
                 _x = alpha[_name].sel(param=_param, year=_y)
                 _ax.plot(_x.cycle, _x, c=COLORS[_name], label=LABELS[_name])
 
