@@ -129,3 +129,66 @@ def test_get_3month_means():
     ## NDJ, FMA, MJJ, ASO means: 1, 4, 7, 10, minus 5.5
     np.testing.assert_allclose(x_3mo, [-4.5, -1.5, 1.5, 4.5])
     assert list(x_3mo.time.dt.month.values) == [11, 2, 5, 8]
+
+
+def test_load_F_clearsky_and_cloud_signs(monkeypatch):
+    """
+    load_F keeps fsnsc's sign (positive into the ocean, like fsns) and builds
+    the cloud effect swcre as fsns - fsnsc. Uses stand-in region averages, so
+    it reads no data; it checks the sign logic, not the files.
+    """
+
+    ## stand-in region averages: all-sky 200, clear-sky 250 W/m^2 (clouds block 50)
+    fake = dict(fsns=200.0, fsnsc=250.0)
+
+    ## the stand-in replaces the EOF reconstruction
+    def fake_region_avg(varname, region="34"):
+        """
+        Stand-in for src.data.load_region_avg: a constant flux.
+
+        Args:
+            - varname (str): "fsns" or "fsnsc"
+            - region (str): ignored
+
+        Returns:
+            - x (xr.DataArray): the flux (W/m^2), dims (time,), length 1
+        """
+        return xr.DataArray([fake[varname]], dims="time")
+
+    monkeypatch.setattr(src.data, "load_region_avg", fake_region_avg)
+
+    ## clear-sky shortwave keeps CESM's sign (positive downward)
+    np.testing.assert_allclose(src.data.load_F("fsnsc", region="3"), [250.0])
+
+    ## cloud effect: all-sky minus clear-sky, negative when clouds block sunlight
+    np.testing.assert_allclose(src.data.load_F("swcre", region="3"), [-50.0])
+
+
+def test_cloud_fractions_and_cloud_effect_in_forced_data():
+    """
+    The cloud fractions load through load_eofs, and the forced (ensemble-mean)
+    values over Niño 3 in 1850-1859 are plausible: fractions between 0 and 1,
+    and less shortwave reaching the surface with clouds than without
+    (fsns - fsnsc < 0). Reads only the forced scores of those 10 years; it
+    can't catch problems in the anomalies or in later years. Needs DATA_FP
+    (Casper, the repo's envs).
+    """
+
+    ## forced scores and patterns of the cloud fractions and shortwave fluxes
+    varnames = src.data.CLOUD_VARNAMES + ["fsns", "fsnsc"]
+    forced, _ = src.data.load_eofs(varnames)
+
+    ## the first ten years only
+    forced = forced.sel(time=slice("1850-01-01", "1859-12-31"))
+
+    ## Niño 3 averages, dims (time,)
+    nino3 = src.utils.reconstruct_wrapper(forced, fn=src.utils.get_nino3).load()
+
+    ## each cloud fraction lies between 0 and 1, and is not all zero
+    for varname in src.data.CLOUD_VARNAMES:
+        assert (nino3[varname] >= 0).all() and (nino3[varname] <= 1).all()
+        assert nino3[varname].mean() > 0.01
+
+    ## clouds block sunlight: the cloud effect is negative in every month (W/m^2)
+    swcre = nino3["fsns"] - nino3["fsnsc"]
+    assert (swcre < 0).all()

@@ -15,6 +15,13 @@ import src.utils
 ## observational datasets from the CESM Climate Variability Diagnostics Package
 CVDP_OBS_FP = pathlib.Path("/glade/campaign/cgd/cas/asphilli/CVDP-OBS")
 
+## surface flux components in consolidated/flux_{forced,anom}_with_clearsky.nc:
+## net shortwave, net longwave, latent heat, and clear-sky net shortwave
+FLUX_VARNAMES = ["fsns", "flns", "lhflx", "fsnsc"]
+
+## low, mid, and high cloud fractions (0-1) in consolidated/cldfrac_{forced,anom}.nc
+CLOUD_VARNAMES = ["cldlow", "cldmed", "cldhgh"]
+
 
 def load_total(varnames):
     """
@@ -205,9 +212,10 @@ def load_eofs(varnames):
 
     Args:
         - varnames (list of str): variables in consolidated/{forced,anom}.nc
-          (e.g. "sst", "pr", "nhf") or in
-          consolidated/flux_{forced,anom}_with_clearsky.nc ("fsns", "flns",
-          "lhflx", "fsnsc"); CESM's units and sign conventions (see load_F)
+          (e.g. "sst", "pr", "nhf"), in
+          consolidated/flux_{forced,anom}_with_clearsky.nc (FLUX_VARNAMES), or
+          in consolidated/cldfrac_{forced,anom}.nc (CLOUD_VARNAMES); CESM's
+          units and sign conventions (see load_F; cloud fractions are 0-1)
 
     Returns:
         - forced (xr.Dataset): for each name, the scores (time, mode) and the
@@ -215,18 +223,22 @@ def load_eofs(varnames):
         - anom (xr.Dataset): same, with scores (member, time, mode)
     """
 
-    ## surface flux components are in their own files
+    ## surface flux components and cloud fractions are in their own files
     forced_main, anom_main = src.utils.load_consolidated()
     forced_flux, anom_flux = src.utils.load_flux_data()
+    forced_cloud, anom_cloud = src.utils.load_cloud_data()
 
     ## each variable's scores and patterns, from the file that has it
     forced_list = []
     anom_list = []
     for varname in varnames:
         names = [varname, f"{varname}_comp"]
-        if varname in ["fsns", "flns", "lhflx", "fsnsc"]:
+        if varname in FLUX_VARNAMES:
             forced_list.append(forced_flux[names])
             anom_list.append(anom_flux[names])
+        elif varname in CLOUD_VARNAMES:
+            forced_list.append(forced_cloud[names])
+            anom_list.append(anom_cloud[names])
         else:
             forced_list.append(forced_main[names])
             anom_list.append(anom_main[names])
@@ -244,9 +256,9 @@ def load_region_avg(varname, region="34"):
     reconstructed from the consolidated (EOF-compressed) fields.
 
     Args:
-        - varname (str): a variable in consolidated/anom.nc (e.g. "sst", "nhf")
-          or in consolidated/flux_anom_with_clearsky.nc ("fsns", "flns",
-          "lhflx", "fsnsc"); fluxes keep CESM's sign conventions (see load_F)
+        - varname (str): a variable in consolidated/anom.nc (e.g. "sst", "nhf"),
+          a flux component (FLUX_VARNAMES), or a cloud fraction
+          (CLOUD_VARNAMES); fluxes keep CESM's sign conventions (see load_F)
         - region (str): "3" (Niño 3), "34" (Niño 3.4), or "4" (Niño 4)
 
     Returns:
@@ -280,25 +292,35 @@ def load_F(varname="nhf", region="34"):
 
     Args:
         - varname (str): "nhf" (net surface heat flux, from consolidated/anom.nc),
-          or one of its components from consolidated/flux_anom_with_clearsky.nc:
-          "fsns" (net shortwave), "flns" (net longwave), "lhflx" (latent heat)
+          one of its components from consolidated/flux_anom_with_clearsky.nc:
+          "fsns" (net shortwave), "flns" (net longwave), "lhflx" (latent heat),
+          "fsnsc" (clear-sky net shortwave), or "swcre" (surface shortwave cloud
+          effect, fsns - fsnsc: the shortwave the clouds add, negative when they
+          block sunlight)
         - region (str): "3", "34", or "4" (see load_region_avg)
 
     Returns:
         - F (xr.DataArray): anomalies, W m^-2, dims (member, time)
     """
 
-    ## sign that makes the flux positive into the ocean: CESM's FLNS and LHFLX
-    ## are positive upward (nhf = fsns - flns - lhflx - shflx)
-    if varname in ["nhf", "fsns"]:
-        sign = 1
-    elif varname in ["flns", "lhflx"]:
-        sign = -1
-    else:
-        raise ValueError(f"unknown flux varname: {varname}")
+    ## the cloud effect is not stored: it is the all-sky minus the clear-sky
+    ## shortwave (both positive into the ocean)
+    if varname == "swcre":
+        F = load_F("fsns", region=region) - load_F("fsnsc", region=region)
 
-    ## flux anomaly averaged over the region, positive into the ocean
-    F = sign * load_region_avg(varname, region=region)
+    else:
+        ## sign that makes the flux positive into the ocean: CESM's FSNS and
+        ## FSNSC are positive downward, FLNS and LHFLX positive upward
+        ## (nhf = fsns - flns - lhflx - shflx)
+        if varname in ["nhf", "fsns", "fsnsc"]:
+            sign = 1
+        elif varname in ["flns", "lhflx"]:
+            sign = -1
+        else:
+            raise ValueError(f"unknown flux varname: {varname}")
+
+        ## flux anomaly averaged over the region, positive into the ocean
+        F = sign * load_region_avg(varname, region=region)
 
     return F
 
@@ -313,7 +335,8 @@ def load_Q(H=50, varname="nhf", region="34"):
 
     Args:
         - H (float): mixed-layer depth (m)
-        - varname (str): "nhf", "fsns", "flns", or "lhflx" (see load_F)
+        - varname (str): "nhf", "fsns", "flns", "lhflx", "fsnsc", or "swcre" (see
+          load_F)
         - region (str): "3", "34", or "4" (see load_region_avg)
 
     Returns:
