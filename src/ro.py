@@ -654,6 +654,44 @@ def fit_alpha(T, Q, cycle):
     return alpha
 
 
+def get_alpha_at(alpha, data, n_sigma, t_var="T_3"):
+    """
+    A cubic feedback (from fit_alpha) for an anomaly of a given size, in each
+    window and calendar month: alpha(T) = alpha_1 + alpha_2 T + alpha_3 T^2, with
+    T set to n_sigma standard deviations of T for that calendar month, as in
+    get_R_at.
+
+    Args:
+        - alpha (xr.DataArray): coefficients, dims (year, cycle, param), with
+          param = R_PARAMS (from fit_alpha); cycle in calendar-month order
+        - data (xr.Dataset): the data alpha was fitted to, dims (member, year,
+          time) (from load_ro_data)
+        - n_sigma (float): anomaly size, in standard deviations (e.g. 1.5 for
+          warm, -1.5 for cold, 0 for the linear feedback alpha_1)
+        - t_var (str): name of the T variable in data
+
+    Returns:
+        - alpha_T (xr.DataArray): feedback (units of alpha), dims (year, cycle)
+    """
+
+    ## standard deviation of T for each calendar month and window, then the
+    ## average over windows (so the anomaly size is the same in every window)
+    sigma_T = data[t_var].groupby("time.month").std(["time", "member"]).mean("year")
+
+    ## match alpha's coordinate for the seasonal cycle
+    sigma_T = sigma_T.rename({"month": "cycle"}).assign_coords(cycle=alpha["cycle"])
+
+    ## anomaly size for each calendar month
+    T = n_sigma * sigma_T
+
+    ## feedback on an anomaly of size T
+    alpha_T = (
+        alpha.sel(param="T1") + alpha.sel(param="T2") * T + alpha.sel(param="T3") * T**2
+    )
+
+    return alpha_T.drop_vars("param", errors="ignore")
+
+
 def get_harmonics(month, ac_order=3):
     """
     Seasonal-cycle basis functions like the RO's: 1, cos(k w t), sin(k w t) for

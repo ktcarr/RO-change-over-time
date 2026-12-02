@@ -474,3 +474,34 @@ def test_fit_window_bound():
     R3 = fits["NROT_Lac"].sel(nro_form="T3")
     assert float(R3.max()) <= 1e-8
     assert "T3_bound_months" in fits
+
+
+def test_get_alpha_at():
+    """
+    alpha(T) = alpha_1 + alpha_2 T + alpha_3 T^2 at T = n_sigma * a(month), with
+    the synthetic T of make_fits_and_data (standard deviation a(month)).
+    """
+
+    ## synthetic data; the fits are not needed
+    _, data, a = make_fits_and_data()
+
+    ## constant coefficients 0.4, -0.2, 0.1 in both windows, dims (year, cycle, param)
+    coords = dict(year=[1870, 1880], cycle=np.arange(12) / 12, param=src.ro.R_PARAMS)
+    values = np.broadcast_to([0.4, -0.2, 0.1], (2, 12, 3))
+    alpha = xr.DataArray(values, coords=coords)
+
+    ## feedback on a cold (-1.5 sigma) anomaly
+    alpha_T = src.ro.get_alpha_at(alpha, data, n_sigma=-1.5)
+
+    ## expected: the same in both windows
+    T = -1.5 * a
+    expected = 0.4 - 0.2 * T + 0.1 * T**2
+
+    ## check dims and values in each window
+    assert set(alpha_T.dims) == {"year", "cycle"}
+    np.testing.assert_allclose(alpha_T.sel(year=1870).values, expected)
+    np.testing.assert_allclose(alpha_T.sel(year=1880).values, expected)
+
+    ## at T = 0, the feedback is the linear coefficient
+    alpha_0 = src.ro.get_alpha_at(alpha, data, n_sigma=0)
+    np.testing.assert_allclose(alpha_0.values, 0.4)

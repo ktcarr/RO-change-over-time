@@ -5,3 +5,4 @@ Run from `scripts/cesm2` (`MPLBACKEND=Agg ../../envs/bin/python explore/cloud_fe
 figures go to `SAVE_FP/cloud_feedback/`.
 
 - `cloud_climatology.py`: change in the forced cloud fraction climatology (Jun–Dec, 5°S–5°N) over the RO windows, with the change in the zonal SST gradient.
+- `sw_clearsky_cloud.py`: the shortwave feedback α_SW over Niño 3 split into clear-sky and cloud parts, for warm, neutral and cold anomalies, over time and by calendar month.

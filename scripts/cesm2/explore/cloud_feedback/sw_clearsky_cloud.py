@@ -1,0 +1,296 @@
+import marimo
+
+__generated_with = "0.25.1"
+app = marimo.App()
+
+
+@app.cell
+def _():
+    import marimo as mo
+
+    return (mo,)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    # Shortwave feedback: clear-sky and cloud parts (CESM2)
+
+    Issue #3 (cloud feedback analysis). Splits ENSO's shortwave feedback
+    $\alpha_\text{SW}$ over Niño 3 into the part from clear-sky shortwave and the
+    part from clouds, in each 40-year window of the RO fits (centered every 10
+    years, 1870-2080).
+
+    - **Fluxes** (Niño 3 average, anomalies from the ensemble mean, positive into the
+      ocean): all-sky net shortwave `fsns`; clear-sky net shortwave `fsnsc` (the
+      shortwave if there were no clouds); the cloud effect `swcre` = `fsns` - `fsnsc`
+      (negative where clouds block sunlight).
+    - **Feedback** $\alpha$: each flux $F$ is converted to the warming rate it gives a
+      50 m mixed layer, $Q = F / (\rho c_p H)$, and divided by the standard deviation
+      of $T$ (the Niño 3 SST index), like $dT/dt$ in the RO. In each window and
+      calendar month, the cubic fit $Q = -(\alpha_1 T + \alpha_2 T^2 + \alpha_3 T^3)$
+      (least squares, pooling the 100 members and 40 years; `src.ro.fit_alpha`) gives
+      the feedback $\alpha(T) = \alpha_1 + \alpha_2 T + \alpha_3 T^2$, in yr$^{-1}$.
+      Positive $\alpha$ damps $T$. Same fit and data preparation as
+      `fig:RO-experiments_alpha` (each window's median removed for each calendar
+      month).
+    - **Warm, neutral, cold**: $\alpha(T)$ at $T = +1.5\sigma$, $0$, $-1.5\sigma$,
+      where $\sigma$ is the standard deviation of $T$ for that calendar month
+      (averaged over windows), as in `fig:gr-over-time`. At $T = 0$ it is the linear
+      feedback $\alpha_1$.
+    - The fit is linear in the flux, so $\alpha_\text{SW} = \alpha_\text{clear} +
+      \alpha_\text{cloud}$ up to the median removal (the median of a difference is not
+      the difference of the medians); the check below gives the size of the mismatch.
+
+    **Inputs** (under `DATA_FP/cesm`): `Th_anom.nc` (Niño 3 index),
+    `consolidated/flux_anom_with_clearsky.nc` (`fsns`, `fsnsc`).
+
+    **Output**: `SAVE_FP/cloud_feedback/sw_clearsky_cloud_over_time.pdf`,
+    `SAVE_FP/cloud_feedback/sw_clearsky_cloud_by_month.pdf`.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Imports
+    """)
+    return
+
+
+@app.cell
+def _():
+    ## arrays and labelled arrays
+    import numpy as np
+    import xarray as xr
+
+    ## plotting and plotting style
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+
+    ## this project's modules: plotting, RO data and feedback fits
+    import src.plot
+    import src.ro
+
+    ## older general utilities (axis limits, vertical lines)
+    import src.utils
+
+    ## plotting style used for the paper figures; "r" and "b" are the
+    ## colorblind palette's red and blue
+    sns.set(rc={"axes.facecolor": "white", "axes.grid": False}, palette="colorblind")
+    return np, plt, src, xr
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Settings
+    """)
+    return
+
+
+@app.cell
+def _():
+    ## mixed-layer depth (m) for converting the fluxes to warming rates
+    H_ML = 50
+
+    ## anomaly size for warm and cold events, in standard deviations
+    N_SIGMA = 1.5
+
+    ## fluxes: all-sky shortwave, clear-sky shortwave, cloud effect
+    FLUX_TYPES = ["fsns", "fsnsc", "swcre"]
+    LABELS = dict(fsns="All-sky SW", fsnsc="Clear-sky SW", swcre="Cloud SW effect")
+
+    ## anomaly sizes (in N_SIGMA units), their names and colors
+    CASES = dict(warm=1, neutral=0, cold=-1)
+    COLORS = dict(warm="r", neutral="k", cold="b")
+
+    ## windows shown in the by-month figure
+    YEARS = [1870, 2010, 2080]
+
+    ## years marked on the time axis, and the year marked with a line
+    XTICKS = [1870, 2010, 2080]
+    XLINES = [2010]
+    return (
+        CASES,
+        COLORS,
+        FLUX_TYPES,
+        H_ML,
+        LABELS,
+        N_SIGMA,
+        XLINES,
+        XTICKS,
+        YEARS,
+    )
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Fit the feedbacks
+    """)
+    return
+
+
+@app.cell
+def _(FLUX_TYPES, H_ML, np, src, xr):
+    ## windowed, non-dimensional T (Niño 3), dims (member, year, time)
+    data, T_scale = src.ro.load_ro_data(t_var="T_3")
+
+    ## shortwave fluxes over Niño 3 in the same units and windows as dT/dt
+    Q = src.ro.load_ro_flux_data(T_scale, flux_types=FLUX_TYPES, H=H_ML)
+
+    ## label the 12 fits by calendar month (1-12)
+    cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
+
+    ## feedback of each flux: alpha_1, alpha_2, alpha_3, dims (year, cycle, param)
+    alpha = dict()
+    for _flux_type in FLUX_TYPES:
+        alpha[_flux_type] = src.ro.fit_alpha(data["T_3"], Q[_flux_type], cycle=cycle)
+    return alpha, data
+
+
+@app.cell
+def _(alpha, mo, np):
+    ## mismatch of the split: all-sky minus (clear-sky + cloud), each coefficient
+    _mismatch = alpha["fsns"] - (alpha["fsnsc"] + alpha["swcre"])
+
+    ## largest mismatch, against the largest all-sky coefficient (yr^-1)
+    _max_mismatch = float(np.abs(_mismatch).max())
+    _max_alpha = float(np.abs(alpha["fsns"]).max())
+
+    ## report
+    mo.md(
+        f"Largest |α_SW − (α_clear + α_cloud)| over windows, months and "
+        f"coefficients: {_max_mismatch:.2e} yr⁻¹ (largest |α_SW| coefficient: "
+        f"{_max_alpha:.2f} yr⁻¹)."
+    )
+    return
+
+
+@app.cell
+def _(CASES, FLUX_TYPES, N_SIGMA, alpha, data, src, xr):
+    ## feedback on warm, neutral and cold anomalies, dims (case, year, cycle)
+    alpha_at = xr.Dataset()
+    for _flux_type in FLUX_TYPES:
+        _cases = []
+        for _case, _sign in CASES.items():
+            _cases.append(
+                src.ro.get_alpha_at(alpha[_flux_type], data, n_sigma=_sign * N_SIGMA)
+            )
+        alpha_at[_flux_type] = xr.concat(_cases, dim="case")
+    alpha_at = alpha_at.assign_coords(case=list(CASES))
+    return (alpha_at,)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Over time
+
+    Each panel: one flux's feedback on warm, neutral and cold anomalies, averaged
+    over the 12 calendar months.
+    """)
+    return
+
+
+@app.cell
+def _(
+    CASES,
+    COLORS,
+    FLUX_TYPES,
+    LABELS,
+    N_SIGMA,
+    XLINES,
+    XTICKS,
+    alpha_at,
+    plt,
+    src,
+):
+    ## annual mean of the monthly feedbacks, dims (case, year)
+    _alpha_ann = alpha_at.mean("cycle")
+
+    ## one panel per flux, one curve per anomaly size
+    _fig, _axs = plt.subplots(1, 3, figsize=(7.5, 2.5), layout="constrained")
+    for _ax, _flux_type in zip(_axs, FLUX_TYPES):
+        for _case, _sign in CASES.items():
+            _label = rf"$T={_sign * N_SIGMA:+g}\sigma$" if _sign else "$T=0$"
+            _ax.plot(
+                _alpha_ann.year,
+                _alpha_ann[_flux_type].sel(case=_case),
+                c=COLORS[_case],
+                label=_label,
+            )
+
+        ## title and zero line
+        _ax.set_title(LABELS[_flux_type])
+        _ax.axhline(0, ls="--", c="k", lw=0.8)
+
+    ## same y-limits in every panel; y-label on the first, legend on the last
+    src.utils.set_lims(_axs)
+    _axs[0].set_ylabel(r"Feedback $\alpha$ (yr$^{-1}$)")
+    _axs[-1].legend(fontsize=8)
+
+    ## year ticks and the 2010 line
+    src.utils.add_vticks(_axs, xticks=XTICKS, xlines=XLINES)
+
+    ## save
+    src.plot.save_fig(_fig, "sw_clearsky_cloud_over_time", subdir="cloud_feedback")
+    _fig
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## By calendar month
+
+    Rows: warm and cold anomalies ($\pm 1.5\sigma$); columns: fluxes; one curve per
+    window (1870, 2010, 2080).
+    """)
+    return
+
+
+@app.cell
+def _(FLUX_TYPES, LABELS, N_SIGMA, YEARS, alpha_at, plt, src):
+    ## rows: warm, cold; columns: fluxes
+    _fig, _axs = plt.subplots(2, 3, figsize=(7.5, 4.5), layout="constrained")
+    for _i, _case in enumerate(["warm", "cold"]):
+        for _j, _flux_type in enumerate(FLUX_TYPES):
+            _ax = _axs[_i, _j]
+
+            ## one curve per window
+            for _y in YEARS:
+                _ax.plot(
+                    alpha_at.cycle,
+                    alpha_at[_flux_type].sel(case=_case, year=_y),
+                    label=_y,
+                )
+
+            ## zero line, month ticks
+            _ax.axhline(0, ls="--", c="k", lw=0.8)
+            _ax.set_xticks([1, 4, 7, 10], ["Jan", "Apr", "Jul", "Oct"])
+
+            ## column titles on the top row
+            if _i == 0:
+                _ax.set_title(LABELS[_flux_type])
+            else:
+                _ax.set_xlabel("Month")
+
+    ## row labels: anomaly size
+    _axs[0, 0].set_ylabel(rf"$\alpha$, $T=+{N_SIGMA}\sigma$ (yr$^{{-1}}$)")
+    _axs[1, 0].set_ylabel(rf"$\alpha$, $T=-{N_SIGMA}\sigma$ (yr$^{{-1}}$)")
+
+    ## same y-limits everywhere; legend once
+    src.utils.set_lims(_axs.flatten())
+    _axs[0, -1].legend(fontsize=8)
+
+    ## save
+    src.plot.save_fig(_fig, "sw_clearsky_cloud_by_month", subdir="cloud_feedback")
+    _fig
+    return
+
+
+if __name__ == "__main__":
+    app.run()
