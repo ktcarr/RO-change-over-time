@@ -9,6 +9,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
+import xarray as xr
 
 import src.plot
 
@@ -67,3 +68,45 @@ def test_save_fig_png(tmp_path, monkeypatch):
     ## the PDF is returned; the PNG sits next to it and is a PNG
     assert fp == tmp_path / "a" / "b" / "test-fig.pdf"
     assert fp.with_suffix(".png").read_bytes()[:4] == b"\x89PNG"
+
+
+def test_sample_cmap():
+    """sample_cmap returns n colors from the colormap at evenly spaced positions."""
+
+    ## three colors from cmocean's amp, from 0.3 to 0.9
+    colors = src.plot.sample_cmap("cmo.amp", 3, start=0.3, stop=0.9)
+
+    ## the colormap at 0.3, 0.6, 0.9
+    expected = []
+    for x in [0.3, 0.6, 0.9]:
+        expected.append(plt.get_cmap("cmo.amp")(x))
+
+    ## same colors, in order
+    assert len(colors) == 3
+    np.testing.assert_allclose(colors, expected)
+
+
+def test_plot_member_range():
+    """plot_member_range draws one dashed line per quantile, at the quantile."""
+
+    ## 11 members whose values are 0, 1, ..., 10 in each of two windows
+    x = xr.DataArray(
+        np.tile(np.arange(11.0), (2, 1)).T,
+        coords=dict(member=np.arange(11), year=[1870, 1880]),
+    )
+
+    ## draw the 10th and 90th percentiles
+    fig, ax = plt.subplots()
+    src.plot.plot_member_range(ax, x, "k", quantiles=(0.1, 0.9))
+
+    ## two lines
+    lines = ax.get_lines()
+    assert len(lines) == 2
+
+    ## at 1 and 9 in both windows, dashed
+    np.testing.assert_allclose(lines[0].get_ydata(), [1, 1])
+    np.testing.assert_allclose(lines[1].get_ydata(), [9, 9])
+    assert lines[0].get_linestyle() == "--"
+
+    ## free the figure's memory
+    plt.close(fig)

@@ -33,7 +33,7 @@ def _(mo):
       1870, 2010 and 2080 windows; the vertical lines mark 150°W and 90°W.
     - **Figure 2 (change over time)**: the climatology averaged over 150°W-90°W
       (210-270°E, Niño 3's longitudes) minus its value in the 1870 window. The
-      dashed black curve is the change in the zonal SST gradient $T_w - T_e$ (all
+      dashed magenta curve is the change in the zonal SST gradient $T_w - T_e$ (all
       months; $T_w$: 5°S-5°N, 150°E-170°W; $T_e$: 5°S-5°N, 120°W-80°W), multiplied by
       -0.05 K$^{-1}$ to share the axis: a weakening gradient plots as an increase.
 
@@ -107,6 +107,9 @@ def _(src):
     YEARS = [1870, 2010, 2080]
     REF_YEAR = YEARS[0]
 
+    ## one color per window, dark (early) to light (late), from cmocean's thermal
+    YEAR_COLORS = dict(zip(YEARS, src.plot.sample_cmap("cmo.thermal", 3, 0.1, 0.8)))
+
     ## boxes of the zonal SST gradient T_w - T_e (degrees east): the paper's
     LONS_TW = src.constants.LONS_W
     LONS_TE = src.constants.LONS_E
@@ -116,9 +119,15 @@ def _(src):
 
     ## display names of the cloud fractions
     LABELS = dict(cldlow="low", cldmed="mid", cldhgh="high")
+
+    ## one color per cloud level, dark (low) to light (high), from cmocean's dense_r
+    LEVEL_COLORS = dict(
+        zip(src.data.CLOUD_VARNAMES, src.plot.sample_cmap("cmo.dense_r", 3, 0.0, 0.85))
+    )
     return (
         DTDX_SCALE,
         LABELS,
+        LEVEL_COLORS,
         LONS_EAST,
         LONS_PROFILE,
         LONS_TE,
@@ -126,6 +135,7 @@ def _(src):
         MONTHS,
         REF_YEAR,
         YEARS,
+        YEAR_COLORS,
     )
 
 
@@ -176,12 +186,17 @@ def _(LONS_PROFILE, MONTHS, src):
 
 
 @app.cell
-def _(LABELS, LONS_EAST, YEARS, cloud_clim, plt, src):
+def _(LABELS, LONS_EAST, YEARS, YEAR_COLORS, cloud_clim, plt, src):
     ## one panel per cloud level, one curve per window
     _fig, _axs = plt.subplots(1, 3, figsize=(7.5, 2.5), layout="constrained")
     for _ax, _v in zip(_axs, src.data.CLOUD_VARNAMES):
         for _y in YEARS:
-            _ax.plot(cloud_clim.longitude, cloud_clim[_v].sel(year=_y), label=_y)
+            _ax.plot(
+                cloud_clim.longitude,
+                cloud_clim[_v].sel(year=_y),
+                c=YEAR_COLORS[_y],
+                label=_y,
+            )
 
         ## label each panel with its cloud level
         _ax.set_title(LABELS[_v])
@@ -265,17 +280,20 @@ def _(LONS_TE, LONS_TW, REF_YEAR, src):
 
 
 @app.cell
-def _(DTDX_SCALE, LABELS, cloud_change, dTdx_change, plt, src):
+def _(DTDX_SCALE, LABELS, LEVEL_COLORS, cloud_change, dTdx_change, plt, src):
     ## one curve per cloud level
     _fig, _ax = plt.subplots(figsize=(4, 3), layout="constrained")
     for _v in src.data.CLOUD_VARNAMES:
-        _ax.plot(cloud_change.year, cloud_change[_v], label=LABELS[_v])
+        _ax.plot(
+            cloud_change.year, cloud_change[_v], c=LEVEL_COLORS[_v], label=LABELS[_v]
+        )
 
-    ## scaled change in the zonal SST gradient
+    ## scaled change in the zonal SST gradient, in magenta to stand out from the
+    ## cloud levels' colors ("magenta", not "m", which seaborn remaps to pink)
     _ax.plot(
         dTdx_change.year,
         DTDX_SCALE * dTdx_change,
-        c="k",
+        c="magenta",
         ls="--",
         label=rf"${DTDX_SCALE}\,\Delta(T_w-T_e)$",
     )

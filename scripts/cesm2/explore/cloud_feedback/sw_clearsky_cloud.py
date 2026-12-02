@@ -46,6 +46,7 @@ def _(mo):
     `consolidated/flux_anom_with_clearsky.nc` (`fsns`, `fsnsc`).
 
     **Output**: `SAVE_FP/cloud_feedback/figs/sw_clearsky_cloud_over_time.pdf` (and `.png`),
+    `SAVE_FP/cloud_feedback/figs/sw_clearsky_cloud_over_time_coefs.pdf` (and `.png`),
     `SAVE_FP/cloud_feedback/figs/sw_clearsky_cloud_by_month.pdf` (and `.png`).
     """)
     return
@@ -91,7 +92,7 @@ def _(mo):
 
 
 @app.cell
-def _():
+def _(src):
     ## mixed-layer depth (m) for converting the fluxes to warming rates
     H_ML = 50
 
@@ -101,6 +102,9 @@ def _():
 
     ## anomaly size for warm and cold events, in standard deviations
     N_SIGMA = 1.5
+
+    ## quantiles of the spread over single-member fits
+    QUANTILES = [0.1, 0.9]
 
     ## fluxes: all-sky shortwave, clear-sky shortwave, cloud effect
     FLUX_TYPES = ["fsns", "fsnsc", "swcre"]
@@ -113,6 +117,9 @@ def _():
     ## windows shown in the by-month figure
     YEARS = [1870, 2010, 2080]
 
+    ## one color per window, dark (early) to light (late), from cmocean's thermal
+    YEAR_COLORS = dict(zip(YEARS, src.plot.sample_cmap("cmo.thermal", 3, 0.1, 0.8)))
+
     ## years marked on the time axis, and the year marked with a line
     XTICKS = [1870, 2010, 2080]
     XLINES = [2010]
@@ -123,10 +130,12 @@ def _():
         H_ML,
         LABELS,
         N_SIGMA,
+        QUANTILES,
         REMOVE_MEDIAN,
         XLINES,
         XTICKS,
         YEARS,
+        YEAR_COLORS,
     )
 
 
@@ -151,11 +160,22 @@ def _(FLUX_TYPES, H_ML, REMOVE_MEDIAN, np, src, xr):
     ## label the 12 fits by calendar month (1-12)
     cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
 
-    ## feedback of each flux: alpha_1, alpha_2, alpha_3, dims (year, cycle, param)
+    ## feedback of each flux: alpha_1, alpha_2, alpha_3, fitted on all members
+    ## (dims (year, cycle, param)) and on each member alone (dims (member, ...))
     alpha = dict()
+    alpha_member = dict()
     for _flux_type in FLUX_TYPES:
-        alpha[_flux_type] = src.ro.fit_alpha(data["T_3"], Q[_flux_type], cycle=cycle)
-    return T_scale, alpha, data
+        ## the flux, in memory (the member fits read it 100 times)
+        _Q = Q[_flux_type].load()
+
+        ## all members pooled
+        alpha[_flux_type] = src.ro.fit_alpha(data["T_3"], _Q, cycle=cycle)
+
+        ## each member alone
+        alpha_member[_flux_type] = src.ro.fit_alpha_by_member(
+            data["T_3"], _Q, cycle=cycle
+        )
+    return T_scale, alpha, alpha_member, data
 
 
 @app.cell
@@ -253,6 +273,94 @@ def _(
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    ## Over time: linear and quadratic coefficients
+
+    The same as above, split into coefficients instead of anomaly sizes. Rows: the
+    linear coefficient $\alpha_1$ (yr$^{-1}$; the feedback on small anomalies, the
+    same for warm and cold) and the quadratic coefficient $\alpha_2$
+    (K$^{-1}$ yr$^{-1}$; the asymmetry, $\alpha(+T) - \alpha(-T) = 2\alpha_2 T$),
+    each averaged over the 12 calendar months; one y-axis per row. $\alpha_2$ is per
+    kelvin of $T$ (the fit's coefficient divided by $T_\text{scale}$ = 1.23 K).
+    Thin dashed: 10th-90th percentiles of the same fit to each member alone (40
+    years each: how far one 40-year record could stray from the ensemble fit).
+    """)
+    return
+
+
+@app.cell
+def _(
+    FLUX_TYPES,
+    LABELS,
+    QUANTILES,
+    T_scale,
+    XLINES,
+    XTICKS,
+    alpha,
+    alpha_member,
+    plt,
+    src,
+):
+    ## rows: linear and quadratic coefficients, with their row labels
+    _params = dict(
+        T1=r"Lin. $\alpha$ (yr$^{-1}$)", T2=r"Quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)"
+    )
+
+    ## factors to dimensional units: alpha_2 multiplies T / T_scale, so dividing by
+    ## T_scale (K) makes it per kelvin
+    _factors = dict(T1=1.0, T2=1.0 / T_scale)
+
+    ## one row per coefficient, one column per flux
+    _fig, _axs = plt.subplots(2, 3, figsize=(7.5, 4.5), layout="constrained")
+    for _i, _param in enumerate(_params):
+        for _j, _flux_type in enumerate(FLUX_TYPES):
+            _ax = _axs[_i, _j]
+
+            ## annual mean of the monthly coefficient, dims (year,)
+            _x = _factors[_param] * alpha[_flux_type].sel(param=_param).mean("cycle")
+            _ax.plot(_x.year, _x, c="k")
+
+            ## spread over single-member fits of the same, dims (member, year)
+            _x_member = alpha_member[_flux_type].sel(param=_param).mean("cycle")
+            src.plot.plot_member_range(
+                _ax, _factors[_param] * _x_member, "k", QUANTILES
+            )
+
+            ## zero line
+            _ax.axhline(0, ls="--", c="k", lw=0.8)
+
+            ## column titles on the top row
+            if _i == 0:
+                _ax.set_title(LABELS[_flux_type])
+
+            ## y-tick labels only on the left column (each row shares its y-axis)
+            if _j > 0:
+                _ax.tick_params(labelleft=False)
+
+        ## same y-limits within a row (the two coefficients have different units)
+        src.utils.set_lims(_axs[_i])
+
+        ## row label
+        _axs[_i, 0].set_ylabel(_params[_param])
+
+    ## year ticks and the 2010 line; no year labels on the top row
+    src.utils.add_vticks(_axs.ravel(), xticks=XTICKS, xlines=XLINES)
+    for _ax in _axs[0]:
+        _ax.tick_params(labelbottom=False)
+
+    ## save
+    src.plot.save_fig(
+        _fig,
+        "sw_clearsky_cloud_over_time_coefs",
+        subdir="cloud_feedback/figs",
+        png=True,
+    )
+    _fig
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     ## By calendar month
 
     Rows: the linear coefficient $\alpha_1$ (the feedback on small anomalies, the
@@ -268,7 +376,7 @@ def _(mo):
 
 
 @app.cell
-def _(FLUX_TYPES, LABELS, T_scale, YEARS, alpha, plt, src):
+def _(FLUX_TYPES, LABELS, T_scale, YEARS, YEAR_COLORS, alpha, plt, src):
     ## rows: linear and quadratic coefficients, with their row labels
     _params = dict(
         T1=r"Lin. $\alpha$ (yr$^{-1}$)", T2=r"Quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)"
@@ -289,6 +397,7 @@ def _(FLUX_TYPES, LABELS, T_scale, YEARS, alpha, plt, src):
                 _ax.plot(
                     alpha[_flux_type].cycle,
                     _factors[_param] * alpha[_flux_type].sel(param=_param, year=_y),
+                    c=YEAR_COLORS[_y],
                     label=_y,
                 )
 

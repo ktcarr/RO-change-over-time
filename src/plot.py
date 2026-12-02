@@ -16,6 +16,57 @@ import src.constants
 import src.utils
 
 
+def sample_cmap(cmap, n, start=0.3, stop=0.9):
+    """
+    n evenly spaced colors from a colormap, e.g. one per window from a sequential
+    map (early to late) or one per cloud level.
+
+    Args:
+        - cmap (str): colormap name (matplotlib's, or cmocean's "cmo.*")
+        - n (int): number of colors
+        - start (float): position (0-1) of the first color; above 0 to skip the
+          palest colors, which are hard to see on white
+        - stop (float): position (0-1) of the last color
+
+    Returns:
+        - colors (list of tuple): n RGBA colors, in order from start to stop
+    """
+
+    ## the colormap object
+    cm = plt.get_cmap(cmap)
+
+    ## evenly spaced positions, then the color at each
+    colors = []
+    for x in np.linspace(start, stop, n):
+        colors.append(cm(x))
+
+    return colors
+
+
+def plot_member_range(ax, x_member, color, quantiles=(0.1, 0.9)):
+    """
+    Spread of a quantity over ensemble members (e.g. fits to each member alone),
+    drawn as thin dashed lines at the given quantiles, against year.
+
+    Args:
+        - ax (matplotlib Axes): panel to draw in
+        - x_member (xr.DataArray): one value per member and window, dims
+          (member, year)
+        - color (str or tuple): color of the lines
+        - quantiles (tuple of float): quantiles to draw (0-1)
+
+    Returns:
+        - None
+    """
+
+    ## quantiles over members, dims (quantile, year)
+    q_member = x_member.quantile(list(quantiles), dim="member")
+
+    ## one thin dashed line per quantile
+    for q in q_member:
+        ax.plot(q.year, q, c=color, ls="--", lw=0.6)
+
+
 def save_fig(fig, name, subdir="figures", dpi=800, png=False):
     """
     Save a figure as a PDF under SAVE_FP/<subdir>, and optionally as a PNG next

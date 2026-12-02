@@ -99,7 +99,7 @@ def _(mo):
 
 
 @app.cell
-def _():
+def _(src):
     ## mixed-layer depth (m) for converting the cloud shortwave effect to a
     ## warming rate (only for the alpha_cloud panel)
     H_ML = 50
@@ -128,6 +128,9 @@ def _():
     ## windows shown in the by-month figure
     YEARS = [1870, 2010, 2080]
 
+    ## one color per window, dark (early) to light (late), from cmocean's thermal
+    YEAR_COLORS = dict(zip(YEARS, src.plot.sample_cmap("cmo.thermal", 3, 0.1, 0.8)))
+
     ## years marked on the time axis, and the year marked with a line
     XTICKS = [1870, 2010, 2080]
     XLINES = [2010]
@@ -143,6 +146,7 @@ def _():
         XLINES,
         XTICKS,
         YEARS,
+        YEAR_COLORS,
     )
 
 
@@ -268,30 +272,6 @@ def _(CASES, N_SIGMA, T_scale, coef, coef_member, data, src, xr):
     return coef_at, coef_at_member
 
 
-@app.cell
-def _(QUANTILES):
-    def plot_bounds(ax, x_member, color):
-        """
-        Uncertainty of one curve: the range over single-member fits (QUANTILES),
-        as thin dashed lines.
-
-        Args:
-            - ax (matplotlib Axes): panel to draw in
-            - x_member (xr.DataArray): per-member values, dims (member, year)
-            - color (str): color of the shading and lines
-
-        Returns:
-            - None
-        """
-
-        ## range over members, thin dashed lines
-        q_member = x_member.quantile(QUANTILES, dim="member")
-        for q in q_member:
-            ax.plot(q.year, q, c=color, ls="--", lw=0.6)
-
-    return (plot_bounds,)
-
-
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -318,11 +298,11 @@ def _(
     COLORS,
     LABELS,
     N_SIGMA,
+    QUANTILES,
     XLINES,
     XTICKS,
     coef_at,
     coef_at_member,
-    plot_bounds,
     plt,
     src,
 ):
@@ -340,7 +320,9 @@ def _(
             _ax.plot(_x.year, _x, c=COLORS[_case], label=_label)
 
             ## range over single-member fits
-            plot_bounds(_ax, coef_at_member[_v].sel(case=_case), COLORS[_case])
+            src.plot.plot_member_range(
+                _ax, coef_at_member[_v].sel(case=_case), COLORS[_case], QUANTILES
+            )
 
         ## title and zero line
         _ax.set_title(_titles[_v])
@@ -387,17 +369,7 @@ def _(mo):
 
 
 @app.cell
-def _(
-    LABELS,
-    T_scale,
-    XLINES,
-    XTICKS,
-    coef,
-    coef_member,
-    plot_bounds,
-    plt,
-    src,
-):
+def _(LABELS, QUANTILES, T_scale, XLINES, XTICKS, coef, coef_member, plt, src):
     def plot_coefs(months):
         """
         Linear and quadratic coefficients over time, averaged over some calendar
@@ -442,7 +414,7 @@ def _(
 
                 ## range over single-member fits of the same
                 x_member = coef_member[v].sel(param=param, cycle=months).mean("cycle")
-                plot_bounds(ax, f * x_member, "k")
+                src.plot.plot_member_range(ax, f * x_member, "k", QUANTILES)
 
                 ## zero line
                 ax.axhline(0, ls="--", c="k", lw=0.8)
@@ -529,7 +501,7 @@ def _(mo):
 
 
 @app.cell
-def _(LABELS, T_scale, YEARS, coef, plt, src):
+def _(LABELS, T_scale, YEARS, YEAR_COLORS, coef, plt, src):
     ## rows: linear and quadratic coefficients, with their row labels
     _params = dict(T1=r"Lin. $c$ (% K$^{-1}$)", T2=r"Quad. $c$ (% K$^{-2}$)")
 
@@ -547,6 +519,7 @@ def _(LABELS, T_scale, YEARS, coef, plt, src):
                 _ax.plot(
                     coef[_v].cycle,
                     _factors[_param] * coef[_v].sel(param=_param, year=_y),
+                    c=YEAR_COLORS[_y],
                     label=_y,
                 )
 
