@@ -192,3 +192,29 @@ def test_cloud_fractions_and_cloud_effect_in_forced_data():
     ## clouds block sunlight: the cloud effect is negative in every month (W/m^2)
     swcre = nino3["fsns"] - nino3["fsnsc"]
     assert (swcre < 0).all()
+
+
+def test_get_window_climatology_matches_reconstruct_first():
+    """
+    get_window_climatology (window and average the EOF scores, then
+    reconstruct) gives the same Niño 3 climatology as reconstructing the Niño 3
+    series first and then windowing and averaging it. Uses the forced low cloud
+    fraction (all years, all windows); it checks the order of operations and
+    the month labels, not the data. Needs DATA_FP (Casper, the repo's envs).
+    """
+
+    ## forced scores and patterns of the low cloud fraction
+    forced, _ = src.data.load_eofs(["cldlow"])
+
+    ## scores first: climatology in each window, dims (year, month)
+    clim = src.data.get_window_climatology(forced, fn=src.utils.get_nino3)["cldlow"]
+
+    ## reconstruction first: Niño 3 series, dims (time,)
+    series = src.utils.reconstruct_wrapper(forced, fn=src.utils.get_nino3)["cldlow"]
+
+    ## then the same windows and calendar-month means
+    windowed = src.utils.get_windowed(series, window_size=480, stride=120)
+    expected = windowed.groupby("time.month").mean()
+
+    ## same values (up to rounding), same windows and months
+    xr.testing.assert_allclose(clim.load(), expected.load())

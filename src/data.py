@@ -452,6 +452,57 @@ def get_window_month(data, year, month, window_size=480):
     return x_month.transpose("member", "time")
 
 
+def get_window_climatology(eofs, fn, window_size=480, stride=120):
+    """
+    Monthly climatology of an EOF-compressed field in each window, reduced by
+    fn (e.g., a region average or an equatorial profile).
+
+    The windows are those of src.utils.get_windowed (the RO's windows with the
+    defaults: 40 years, centered every 10 years). Averaging and windowing act on
+    the EOF scores, which is cheaper than reconstructing the field first and
+    gives the same result (both steps are linear).
+
+    Args:
+        - eofs (xr.Dataset): scores (dims include time and mode) and patterns
+          "<name>_comp" (mode, latitude, longitude), e.g. the forced output of
+          load_eofs
+        - fn (callable): applied to the patterns before they are combined with
+          the scores, e.g. src.indices.get_eq_profile; must be linear
+        - window_size (int): window length (months)
+        - stride (int): spacing of the window centers (months)
+
+    Returns:
+        - clim (xr.Dataset): for each name, the climatology reduced by fn, dims
+          (year, month, ...) plus any dims of the scores other than time/mode
+          (e.g. member)
+    """
+
+    ## split the scores (with a time dim) from the patterns (without)
+    scores_names = []
+    for name in list(eofs):
+        if "time" in eofs[name].dims:
+            scores_names.append(name)
+    scores = eofs[scores_names]
+
+    ## cut the scores into windows, dims (year, time, mode); time is then the
+    ## month within the window (labelled from 1850, so .dt.month is correct)
+    windowed = src.utils.get_windowed(scores, window_size=window_size, stride=stride)
+
+    ## average each calendar month over the years of each window
+    clim_scores = windowed.groupby("time.month").mean()
+
+    ## combine with the patterns, after reducing them with fn
+    comp_names = [f"{name}_comp" for name in scores_names]
+    clim = src.utils.reconstruct_wrapper(
+        xr.merge([clim_scores, eofs[comp_names]]), fn=fn
+    )
+
+    ## windows first, then calendar months
+    clim = clim.transpose("year", "month", ...)
+
+    return clim
+
+
 def get_djf_anom(x_windowed):
     """
     DJF means of windowed data, measured from the median of each window.

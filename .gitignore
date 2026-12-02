@@ -18,6 +18,7 @@ results/composites
 results/ch3-outline
 results/figures
 results/ro_sensitivity
+results/cloud_feedback
 tests/*.nc
 scripts/cesm2/scratch
 
