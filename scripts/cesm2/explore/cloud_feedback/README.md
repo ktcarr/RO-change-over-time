@@ -7,3 +7,4 @@ figures go to `SAVE_FP/cloud_feedback/figs/` (PDF and PNG); `SAVE_FP/cloud_feedb
 - `cloud_climatology.py`: change in the forced cloud fraction climatology (Jun–Dec, 5°S–5°N) over the RO windows, with the change in the zonal SST gradient.
 - `sw_clearsky_cloud.py`: the shortwave feedback α_SW over Niño 3 split into clear-sky and cloud parts, for warm, neutral and cold anomalies over time, and its linear and quadratic coefficients by calendar month.
 - `cloud_response.py`: the low, mid and high cloud fraction responses to T over Niño 3 (cubic fit, as for α), for warm, neutral and cold anomalies over time next to α_cloud, and their linear and quadratic coefficients by calendar month.
+- `cloud_scatter.py`: total low, mid and high cloud fraction over Niño 3 against T (December, 1870/2010/2080), with a cubic fit per panel (slide 23 of the Jul 16 group meeting).
