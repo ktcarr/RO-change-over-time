@@ -37,12 +37,21 @@ def _(mo):
     - **Signs**: $c_1 > 0$: more cloud over warm water; $c_2 > 0$: the cloud
       increase on warm anomalies is larger than the decrease on cold ones (or the
       cloud decrease on warm anomalies smaller than the increase on cold ones).
+    - **Second figure**: the total response $c(T) = c_1 + c_2 T + c_3 T^2$
+      (% K$^{-1}$) at $T = +1.5\sigma$, $0$, $-1.5\sigma$ ($\sigma$: standard
+      deviation of $T$ for each calendar month, averaged over windows, as in
+      `cloud_response.py`), in the 2010 window, next to the cloud part of the
+      shortwave feedback $\alpha_\text{cloud}(T)$ (yr$^{-1}$; the same fit to the
+      surface shortwave cloud effect `fsns - fsnsc` as a warming rate of a 50 m
+      mixed layer, positive damps $T$) at each longitude. $\alpha_\text{cloud} < 0$
+      means the clouds amplify $T$ there.
 
     **Inputs** (under `DATA_FP/cesm`): `Th_anom.nc` (Niño 3 index),
-    `consolidated/cldfrac_anom.nc` (cloud fractions).
+    `consolidated/cldfrac_anom.nc` (cloud fractions),
+    `consolidated/flux_anom_with_clearsky.nc` (`fsns`, `fsnsc`).
 
-    **Output**: `SAVE_FP/cloud_feedback/figs/cloud_response_profiles.pdf` (and
-    `.png`).
+    **Output**: `SAVE_FP/cloud_feedback/figs/cloud_response_profiles.pdf` and
+    `SAVE_FP/cloud_feedback/figs/cloud_response_profiles_cases.pdf` (and `.png`).
     """
     )
     return
@@ -116,10 +125,29 @@ def _(src):
 
     ## display names of the cloud fractions
     LABELS = dict(cldlow="Low cloud", cldmed="Mid cloud", cldhgh="High cloud")
+
+    ## mixed-layer depth (m) for converting the cloud shortwave effect to a
+    ## warming rate (alpha_cloud)
+    H_ML = 50
+
+    ## anomaly size for warm and cold events, in standard deviations
+    N_SIGMA = 1.5
+
+    ## anomaly sizes (in N_SIGMA units), their names and colors
+    CASES = dict(warm=1, neutral=0, cold=-1)
+    COLORS = dict(warm="r", neutral="k", cold="b")
+
+    ## window of the warm/neutral/cold figure
+    CASE_YEAR = 2010
     return (
+        CASES,
+        CASE_YEAR,
+        COLORS,
+        H_ML,
         LABELS,
         LONS_EAST,
         LONS_PROFILE,
+        N_SIGMA,
         REMOVE_MEDIAN,
         SEASON,
         YEARS,
@@ -172,6 +200,38 @@ def _(LONS_PROFILE, REMOVE_MEDIAN, src):
     return (cloud,)
 
 
+@app.cell
+def _(H_ML, LONS_PROFILE, REMOVE_MEDIAN, T_scale, src):
+    ## all-sky and clear-sky net surface shortwave anomalies: EOF scores, patterns
+    _, _anom = src.data.load_eofs(["fsns", "fsnsc"])
+
+    ## equatorial profiles (W m^-2, positive into the ocean, as in
+    ## src.data.load_F), dims (member, time, longitude)
+    _sw = src.utils.reconstruct_wrapper(
+        _anom, fn=lambda x: src.indices.get_eq_profile(x, lons=LONS_PROFILE)
+    )
+
+    ## cloud shortwave effect, as the non-dimensional warming rate of the mixed
+    ## layer (yr^-1), as in src.ro.load_ro_flux_data
+    swcre = src.data.flux_to_tendency(_sw["fsns"] - _sw["fsnsc"], H=H_ML) / T_scale
+
+    ## cut into the RO windows, dims (member, year, time, longitude); full windows
+    swcre = src.utils.get_windowed(
+        swcre, window_size=src.ro.WINDOW_SIZE, stride=src.ro.STRIDE
+    )
+    swcre = swcre.sel(year=slice(None, src.ro.LAST_YEAR))
+
+    ## each window's mean (or median) for each calendar month
+    if REMOVE_MEDIAN:
+        _center = swcre.groupby("time.month").median(["time", "member"])
+    else:
+        _center = swcre.groupby("time.month").mean(["time", "member"])
+
+    ## remove it
+    swcre = (swcre.groupby("time.month") - _center).load()
+    return (swcre,)
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(
@@ -186,23 +246,26 @@ def _(mo):
 
 
 @app.cell
-def _(SEASON, T_scale, YEARS, cloud, data, np, src, xr):
+def _(SEASON, T_scale, YEARS, cloud, data, np, src, swcre, xr):
     ## label the 12 fits by calendar month (1-12)
     cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
 
     ## coefficients c_1, c_2, c_3 (non-dimensional T), dims
-    ## (year, cycle, param, longitude); sign flipped (positive: more cloud)
+    ## (year, cycle, param, longitude); sign flipped for the clouds (positive:
+    ## more cloud), kept for alpha_cloud (positive damps T)
     coef = xr.Dataset()
     for _v in src.data.CLOUD_VARNAMES:
         coef[_v] = -src.ro.fit_alpha(data["T_3"], cloud[_v], cycle=cycle)
+    coef["swcre"] = src.ro.fit_alpha(data["T_3"], swcre, cycle=cycle)
 
-    ## June-December mean in the shown windows, dims (year, param, longitude)
-    coef = coef.sel(cycle=SEASON, year=YEARS).mean("cycle")
+    ## clouds only, June-December mean in the shown windows, dims
+    ## (year, param, longitude)
+    _coef = coef[src.data.CLOUD_VARNAMES].sel(cycle=SEASON, year=YEARS).mean("cycle")
 
     ## per kelvin, in %: c_1 in % K^-1, c_2 in % K^-2
-    c1 = 100 * coef.sel(param="T1") / T_scale
-    c2 = 100 * coef.sel(param="T2") / T_scale**2
-    return c1, c2
+    c1 = 100 * _coef.sel(param="T1") / T_scale
+    c2 = 100 * _coef.sel(param="T2") / T_scale**2
+    return c1, c2, coef
 
 
 @app.cell(hide_code=True)
@@ -264,6 +327,93 @@ def _(LABELS, LONS_EAST, YEARS, YEAR_COLORS, c1, c2, plt, src):
     ## save PDF and PNG
     src.plot.save_fig(
         _fig, "cloud_response_profiles", subdir="cloud_feedback/figs", png=True
+    )
+    _fig
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(
+        r"""
+    ## Warm, neutral and cold anomalies, 2010
+
+    Left: $\alpha_\text{cloud}(T)$ (yr$^{-1}$; positive damps $T$, negative
+    amplifies it). Others: $c(T)$ (% K$^{-1}$; positive: more cloud over warm
+    water), sharing one y-axis. June-December mean, 2010 window; one curve per
+    anomaly size.
+    """
+    )
+    return
+
+
+@app.cell
+def _(CASES, CASE_YEAR, N_SIGMA, SEASON, T_scale, coef, data, src, xr):
+    ## each variable at each anomaly size, in the chosen window, dims
+    ## (case, cycle, longitude)
+    cases = xr.Dataset()
+    for _v in coef:
+        _at = []
+        for _sign in CASES.values():
+            _c = coef[_v].sel(year=CASE_YEAR)
+            _at.append(src.ro.get_alpha_at(_c, data, n_sigma=_sign * N_SIGMA))
+        cases[_v] = xr.concat(_at, dim="case")
+    cases = cases.assign_coords(case=list(CASES))
+
+    ## clouds in % per kelvin of T: fraction per unit T / T_scale (K), x 100
+    for _v in src.data.CLOUD_VARNAMES:
+        cases[_v] = 100 * cases[_v] / T_scale
+
+    ## June-December mean, dims (case, longitude)
+    cases = cases.sel(cycle=SEASON).mean("cycle")
+    return (cases,)
+
+
+@app.cell
+def _(CASES, CASE_YEAR, COLORS, LABELS, LONS_EAST, N_SIGMA, cases, plt, src):
+    ## alpha_cloud, then one panel per cloud level
+    _panels = ["swcre"] + src.data.CLOUD_VARNAMES
+    _titles = dict(swcre=r"$\alpha_\text{cloud}$", **LABELS)
+    _fig, _axs = plt.subplots(1, 4, figsize=(9, 2.6), layout="constrained")
+
+    ## one curve per anomaly size
+    for _ax, _v in zip(_axs, _panels):
+        for _case, _sign in CASES.items():
+            ## label: the anomaly size in standard deviations ("0" when neutral)
+            if _sign == 0:
+                _label = "0"
+            else:
+                _label = rf"{_sign * N_SIGMA:+.1f}$\sigma$"
+            _ax.plot(
+                cases.longitude,
+                cases[_v].sel(case=_case),
+                c=COLORS[_case],
+                label=_label,
+            )
+
+        ## zero line, title, x-label
+        _ax.axhline(0, ls="--", c="k", lw=0.8)
+        _ax.set_title(_titles[_v])
+        _ax.set_xlabel("Longitude (°E)")
+
+    ## the cloud panels share y-limits; tick labels only on the first
+    src.utils.set_lims(_axs[1:])
+    for _ax in _axs[2:]:
+        _ax.set_yticklabels([])
+
+    ## y-labels, and the window in the first panel's label
+    _axs[0].set_ylabel(rf"{CASE_YEAR}" + "\n" + r"$\alpha$ (yr$^{-1}$)")
+    _axs[1].set_ylabel(r"$c$ (% K$^{-1}$)")
+
+    ## mark Niño 3's longitudes
+    src.utils.add_vticks(_axs, xticks=list(LONS_EAST), xlines=list(LONS_EAST))
+
+    ## legend (anomaly sizes) in the empty upper right of the low cloud panel
+    _axs[1].legend(loc="upper right")
+
+    ## save PDF and PNG
+    src.plot.save_fig(
+        _fig, "cloud_response_profiles_cases", subdir="cloud_feedback/figs", png=True
     )
     _fig
     return
