@@ -50,10 +50,10 @@ def _(mo):
     `consolidated/cldfrac_anom.nc` (cloud fractions),
     `consolidated/flux_anom_with_clearsky.nc` (`fsns`, `fsnsc`).
 
-    **Output**: `SAVE_FP/cloud_feedback/cloud_response_over_time.pdf`,
-    `SAVE_FP/cloud_feedback/cloud_response_over_time_coefs.pdf`,
-    `SAVE_FP/cloud_feedback/cloud_response_over_time_coefs_jun-dec.pdf`,
-    `SAVE_FP/cloud_feedback/cloud_response_by_month.pdf`.
+    **Output**: `SAVE_FP/cloud_feedback/figs/cloud_response_over_time.pdf` (and `.png`),
+    `SAVE_FP/cloud_feedback/figs/cloud_response_over_time_coefs.pdf` (and `.png`),
+    `SAVE_FP/cloud_feedback/figs/cloud_response_over_time_coefs_jun-dec.pdf` (and `.png`),
+    `SAVE_FP/cloud_feedback/figs/cloud_response_by_month.pdf` (and `.png`).
     """)
     return
 
@@ -360,7 +360,9 @@ def _(
     src.utils.add_vticks(_axs, xticks=XTICKS, xlines=XLINES)
 
     ## save
-    src.plot.save_fig(_fig, "cloud_response_over_time", subdir="cloud_feedback")
+    src.plot.save_fig(
+        _fig, "cloud_response_over_time", subdir="cloud_feedback/figs", png=True
+    )
     _fig
     return
 
@@ -474,7 +476,9 @@ def _(plot_coefs, src):
     _fig = plot_coefs(list(range(1, 13)))
 
     ## save
-    src.plot.save_fig(_fig, "cloud_response_over_time_coefs", subdir="cloud_feedback")
+    src.plot.save_fig(
+        _fig, "cloud_response_over_time_coefs", subdir="cloud_feedback/figs", png=True
+    )
     _fig
     return
 
@@ -498,7 +502,10 @@ def _(SEASON, plot_coefs, src):
 
     ## save
     src.plot.save_fig(
-        _fig, "cloud_response_over_time_coefs_jun-dec", subdir="cloud_feedback"
+        _fig,
+        "cloud_response_over_time_coefs_jun-dec",
+        subdir="cloud_feedback/figs",
+        png=True,
     )
     _fig
     return
@@ -568,7 +575,9 @@ def _(LABELS, T_scale, YEARS, coef, plt, src):
     _axs[0, -1].legend(fontsize=8)
 
     ## save
-    src.plot.save_fig(_fig, "cloud_response_by_month", subdir="cloud_feedback")
+    src.plot.save_fig(
+        _fig, "cloud_response_by_month", subdir="cloud_feedback/figs", png=True
+    )
     _fig
     return
 

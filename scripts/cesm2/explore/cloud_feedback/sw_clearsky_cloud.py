@@ -45,8 +45,8 @@ def _(mo):
     **Inputs** (under `DATA_FP/cesm`): `Th_anom.nc` (Niño 3 index),
     `consolidated/flux_anom_with_clearsky.nc` (`fsns`, `fsnsc`).
 
-    **Output**: `SAVE_FP/cloud_feedback/sw_clearsky_cloud_over_time.pdf`,
-    `SAVE_FP/cloud_feedback/sw_clearsky_cloud_by_month.pdf`.
+    **Output**: `SAVE_FP/cloud_feedback/figs/sw_clearsky_cloud_over_time.pdf` (and `.png`),
+    `SAVE_FP/cloud_feedback/figs/sw_clearsky_cloud_by_month.pdf` (and `.png`).
     """)
     return
 
@@ -243,7 +243,9 @@ def _(
     src.utils.add_vticks(_axs, xticks=XTICKS, xlines=XLINES)
 
     ## save
-    src.plot.save_fig(_fig, "sw_clearsky_cloud_over_time", subdir="cloud_feedback")
+    src.plot.save_fig(
+        _fig, "sw_clearsky_cloud_over_time", subdir="cloud_feedback/figs", png=True
+    )
     _fig
     return
 
@@ -315,7 +317,9 @@ def _(FLUX_TYPES, LABELS, T_scale, YEARS, alpha, plt, src):
     _axs[0, -1].legend(fontsize=8)
 
     ## save
-    src.plot.save_fig(_fig, "sw_clearsky_cloud_by_month", subdir="cloud_feedback")
+    src.plot.save_fig(
+        _fig, "sw_clearsky_cloud_by_month", subdir="cloud_feedback/figs", png=True
+    )
     _fig
     return
 

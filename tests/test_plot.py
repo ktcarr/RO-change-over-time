@@ -48,3 +48,22 @@ def test_save_fig(tmp_path, monkeypatch):
     ## the file exists where expected and is a PDF
     assert fp == tmp_path / "figs" / "test-fig.pdf"
     assert fp.read_bytes()[:4] == b"%PDF"
+
+
+def test_save_fig_png(tmp_path, monkeypatch):
+    """With png=True, save_fig also writes <name>.png next to the PDF."""
+
+    ## point SAVE_FP at a temporary folder
+    monkeypatch.setenv("SAVE_FP", str(tmp_path))
+
+    ## save a small figure, with the PNG copy
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    fp = src.plot.save_fig(fig, "test-fig", subdir="a/b", png=True)
+
+    ## free the figure's memory
+    plt.close(fig)
+
+    ## the PDF is returned; the PNG sits next to it and is a PNG
+    assert fp == tmp_path / "a" / "b" / "test-fig.pdf"
+    assert fp.with_suffix(".png").read_bytes()[:4] == b"\x89PNG"

@@ -13,8 +13,7 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     # Change in the cloud climatology over the equatorial Pacific (CESM2)
 
     Issue #3 (cloud feedback analysis). How the mean low, mid and high cloud
@@ -41,8 +40,8 @@ def _(mo):
     **Inputs** (under `DATA_FP/cesm/consolidated`): `cldfrac_forced.nc` (cloud
     fractions), `forced.nc` (SST).
 
-    **Output**: `SAVE_FP/cloud_feedback/cloud_climatology_profiles.pdf`,
-    `SAVE_FP/cloud_feedback/cloud_climatology_change.pdf`.
+    **Output**: `SAVE_FP/cloud_feedback/figs/cloud_climatology_profiles.pdf` (and `.png`),
+    `SAVE_FP/cloud_feedback/figs/cloud_climatology_change.pdf` (and `.png`).
 
     Before this script, the figures came from the "Load cloud fraction" and
     "Timeseries" cells of `scripts/cesm2/alpha-over-time.py` (group meeting, Jul 17,
@@ -50,18 +49,15 @@ def _(mo):
     150°E-170°W; the original used 140°E-170°W), and the last window is 2080 (the
     RO's; the original's cloud curves ran to 2090). Also: panels and curves are labeled
     "low", "mid", "high"; the profile panels share one y-axis label.
-    """
-    )
+    """)
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Imports
-    """
-    )
+    """)
     return
 
 
@@ -90,11 +86,9 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Settings
-    """
-    )
+    """)
     return
 
 
@@ -137,15 +131,13 @@ def _(src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Cloud fraction climatology
 
     The windows and monthly means act on the EOF scores of the forced fields
     (`src.data.get_window_climatology`); the profile is then reconstructed from the
     patterns.
-    """
-    )
+    """)
     return
 
 
@@ -208,22 +200,22 @@ def _(LABELS, LONS_EAST, YEARS, cloud_clim, plt, src):
     src.utils.add_vticks(_axs, xticks=list(LONS_EAST), xlines=list(LONS_EAST))
 
     ## save
-    src.plot.save_fig(_fig, "cloud_climatology_profiles", subdir="cloud_feedback")
+    src.plot.save_fig(
+        _fig, "cloud_climatology_profiles", subdir="cloud_feedback/figs", png=True
+    )
     _fig
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Change over time
 
     Each cloud fraction averaged over 150°W-90°W, minus the 1870 window, and the
     scaled change in the zonal SST gradient $T_w - T_e$ (K; averaged over all months
     of each window).
-    """
-    )
+    """)
     return
 
 
@@ -297,7 +289,9 @@ def _(DTDX_SCALE, LABELS, cloud_change, dTdx_change, plt, src):
     _ax.legend()
 
     ## save
-    src.plot.save_fig(_fig, "cloud_climatology_change", subdir="cloud_feedback")
+    src.plot.save_fig(
+        _fig, "cloud_climatology_change", subdir="cloud_feedback/figs", png=True
+    )
     _fig
     return
 

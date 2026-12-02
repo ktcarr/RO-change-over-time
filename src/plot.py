@@ -16,18 +16,20 @@ import src.constants
 import src.utils
 
 
-def save_fig(fig, name, subdir="figures", dpi=800):
+def save_fig(fig, name, subdir="figures", dpi=800, png=False):
     """
-    Save a figure as a PDF under SAVE_FP/<subdir>.
+    Save a figure as a PDF under SAVE_FP/<subdir>, and optionally as a PNG next
+    to it (for markdown previews, which don't show PDFs).
 
     Args:
         - fig (matplotlib.figure.Figure): figure to save
         - name (str): file name without extension (use the figure's LaTeX label)
         - subdir (str): folder under SAVE_FP to save into
         - dpi (int): resolution for rasterized elements (e.g., filled contours)
+        - png (bool): if True, also save <name>.png at 150 dpi
 
     Returns:
-        - fp (pathlib.Path): path of the saved file
+        - fp (pathlib.Path): path of the saved PDF
     """
 
     ## build the output folder from the SAVE_FP environment variable, and create
@@ -38,6 +40,10 @@ def save_fig(fig, name, subdir="figures", dpi=800):
     ## save as PDF (the format used in the Overleaf project)
     fp = save_dir / f"{name}.pdf"
     fig.savefig(fp, dpi=dpi, format="pdf")
+
+    ## optional PNG copy, at a resolution fine for screens
+    if png:
+        fig.savefig(save_dir / f"{name}.png", dpi=150, format="png")
 
     return fp
 

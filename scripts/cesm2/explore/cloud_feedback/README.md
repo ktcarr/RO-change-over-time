@@ -2,7 +2,7 @@
 
 How the low, mid and high cloud response changes ENSO's shortwave feedback in CESM2.
 Run from `scripts/cesm2` (`MPLBACKEND=Agg ../../envs/bin/python explore/cloud_feedback/<script>.py`);
-figures go to `SAVE_FP/cloud_feedback/`.
+figures go to `SAVE_FP/cloud_feedback/figs/` (PDF and PNG); `SAVE_FP/cloud_feedback/cloud_feedback.md` collects them with captions.
 
 - `cloud_climatology.py`: change in the forced cloud fraction climatology (Jun–Dec, 5°S–5°N) over the RO windows, with the change in the zonal SST gradient.
 - `sw_clearsky_cloud.py`: the shortwave feedback α_SW over Niño 3 split into clear-sky and cloud parts, for warm, neutral and cold anomalies over time, and its linear and quadratic coefficients by calendar month.
