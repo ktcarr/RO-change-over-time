@@ -52,6 +52,7 @@ def _(mo):
 
     **Output**: `SAVE_FP/cloud_feedback/cloud_response_over_time.pdf`,
     `SAVE_FP/cloud_feedback/cloud_response_over_time_coefs.pdf`,
+    `SAVE_FP/cloud_feedback/cloud_response_over_time_coefs_jun-dec.pdf`,
     `SAVE_FP/cloud_feedback/cloud_response_by_month.pdf`.
     """)
     return
@@ -109,9 +110,8 @@ def _():
     ## anomaly size for warm and cold events, in standard deviations
     N_SIGMA = 1.5
 
-    ## uncertainty: bootstrap samples (members drawn with replacement), and the
-    ## quantiles shown for the bootstrap and for the spread over members
-    N_BOOT = 200
+    ## uncertainty: quantiles of the spread over single-member fits (the bootstrap
+    ## over members, src.ro.fit_alpha_bootstrap, is left out for now: it is slow)
     QUANTILES = [0.1, 0.9]
 
     ## display names of the cloud fractions
@@ -120,6 +120,10 @@ def _():
     ## anomaly sizes (in N_SIGMA units), their names and colors
     CASES = dict(warm=1, neutral=0, cold=-1)
     COLORS = dict(warm="r", neutral="k", cold="b")
+
+    ## season of the seasonal coefficient figure: June-December, as in the change
+    ## in cloud climatology
+    SEASON = [6, 7, 8, 9, 10, 11, 12]
 
     ## windows shown in the by-month figure
     YEARS = [1870, 2010, 2080]
@@ -132,10 +136,10 @@ def _():
         COLORS,
         H_ML,
         LABELS,
-        N_BOOT,
         N_SIGMA,
         QUANTILES,
         REMOVE_MEDIAN,
+        SEASON,
         XLINES,
         XTICKS,
         YEARS,
@@ -193,7 +197,7 @@ def _(mo):
 
 
 @app.cell
-def _(H_ML, N_BOOT, REMOVE_MEDIAN, T_scale, cloud, data, np, src, xr):
+def _(H_ML, REMOVE_MEDIAN, T_scale, cloud, data, np, src, xr):
     ## label the 12 fits by calendar month (1-12)
     cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
 
@@ -211,11 +215,10 @@ def _(H_ML, N_BOOT, REMOVE_MEDIAN, T_scale, cloud, data, np, src, xr):
         _signs[_v] = -1
 
     ## coefficients (c_1, c_2, c_3, or alpha_1, alpha_2, alpha_3), fitted on all
-    ## members (dims (year, cycle, param)), on each member alone (dims (member,
-    ## ...)), and on bootstrap samples of the members (dims (sample, ...))
+    ## members (dims (year, cycle, param)) and on each member alone (dims
+    ## (member, year, cycle, param))
     coef = dict()
     coef_member = dict()
-    coef_boot = dict()
     for _v, _sign in _signs.items():
         ## predictor T and the response, dims (member, year, time)
         _T, _y = data["T_3"], _responses[_v]
@@ -225,16 +228,11 @@ def _(H_ML, N_BOOT, REMOVE_MEDIAN, T_scale, cloud, data, np, src, xr):
 
         ## each member alone
         coef_member[_v] = _sign * src.ro.fit_alpha_by_member(_T, _y, cycle=cycle)
-
-        ## bootstrap samples of the members
-        coef_boot[_v] = _sign * src.ro.fit_alpha_bootstrap(
-            _T, _y, cycle=cycle, n_boot=N_BOOT
-        )
-    return coef, coef_boot, coef_member
+    return coef, coef_member
 
 
 @app.cell
-def _(CASES, N_SIGMA, T_scale, coef, coef_boot, coef_member, data, src, xr):
+def _(CASES, N_SIGMA, T_scale, coef, coef_member, data, src, xr):
     def _get_cases(coefs):
         """
         Response (or feedback) on warm, neutral and cold anomalies, annual mean of
@@ -264,35 +262,27 @@ def _(CASES, N_SIGMA, T_scale, coef, coef_boot, coef_member, data, src, xr):
         ## annual mean of the monthly values
         return at.mean("cycle")
 
-    ## all members, each member, bootstrap samples
+    ## all members, each member
     coef_at = _get_cases(coef)
     coef_at_member = _get_cases(coef_member)
-    coef_at_boot = _get_cases(coef_boot)
-    return coef_at, coef_at_boot, coef_at_member
+    return coef_at, coef_at_member
 
 
 @app.cell
 def _(QUANTILES):
-    def plot_bounds(ax, x_boot, x_member, color):
+    def plot_bounds(ax, x_member, color):
         """
-        Uncertainty of one curve: the bootstrap range shaded, the range over
-        members as thin dashed lines (QUANTILES of each).
+        Uncertainty of one curve: the range over single-member fits (QUANTILES),
+        as thin dashed lines.
 
         Args:
             - ax (matplotlib Axes): panel to draw in
-            - x_boot (xr.DataArray): bootstrap values, dims (sample, year)
             - x_member (xr.DataArray): per-member values, dims (member, year)
             - color (str): color of the shading and lines
 
         Returns:
             - None
         """
-
-        ## bootstrap range, shaded
-        q_boot = x_boot.quantile(QUANTILES, dim="sample")
-        ax.fill_between(
-            q_boot.year, q_boot[0], q_boot[1], color=color, alpha=0.25, lw=0
-        )
 
         ## range over members, thin dashed lines
         q_member = x_member.quantile(QUANTILES, dim="member")
@@ -313,11 +303,11 @@ def _(mo):
     fraction responses $c(T)$ (% K$^{-1}$; positive means more cloud over warm
     water), sharing one y-axis.
 
-    Uncertainty (10th-90th percentiles): shaded, the bootstrap over members (the
-    100 members drawn with replacement and refitted, 200 times: the sampling
-    uncertainty of the solid curve); thin dashed, the spread of the fits to each
-    member alone (40 years each: how far one 40-year record could stray from the
-    ensemble fit).
+    Uncertainty (thin dashed, 10th-90th percentiles): the spread of the fits to
+    each member alone (40 years each: how far one 40-year record could stray from
+    the ensemble fit). The sampling uncertainty of the ensemble fit itself (a
+    bootstrap over members) was about the width of the lines (Dec 2); it is left
+    out for now because it is slow (`src.ro.fit_alpha_bootstrap`).
     """)
     return
 
@@ -331,7 +321,6 @@ def _(
     XLINES,
     XTICKS,
     coef_at,
-    coef_at_boot,
     coef_at_member,
     plot_bounds,
     plt,
@@ -350,13 +339,8 @@ def _(
             _x = coef_at[_v].sel(case=_case)
             _ax.plot(_x.year, _x, c=COLORS[_case], label=_label)
 
-            ## bootstrap and per-member ranges
-            plot_bounds(
-                _ax,
-                coef_at_boot[_v].sel(case=_case),
-                coef_at_member[_v].sel(case=_case),
-                COLORS[_case],
-            )
+            ## range over single-member fits
+            plot_bounds(_ax, coef_at_member[_v].sel(case=_case), COLORS[_case])
 
         ## title and zero line
         _ax.set_title(_titles[_v])
@@ -394,8 +378,8 @@ def _(mo):
     yr$^{-1}$, $\alpha_2$ in K$^{-1}$ yr$^{-1}$); others: the cloud fractions
     ($c_1$ in % K$^{-1}$, $c_2$ in % K$^{-2}$), sharing one y-axis per row. All
     per kelvin of $T$ (the fit's non-dimensional $T$ divided by $T_\text{scale}$ =
-    1.23 K). Uncertainty as above: shaded, bootstrap over members; thin dashed,
-    spread over single-member fits (10th-90th percentiles).
+    1.23 K). Uncertainty as above: thin dashed, the spread over single-member
+    fits (10th-90th percentiles).
     """)
     return
 
@@ -407,72 +391,115 @@ def _(
     XLINES,
     XTICKS,
     coef,
-    coef_boot,
     coef_member,
     plot_bounds,
     plt,
     src,
 ):
-    ## panels: alpha_cloud, then one per cloud level
-    _panels = ["swcre"] + src.data.CLOUD_VARNAMES
-    _titles = dict(swcre=r"$\alpha_\text{cloud}$", **LABELS)
+    def plot_coefs(months):
+        """
+        Linear and quadratic coefficients over time, averaged over some calendar
+        months: alpha_cloud, then the low, mid and high cloud responses, each with
+        the range over single-member fits.
 
-    ## factors to units per kelvin: alpha in yr^-1 (alpha_2 per K); clouds in %
-    _factors = dict()
-    for _v in _panels:
-        if _v == "swcre":
-            _factors[_v] = dict(T1=1.0, T2=1.0 / T_scale)
-        else:
-            _factors[_v] = dict(T1=100 / T_scale, T2=100 / T_scale**2)
+        Args:
+            - months (list of int): calendar months (1-12) to average over
 
-    ## row labels: for alpha (left column) and for the clouds (second column)
-    _ylabels = dict(
-        T1=[r"Lin. $\alpha$ (yr$^{-1}$)", r"Lin. $c$ (% K$^{-1}$)"],
-        T2=[r"Quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)", r"Quad. $c$ (% K$^{-2}$)"],
-    )
+        Returns:
+            - fig (matplotlib Figure): 2 rows (coefficients) x 4 columns (variables)
+        """
 
-    ## one row per coefficient, one column per panel
-    _fig, _axs = plt.subplots(2, 4, figsize=(9, 4.5), layout="constrained")
-    for _i, _param in enumerate(["T1", "T2"]):
-        for _j, _v in enumerate(_panels):
-            _ax = _axs[_i, _j]
+        ## panels: alpha_cloud, then one per cloud level
+        panels = ["swcre"] + src.data.CLOUD_VARNAMES
+        titles = dict(swcre=r"$\alpha_\text{cloud}$", **LABELS)
 
-            ## annual mean of the monthly coefficient (ensemble fit), dims (year,)
-            _f = _factors[_v][_param]
-            _x = _f * coef[_v].sel(param=_param).mean("cycle")
-            _ax.plot(_x.year, _x, c="k")
+        ## factors to units per kelvin: alpha in yr^-1 (alpha_2 per K); clouds in %
+        factors = dict()
+        for v in panels:
+            if v == "swcre":
+                factors[v] = dict(T1=1.0, T2=1.0 / T_scale)
+            else:
+                factors[v] = dict(T1=100 / T_scale, T2=100 / T_scale**2)
 
-            ## bootstrap and per-member ranges of the same
-            plot_bounds(
-                _ax,
-                _f * coef_boot[_v].sel(param=_param).mean("cycle"),
-                _f * coef_member[_v].sel(param=_param).mean("cycle"),
-                "k",
-            )
+        ## row labels: for alpha (left column) and for the clouds (second column)
+        ylabels = dict(
+            T1=[r"Lin. $\alpha$ (yr$^{-1}$)", r"Lin. $c$ (% K$^{-1}$)"],
+            T2=[r"Quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)", r"Quad. $c$ (% K$^{-2}$)"],
+        )
 
-            ## zero line
-            _ax.axhline(0, ls="--", c="k", lw=0.8)
+        ## one row per coefficient, one column per panel
+        fig, axs = plt.subplots(2, 4, figsize=(9, 4.5), layout="constrained")
+        for i, param in enumerate(["T1", "T2"]):
+            for j, v in enumerate(panels):
+                ax = axs[i, j]
 
-            ## column titles on the top row (year labels only on the bottom row)
-            if _i == 0:
-                _ax.set_title(_titles[_v])
+                ## mean over the months of the coefficient (ensemble fit), (year,)
+                f = factors[v][param]
+                x = f * coef[v].sel(param=param, cycle=months).mean("cycle")
+                ax.plot(x.year, x, c="k")
 
-        ## the cloud panels share y-limits; tick labels only on the first of them
-        src.utils.set_lims(_axs[_i, 1:])
-        for _ax in _axs[_i, 2:]:
-            _ax.tick_params(labelleft=False)
+                ## range over single-member fits of the same
+                x_member = coef_member[v].sel(param=param, cycle=months).mean("cycle")
+                plot_bounds(ax, f * x_member, "k")
 
-        ## row labels
-        _axs[_i, 0].set_ylabel(_ylabels[_param][0])
-        _axs[_i, 1].set_ylabel(_ylabels[_param][1])
+                ## zero line
+                ax.axhline(0, ls="--", c="k", lw=0.8)
 
-    ## year ticks and the 2010 line; no year labels on the top row
-    src.utils.add_vticks(_axs.ravel(), xticks=XTICKS, xlines=XLINES)
-    for _ax in _axs[0]:
-        _ax.tick_params(labelbottom=False)
+                ## column titles on the top row
+                if i == 0:
+                    ax.set_title(titles[v])
+
+            ## the cloud panels share y-limits; tick labels only on the first
+            src.utils.set_lims(axs[i, 1:])
+            for ax in axs[i, 2:]:
+                ax.tick_params(labelleft=False)
+
+            ## row labels
+            axs[i, 0].set_ylabel(ylabels[param][0])
+            axs[i, 1].set_ylabel(ylabels[param][1])
+
+        ## year ticks and the 2010 line; no year labels on the top row
+        src.utils.add_vticks(axs.ravel(), xticks=XTICKS, xlines=XLINES)
+        for ax in axs[0]:
+            ax.tick_params(labelbottom=False)
+
+        return fig
+
+    return (plot_coefs,)
+
+
+@app.cell
+def _(plot_coefs, src):
+    ## all 12 calendar months
+    _fig = plot_coefs(list(range(1, 13)))
 
     ## save
     src.plot.save_fig(_fig, "cloud_response_over_time_coefs", subdir="cloud_feedback")
+    _fig
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### June-December only
+
+    The same, averaged over June-December (the months of the change in cloud
+    climatology, `cloud_climatology.py`, and of the original figure on slide 17 of
+    the Jul 17 group meeting): when ENSO events grow and peak.
+    """)
+    return
+
+
+@app.cell
+def _(SEASON, plot_coefs, src):
+    ## June-December
+    _fig = plot_coefs(SEASON)
+
+    ## save
+    src.plot.save_fig(
+        _fig, "cloud_response_over_time_coefs_jun-dec", subdir="cloud_feedback"
+    )
     _fig
     return
 
