@@ -155,7 +155,7 @@ def _(FLUX_TYPES, H_ML, REMOVE_MEDIAN, np, src, xr):
     alpha = dict()
     for _flux_type in FLUX_TYPES:
         alpha[_flux_type] = src.ro.fit_alpha(data["T_3"], Q[_flux_type], cycle=cycle)
-    return alpha, data
+    return T_scale, alpha, data
 
 
 @app.cell
@@ -253,25 +253,40 @@ def _(mo):
     mo.md(r"""
     ## By calendar month
 
-    Rows: warm and cold anomalies ($\pm 1.5\sigma$); columns: fluxes; one curve per
-    window (1870, 2010, 2080).
+    Rows: the linear coefficient $\alpha_1$ (the feedback on small anomalies, the
+    same for warm and cold) and the quadratic coefficient $\alpha_2$ (the asymmetry:
+    the feedback on $+T$ minus that on $-T$ is $2\alpha_2 T$, so $\alpha_2 > 0$
+    means stronger damping of warm anomalies). The fit uses non-dimensional $T$
+    (divided by the standard deviation of $T$ over all months, 1.23 K); here
+    $\alpha_2$ is divided by that standard deviation, so it is per kelvin of $T$
+    (K$^{-1}$ yr$^{-1}$). Columns: fluxes; one curve per window (1870, 2010, 2080).
+    The cubic coefficient $\alpha_3$ (symmetric) is not shown.
     """)
     return
 
 
 @app.cell
-def _(FLUX_TYPES, LABELS, N_SIGMA, YEARS, alpha_at, plt, src):
-    ## rows: warm, cold; columns: fluxes
+def _(FLUX_TYPES, LABELS, T_scale, YEARS, alpha, plt, src):
+    ## rows: linear and quadratic coefficients, with their row labels
+    _params = dict(
+        T1=r"Lin. $\alpha$ (yr$^{-1}$)", T2=r"Quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)"
+    )
+
+    ## factors to dimensional units: alpha_1 is already in yr^-1; alpha_2 multiplies
+    ## T / T_scale, so dividing by T_scale (K) makes it per kelvin
+    _factors = dict(T1=1.0, T2=1.0 / T_scale)
+
+    ## one row per coefficient, one column per flux
     _fig, _axs = plt.subplots(2, 3, figsize=(7.5, 4.5), layout="constrained")
-    for _i, _case in enumerate(["warm", "cold"]):
+    for _i, _param in enumerate(_params):
         for _j, _flux_type in enumerate(FLUX_TYPES):
             _ax = _axs[_i, _j]
 
             ## one curve per window
             for _y in YEARS:
                 _ax.plot(
-                    alpha_at.cycle,
-                    alpha_at[_flux_type].sel(case=_case, year=_y),
+                    alpha[_flux_type].cycle,
+                    _factors[_param] * alpha[_flux_type].sel(param=_param, year=_y),
                     label=_y,
                 )
 
@@ -279,18 +294,24 @@ def _(FLUX_TYPES, LABELS, N_SIGMA, YEARS, alpha_at, plt, src):
             _ax.axhline(0, ls="--", c="k", lw=0.8)
             _ax.set_xticks([1, 4, 7, 10], ["Jan", "Apr", "Jul", "Oct"])
 
-            ## column titles on the top row
+            ## column titles on the top row (month labels only on the bottom row)
             if _i == 0:
                 _ax.set_title(LABELS[_flux_type])
+                _ax.tick_params(labelbottom=False)
             else:
                 _ax.set_xlabel("Month")
 
-    ## row labels: anomaly size
-    _axs[0, 0].set_ylabel(rf"$\alpha$, $T=+{N_SIGMA}\sigma$ (yr$^{{-1}}$)")
-    _axs[1, 0].set_ylabel(rf"$\alpha$, $T=-{N_SIGMA}\sigma$ (yr$^{{-1}}$)")
+            ## y-tick labels only on the left column (each row shares its y-axis)
+            if _j > 0:
+                _ax.tick_params(labelleft=False)
 
-    ## same y-limits everywhere; legend once
-    src.utils.set_lims(_axs.flatten())
+        ## same y-limits within a row (the two coefficients have different units)
+        src.utils.set_lims(_axs[_i])
+
+        ## row label
+        _axs[_i, 0].set_ylabel(_params[_param])
+
+    ## legend once
     _axs[0, -1].legend(fontsize=8)
 
     ## save
