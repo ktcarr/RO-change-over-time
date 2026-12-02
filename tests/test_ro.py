@@ -531,7 +531,7 @@ def make_cubic_data(noise=0.0, seed=0):
     coords = dict(member=np.arange(5), year=[1870, 1880], time=time)
 
     ## random T, dims (member, year, time)
-    T =xr.DataArray(rng.standard_normal((5, 2, 120)), coords=coords)
+    T = xr.DataArray(rng.standard_normal((5, 2, 120)), coords=coords)
 
     ## cubic response with known coefficients, plus noise
     Q = -(0.4 * T - 0.2 * T**2 + 0.1 * T**3)
@@ -541,6 +541,28 @@ def make_cubic_data(noise=0.0, seed=0):
     cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
 
     return T, Q, cycle
+
+
+def test_fit_alpha_extra_dims():
+    """A Q with a further dim is fitted point by point, as if each were alone."""
+
+    ## synthetic data with some noise
+    T, Q, cycle = make_cubic_data(noise=0.1)
+
+    ## two "longitudes": Q itself and twice Q
+    Q2 = xr.concat([Q, 2 * Q], dim=xr.DataArray([200.0, 210.0], dims="longitude"))
+
+    ## fit both at once, and the first alone
+    alpha2 = src.ro.fit_alpha(T, Q2, cycle=cycle)
+    alpha = src.ro.fit_alpha(T, Q, cycle=cycle)
+
+    ## dims: the usual ones, then longitude
+    assert alpha2.dims == ("year", "cycle", "param", "longitude")
+    np.testing.assert_allclose(alpha2["longitude"], [200.0, 210.0])
+
+    ## first longitude matches the fit alone; the second is twice it (linear in Q)
+    np.testing.assert_allclose(alpha2.sel(longitude=200.0), alpha, atol=1e-12)
+    np.testing.assert_allclose(alpha2.sel(longitude=210.0), 2 * alpha, atol=1e-12)
 
 
 def test_fit_alpha_by_member_and_bootstrap_recover_exact_cubic():

@@ -613,13 +613,15 @@ def fit_alpha(T, Q, cycle):
         - T (xr.DataArray): non-dimensional T, dims (member, year, time) (from
           load_ro_data)
         - Q (xr.DataArray): non-dimensional heat flux, same dims (from
-          load_ro_flux_data)
+          load_ro_flux_data); it may have further dims (e.g. longitude), each
+          point of which is fitted separately on the same T
         - cycle (xr.DataArray): the fits' seasonal-cycle coordinate (one value
           per calendar month), to label the result like the RO's parameters
 
     Returns:
         - alpha (xr.DataArray): coefficients alpha_1, alpha_2, alpha_3, dims
-          (year, cycle, param), with param = R_PARAMS
+          (year, cycle, param), with param = R_PARAMS, followed by Q's further
+          dims, if any
     """
 
     ## predictors T, T^2, T^3, dims (member, year, time, param)
@@ -639,17 +641,29 @@ def fit_alpha(T, Q, cycle):
 
         ## same for the flux (the samples line up with X_m's)
         Q_m = Q.sel(time=is_month).stack(s=["time", "member"])
-        Q_m = Q_m.transpose("year", "s")
 
-        ## least-squares coefficients in each window, dims (year, param)
-        coef = np.einsum("yps,ys->yp", np.linalg.pinv(X_m.values), Q_m.values)
-        coef = xr.DataArray(coef, coords=dict(year=T.year, param=R_PARAMS))
+        ## Q's further dims (e.g. longitude), if any, go last
+        extra_dims = []
+        for d in Q_m.dims:
+            if d not in ["year", "s"]:
+                extra_dims.append(d)
+        Q_m = Q_m.transpose("year", "s", *extra_dims)
+
+        ## least-squares coefficients in each window, dims (year, param, ...):
+        ## the same pseudo-inverse applied to every point of the further dims
+        coef = np.einsum("yps,ys...->yp...", np.linalg.pinv(X_m.values), Q_m.values)
+
+        ## label them; the further dims keep Q's coordinates
+        coords = dict(year=T.year.values, param=R_PARAMS)
+        for d in extra_dims:
+            coords[d] = Q_m[d].values
+        coef = xr.DataArray(coef, coords=coords, dims=["year", "param", *extra_dims])
 
         ## alpha is minus the coefficient (positive alpha damps T)
         alpha.append(-coef)
 
     ## stack the calendar months along the fits' seasonal-cycle coordinate
-    alpha = xr.concat(alpha, dim=cycle).transpose("year", "cycle", "param")
+    alpha = xr.concat(alpha, dim=cycle).transpose("year", "cycle", "param", ...)
 
     return alpha
 

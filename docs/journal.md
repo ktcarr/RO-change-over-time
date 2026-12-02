@@ -16,7 +16,7 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
   *Linear (top) and quadratic (bottom) coefficients of the cloud shortwave feedback α_cloud
   and of the low, mid and high cloud responses over Niño 3, annual mean, by 40-year window;
   dashed: 10th-90th percentiles over single members. Source:
-  `explore/cloud_feedback/cloud_response.py`, Figure 7 of `results/cloud_feedback/cloud_feedback.md`,
+  `explore/cloud_feedback/cloud_response.py`, Figure 8 of `results/cloud_feedback/cloud_feedback.md` (Figure 7 when copied),
   copied Dec 2, 2026.*
 - **Which season matters for ENSO's variance change**
   ([#1](https://github.com/ktcarr/RO-change-over-time/issues/1)): idea: a seasonal
