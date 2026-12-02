@@ -283,3 +283,118 @@ def test_get_variance_contributions():
     ## symmetric distribution: equal warm and cold parts (summed over members)
     contrib_sym = src.stats.get_variance_contributions(T_sym).sum("member")
     np.testing.assert_allclose(contrib_sym["warm"], contrib_sym["cold"])
+
+
+def make_predictor_data(rho=0.0, noise=0.0, seed=0):
+    """
+    Synthetic windowed predictors and response for the regression helpers: 4
+    members, 2 windows of 10 years, three predictors with x2 = rho x1 +
+    sqrt(1 - rho^2) e (e independent) and x3 independent, and y = 2 x1 - x2 +
+    0.5 x3 plus optional noise.
+
+    Args:
+        - rho (float): correlation between x1 and x2
+        - noise (float): standard deviation of the noise added to y
+        - seed (int): seed of the random draws
+
+    Returns:
+        - X (xr.DataArray): dims (member, year, time, predictor)
+        - y (xr.DataArray): dims (member, year, time)
+    """
+
+    ## random number generator
+    rng = np.random.default_rng(seed)
+
+    ## 10 years of monthly times (the helpers group by calendar month)
+    time = xr.date_range("1850-01-01", periods=120, freq="MS")
+    coords = dict(member=np.arange(4), year=[1870, 1880], time=time)
+    shape = (4, 2, 120)
+
+    ## predictors with the chosen correlation between the first two
+    x1 = rng.standard_normal(shape)
+    x2 = rho * x1 + np.sqrt(1 - rho**2) * rng.standard_normal(shape)
+    x3 = rng.standard_normal(shape)
+
+    ## stacked along a predictor dim, dims (member, year, time, predictor)
+    X = xr.DataArray(
+        np.stack([x1, x2, x3], axis=-1),
+        coords=dict(**coords, predictor=["a", "b", "c"]),
+    )
+
+    ## response with known coefficients, plus noise
+    y = xr.DataArray(2 * x1 - x2 + 0.5 * x3, coords=coords)
+    y = y + noise * rng.standard_normal(shape)
+
+    return X, y
+
+
+def test_regress_by_month_exact():
+    """With no noise, the coefficients are recovered and R^2 is 1."""
+
+    ## correlated predictors, no noise
+    X, y = make_predictor_data(rho=0.8, noise=0.0)
+    coef, r2 = src.stats.regress_by_month(X, y)
+
+    ## dims and the known coefficients in every window and month
+    assert coef.dims == ("year", "month", "predictor")
+    for name, k in zip(["a", "b", "c"], [2.0, -1.0, 0.5]):
+        np.testing.assert_allclose(coef.sel(predictor=name), k, atol=1e-10)
+    np.testing.assert_allclose(r2, 1.0, atol=1e-12)
+
+
+def test_regress_by_month_matches_lstsq():
+    """With noise, each window and month matches numpy's least squares."""
+
+    ## noisy data
+    X, y = make_predictor_data(rho=0.3, noise=1.0)
+    coef, r2 = src.stats.regress_by_month(X, y)
+
+    ## one window and month by hand: pool members and the month's times
+    is_month = X.time.dt.month == 3
+    X_m = X.sel(year=1880, time=is_month).values.reshape(-1, 3)
+    y_m = y.sel(year=1880, time=is_month).values.ravel()
+
+    ## numpy's least squares on those samples
+    k, *_ = np.linalg.lstsq(X_m, y_m, rcond=None)
+
+    ## coefficients agree
+    np.testing.assert_allclose(coef.sel(year=1880, month=3), k)
+
+    ## R^2 agrees
+    r2_hand = 1 - ((y_m - X_m @ k) ** 2).sum() / (y_m**2).sum()
+    np.testing.assert_allclose(r2.sel(year=1880, month=3), r2_hand)
+
+    ## the noise lowers R^2 below 1
+    assert (r2 < 1).all()
+
+
+def test_get_vif_by_month():
+    """VIF is ~1 for independent predictors and 1 / (1 - R^2) in general."""
+
+    ## independent predictors: VIF close to 1 (40 samples per window and month)
+    X, _ = make_predictor_data(rho=0.0)
+    vif = src.stats.get_vif_by_month(X)
+
+    ## labelled dims, and all VIFs near 1
+    assert vif.dims == ("year", "month", "predictor")
+    assert (vif < 1.5).all()
+
+    ## correlated predictors: VIF of "a" equals 1 / (1 - R^2) of "a" on the others
+    X, _ = make_predictor_data(rho=0.95)
+    vif = src.stats.get_vif_by_month(X)
+
+    ## one window and month by hand
+    is_month = X.time.dt.month == 5
+    X_m = X.sel(year=1870, time=is_month).values.reshape(-1, 3)
+
+    ## regress centered "a" on centered "b" and "c" (VIF uses correlations,
+    ## which remove the sample mean)
+    X_c = X_m - X_m.mean(axis=0)
+    k, *_ = np.linalg.lstsq(X_c[:, 1:], X_c[:, 0], rcond=None)
+
+    ## its R^2 gives the VIF
+    r2 = 1 - ((X_c[:, 0] - X_c[:, 1:] @ k) ** 2).sum() / (X_c[:, 0] ** 2).sum()
+    np.testing.assert_allclose(vif.sel(year=1870, month=5, predictor="a"), 1 / (1 - r2))
+
+    ## and it is large
+    assert vif.sel(year=1870, month=5, predictor="a") > 5

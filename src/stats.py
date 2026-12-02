@@ -451,3 +451,124 @@ def get_variance_contributions(T, q_cold=0.25, q_warm=0.75):
     contrib["cold"] = (T.where(T < T_cold) ** 2).sum("time") / N
 
     return contrib
+
+
+def stack_month(x, month):
+    """
+    One calendar month of windowed data, with members and times pooled into one
+    sample dim "s".
+
+    Args:
+        - x (xr.DataArray): dims (member, year, time, ...), time from
+          src.utils.get_windowed (so .dt.month is the calendar month)
+        - month (int): calendar month (1-12)
+
+    Returns:
+        - x_m (xr.DataArray): dims (year, s, ...)
+    """
+
+    ## keep the month, pool members and times
+    x_m = x.sel(time=x.time.dt.month == month).stack(s=["time", "member"])
+
+    ## windows first, samples second, any other dims after
+    x_m = x_m.transpose("year", "s", ...)
+
+    return x_m
+
+
+def regress_by_month(X, y, predictor_dim="predictor"):
+    """
+    Multiple linear regression without intercept, y = sum_i k_i X_i, in each
+    window and calendar month, pooling members and times (least squares). Meant
+    for data already centered on each window's mean for each calendar month (as
+    in src.ro.load_ro_data), so no intercept is needed.
+
+    Args:
+        - X (xr.DataArray): predictors, dims (member, year, time, predictor_dim)
+        - y (xr.DataArray): response, dims (member, year, time)
+        - predictor_dim (str): name of X's predictor dim
+
+    Returns:
+        - coef (xr.DataArray): coefficients k_i, dims (year, month, predictor_dim)
+        - r2 (xr.DataArray): fraction of y's sum of squares explained (y is
+          centered, so this is the usual R^2), dims (year, month)
+    """
+
+    ## one regression per calendar month
+    coef_list = []
+    r2_list = []
+    for month in range(1, 13):
+
+        ## samples of this month, dims (year, s, predictor) and (year, s)
+        X_m = stack_month(X, month).transpose("year", "s", predictor_dim).values
+        y_m = stack_month(y, month).values
+
+        ## least-squares coefficients in each window, dims (year, predictor)
+        X_pinv = np.linalg.pinv(X_m)
+        coef_m = np.einsum("yps,ys->yp", X_pinv, y_m)
+
+        ## fitted values and the fraction of the sum of squares they explain
+        y_fit = np.einsum("ysp,yp->ys", X_m, coef_m)
+        ss_res = ((y_m - y_fit) ** 2).sum(axis=1)
+        ss_tot = (y_m**2).sum(axis=1)
+
+        ## store
+        coef_list.append(coef_m)
+        r2_list.append(1 - ss_res / ss_tot)
+
+    ## label: windows, months (1-12), predictors
+    coords = dict(year=X.year.values, month=np.arange(1, 13))
+    coef = xr.DataArray(
+        np.stack(coef_list, axis=1),
+        coords=dict(**coords, **{predictor_dim: X[predictor_dim].values}),
+        dims=["year", "month", predictor_dim],
+    )
+    r2 = xr.DataArray(np.stack(r2_list, axis=1), coords=coords, dims=["year", "month"])
+
+    return coef, r2
+
+
+def get_vif_by_month(X, predictor_dim="predictor"):
+    """
+    Variance inflation factor of each predictor, in each window and calendar
+    month, pooling members and times: VIF_i = 1 / (1 - R_i^2), with R_i^2 the
+    fraction of X_i's variance explained by the other predictors; computed as the
+    diagonal of the inverse of the predictors' correlation matrix. 1 means
+    uncorrelated with the others; above ~5-10, the coefficient k_i of a
+    multiple regression is poorly determined.
+
+    Args:
+        - X (xr.DataArray): predictors, dims (member, year, time, predictor_dim)
+        - predictor_dim (str): name of X's predictor dim
+
+    Returns:
+        - vif (xr.DataArray): dims (year, month, predictor_dim)
+    """
+
+    ## one set of VIFs per window and calendar month, dims (month, year, predictor)
+    vif_list = []
+    for month in range(1, 13):
+
+        ## samples of this month, dims (year, s, predictor)
+        X_m = stack_month(X, month).transpose("year", "s", predictor_dim).values
+
+        ## in each window: correlation matrix of the predictors (over samples),
+        ## then the diagonal of its inverse
+        vif_m = []
+        for X_y in X_m:
+            corr = np.corrcoef(X_y, rowvar=False)
+            vif_m.append(np.diag(np.linalg.inv(corr)))
+        vif_list.append(np.stack(vif_m))
+
+    ## label: windows, months (1-12), predictors
+    vif = xr.DataArray(
+        np.stack(vif_list, axis=1),
+        coords={
+            "year": X.year.values,
+            "month": np.arange(1, 13),
+            predictor_dim: X[predictor_dim].values,
+        },
+        dims=["year", "month", predictor_dim],
+    )
+
+    return vif
