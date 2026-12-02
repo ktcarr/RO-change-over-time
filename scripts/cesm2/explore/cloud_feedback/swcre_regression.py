@@ -13,7 +13,8 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     # Cloud shortwave effect regressed on the low, mid and high cloud fractions (CESM2)
 
     Issue #3 (cloud feedback analysis). How much shortwave each cloud level blocks
@@ -52,15 +53,18 @@ def _(mo):
     **Output**: `SAVE_FP/cloud_feedback/figs/swcre_regression_over_time.pdf`,
     `SAVE_FP/cloud_feedback/figs/swcre_regression_over_time_jun-dec.pdf`,
     `SAVE_FP/cloud_feedback/figs/swcre_regression_by_month.pdf` (and `.png`).
-    """)
+    """
+    )
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Imports
-    """)
+    """
+    )
     return
 
 
@@ -92,9 +96,11 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Settings
-    """)
+    """
+    )
     return
 
 
@@ -148,9 +154,11 @@ def _(src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Load and prepare the data
-    """)
+    """
+    )
     return
 
 
@@ -188,9 +196,11 @@ def _(REMOVE_MEDIAN, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Regression and diagnostics
-    """)
+    """
+    )
     return
 
 
@@ -232,14 +242,16 @@ def _(HALVES, PAIRS, X, src, swcre, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Over time
 
     Each quantity averaged over some calendar months (all 12, or June-December).
     Panels: $R^2$; the correlation between each pair of fractions; each fraction's
     VIF; and the coefficients $k$ (solid: all members; thin dashed: each half of the
     ensemble).
-    """)
+    """
+    )
     return
 
 
@@ -290,6 +302,9 @@ def _(
         x = mean_months(r2)
         axs[0].plot(x.year, x, c="k")
         axs[0].set_title(r"$R^2$")
+
+        ## full range of R^2, so the fit's quality reads at a glance
+        axs[0].set_ylim(0, 1)
 
         ## correlations between pairs of fractions
         for (a, b), ls in zip(PAIRS, PAIR_STYLES):
@@ -353,12 +368,14 @@ def _(SEASON, plot_over_time, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## By calendar month
 
     $R^2$ and the coefficients $k$ by calendar month, in three windows (solid: all
     members; thin dashed: each half of the ensemble).
-    """)
+    """
+    )
     return
 
 
@@ -382,6 +399,9 @@ def _(LABELS, YEARS, YEAR_COLORS, k, k_halves, plt, r2, src):
 
     ## titles and zero lines
     _axs[0].set_title(r"$R^2$")
+
+    ## full range of R^2, so the fit's quality reads at a glance
+    _axs[0].set_ylim(0, 1)
     for _ax, _v in zip(_axs[1:], src.data.CLOUD_VARNAMES):
         _ax.set_title(rf"$k$, {LABELS[_v].lower()} (W m$^{{-2}}$ %$^{{-1}}$)")
         _ax.axhline(0, c="k", lw=0.8)
