@@ -31,16 +31,16 @@ def _(mo):
       calendar month, the cubic fit $Q = -(\alpha_1 T + \alpha_2 T^2 + \alpha_3 T^3)$
       (least squares, pooling the 100 members and 40 years; `src.ro.fit_alpha`) gives
       the feedback $\alpha(T) = \alpha_1 + \alpha_2 T + \alpha_3 T^2$, in yr$^{-1}$.
-      Positive $\alpha$ damps $T$. Same fit and data preparation as
-      `fig:RO-experiments_alpha` (each window's median removed for each calendar
-      month).
+      Positive $\alpha$ damps $T$. Same fit as `fig:RO-experiments_alpha`, but with
+      each window's mean (not median) removed from $T$ and the fluxes for each
+      calendar month, as in the revised RO fits (#1: the RO's mean state then
+      matches CESM2's).
     - **Warm, neutral, cold**: $\alpha(T)$ at $T = +1.5\sigma$, $0$, $-1.5\sigma$,
       where $\sigma$ is the standard deviation of $T$ for that calendar month
       (averaged over windows), as in `fig:gr-over-time`. At $T = 0$ it is the linear
       feedback $\alpha_1$.
-    - The fit is linear in the flux, so $\alpha_\text{SW} = \alpha_\text{clear} +
-      \alpha_\text{cloud}$ up to the median removal (the median of a difference is not
-      the difference of the medians); the check below gives the size of the mismatch.
+    - The fit and the mean removal are linear in the flux, so $\alpha_\text{SW} =
+      \alpha_\text{clear} + \alpha_\text{cloud}$ (checked below).
 
     **Inputs** (under `DATA_FP/cesm`): `Th_anom.nc` (Niño 3 index),
     `consolidated/flux_anom_with_clearsky.nc` (`fsns`, `fsnsc`).
@@ -95,6 +95,10 @@ def _():
     ## mixed-layer depth (m) for converting the fluxes to warming rates
     H_ML = 50
 
+    ## center each window and calendar month on its mean (False) or median (True);
+    ## the mean, as in the revised RO fits (#1)
+    REMOVE_MEDIAN = False
+
     ## anomaly size for warm and cold events, in standard deviations
     N_SIGMA = 1.5
 
@@ -119,6 +123,7 @@ def _():
         H_ML,
         LABELS,
         N_SIGMA,
+        REMOVE_MEDIAN,
         XLINES,
         XTICKS,
         YEARS,
@@ -134,12 +139,14 @@ def _(mo):
 
 
 @app.cell
-def _(FLUX_TYPES, H_ML, np, src, xr):
+def _(FLUX_TYPES, H_ML, REMOVE_MEDIAN, np, src, xr):
     ## windowed, non-dimensional T (Niño 3), dims (member, year, time)
-    data, T_scale = src.ro.load_ro_data(t_var="T_3")
+    data, T_scale = src.ro.load_ro_data(t_var="T_3", remove_median=REMOVE_MEDIAN)
 
-    ## shortwave fluxes over Niño 3 in the same units and windows as dT/dt
-    Q = src.ro.load_ro_flux_data(T_scale, flux_types=FLUX_TYPES, H=H_ML)
+    ## shortwave fluxes over Niño 3 in the same units, windows and centering as T
+    Q = src.ro.load_ro_flux_data(
+        T_scale, flux_types=FLUX_TYPES, H=H_ML, remove_median=REMOVE_MEDIAN
+    )
 
     ## label the 12 fits by calendar month (1-12)
     cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
