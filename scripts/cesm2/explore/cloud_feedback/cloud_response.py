@@ -22,9 +22,11 @@ def _(mo):
     part of the shortwave feedback $\alpha_\text{cloud}$ (from
     `sw_clearsky_cloud.py`).
 
-    - **Cloud fraction** $C$: CAM's `CLDLOW`, `CLDMED`, `CLDHGH` (0-1, as seen from
-      above, so high cloud hides lower cloud), averaged over Niño 3 (5°S-5°N,
-      150°W-90°W), anomalies from the ensemble mean.
+    - **Cloud fraction** $C$: CAM's `CLDLOW`, `CLDMED`, `CLDHGH` (0-1; "vertically
+      integrated" cloud within each level's pressure band only, so cloud at one
+      level can lie under cloud at another and the three don't add up to the total
+      cover), averaged over Niño 3 (5°S-5°N, 150°W-90°W), anomalies from the
+      ensemble mean.
     - **Centering**: as for $T$ and the fluxes, each window's mean is removed from
       $C$ for each calendar month (over members and years).
     - **Fit**: in each window and calendar month, the cubic fit
@@ -107,6 +109,11 @@ def _():
     ## anomaly size for warm and cold events, in standard deviations
     N_SIGMA = 1.5
 
+    ## uncertainty: bootstrap samples (members drawn with replacement), and the
+    ## quantiles shown for the bootstrap and for the spread over members
+    N_BOOT = 200
+    QUANTILES = [0.1, 0.9]
+
     ## display names of the cloud fractions
     LABELS = dict(cldlow="Low cloud", cldmed="Mid cloud", cldhgh="High cloud")
 
@@ -125,7 +132,9 @@ def _():
         COLORS,
         H_ML,
         LABELS,
+        N_BOOT,
         N_SIGMA,
+        QUANTILES,
         REMOVE_MEDIAN,
         XLINES,
         XTICKS,
@@ -184,40 +193,113 @@ def _(mo):
 
 
 @app.cell
-def _(H_ML, REMOVE_MEDIAN, T_scale, cloud, data, np, src, xr):
+def _(H_ML, N_BOOT, REMOVE_MEDIAN, T_scale, cloud, data, np, src, xr):
     ## label the 12 fits by calendar month (1-12)
     cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
 
-    ## cloud response coefficients c_1, c_2, c_3 (fraction per unit non-dimensional
-    ## T), dims (year, cycle, param)
-    coef = dict()
-    for _v in src.data.CLOUD_VARNAMES:
-        coef[_v] = -src.ro.fit_alpha(data["T_3"], cloud[_v], cycle=cycle)
-
-    ## cloud part of the shortwave feedback, as in sw_clearsky_cloud.py (yr^-1)
+    ## responses to fit: the cloud fractions, and the cloud shortwave effect as a
+    ## warming rate, as in sw_clearsky_cloud.py (yr^-1)
     _Q = src.ro.load_ro_flux_data(
         T_scale, flux_types=["swcre"], H=H_ML, remove_median=REMOVE_MEDIAN
     )
-    coef["swcre"] = src.ro.fit_alpha(data["T_3"], _Q["swcre"], cycle=cycle)
-    return (coef,)
+    _responses = cloud.assign(swcre=_Q["swcre"].load())
+
+    ## sign: fit_alpha returns minus the fit's coefficients; keep that for the
+    ## feedback (positive damps T), flip it for the clouds (positive: more cloud)
+    _signs = dict(swcre=1)
+    for _v in src.data.CLOUD_VARNAMES:
+        _signs[_v] = -1
+
+    ## coefficients (c_1, c_2, c_3, or alpha_1, alpha_2, alpha_3), fitted on all
+    ## members (dims (year, cycle, param)), on each member alone (dims (member,
+    ## ...)), and on bootstrap samples of the members (dims (sample, ...))
+    coef = dict()
+    coef_member = dict()
+    coef_boot = dict()
+    for _v, _sign in _signs.items():
+        ## predictor T and the response, dims (member, year, time)
+        _T, _y = data["T_3"], _responses[_v]
+
+        ## all members pooled
+        coef[_v] = _sign * src.ro.fit_alpha(_T, _y, cycle=cycle)
+
+        ## each member alone
+        coef_member[_v] = _sign * src.ro.fit_alpha_by_member(_T, _y, cycle=cycle)
+
+        ## bootstrap samples of the members
+        coef_boot[_v] = _sign * src.ro.fit_alpha_bootstrap(
+            _T, _y, cycle=cycle, n_boot=N_BOOT
+        )
+    return coef, coef_boot, coef_member
 
 
 @app.cell
-def _(CASES, N_SIGMA, T_scale, coef, data, src, xr):
-    ## response (or feedback) on warm, neutral and cold anomalies,
-    ## dims (case, year, cycle)
-    coef_at = xr.Dataset()
-    for _v, _coef in coef.items():
-        _cases = []
-        for _case, _sign in CASES.items():
-            _cases.append(src.ro.get_alpha_at(_coef, data, n_sigma=_sign * N_SIGMA))
-        coef_at[_v] = xr.concat(_cases, dim="case")
-    coef_at = coef_at.assign_coords(case=list(CASES))
+def _(CASES, N_SIGMA, T_scale, coef, coef_boot, coef_member, data, src, xr):
+    def _get_cases(coefs):
+        """
+        Response (or feedback) on warm, neutral and cold anomalies, annual mean of
+        the monthly values; clouds converted to % per kelvin of T.
 
-    ## clouds in % per kelvin of T: fraction per unit T / T_scale (K), times 100
-    for _v in src.data.CLOUD_VARNAMES:
-        coef_at[_v] = 100 * coef_at[_v] / T_scale
-    return (coef_at,)
+        Args:
+            - coefs (dict of xr.DataArray): coefficients of each variable, dims
+              (..., year, cycle, param)
+
+        Returns:
+            - at (xr.Dataset): one variable per key, dims (case, ..., year)
+        """
+
+        ## each variable at each anomaly size, dims (case, ..., year, cycle)
+        at = xr.Dataset()
+        for v, c in coefs.items():
+            cases = []
+            for sign in CASES.values():
+                cases.append(src.ro.get_alpha_at(c, data, n_sigma=sign * N_SIGMA))
+            at[v] = xr.concat(cases, dim="case")
+        at = at.assign_coords(case=list(CASES))
+
+        ## clouds in % per kelvin of T: fraction per unit T / T_scale (K), x 100
+        for v in src.data.CLOUD_VARNAMES:
+            at[v] = 100 * at[v] / T_scale
+
+        ## annual mean of the monthly values
+        return at.mean("cycle")
+
+    ## all members, each member, bootstrap samples
+    coef_at = _get_cases(coef)
+    coef_at_member = _get_cases(coef_member)
+    coef_at_boot = _get_cases(coef_boot)
+    return coef_at, coef_at_boot, coef_at_member
+
+
+@app.cell
+def _(QUANTILES):
+    def plot_bounds(ax, x_boot, x_member, color):
+        """
+        Uncertainty of one curve: the bootstrap range shaded, the range over
+        members as thin dashed lines (QUANTILES of each).
+
+        Args:
+            - ax (matplotlib Axes): panel to draw in
+            - x_boot (xr.DataArray): bootstrap values, dims (sample, year)
+            - x_member (xr.DataArray): per-member values, dims (member, year)
+            - color (str): color of the shading and lines
+
+        Returns:
+            - None
+        """
+
+        ## bootstrap range, shaded
+        q_boot = x_boot.quantile(QUANTILES, dim="sample")
+        ax.fill_between(
+            q_boot.year, q_boot[0], q_boot[1], color=color, alpha=0.25, lw=0
+        )
+
+        ## range over members, thin dashed lines
+        q_member = x_member.quantile(QUANTILES, dim="member")
+        for q in q_member:
+            ax.plot(q.year, q, c=color, ls="--", lw=0.6)
+
+    return (plot_bounds,)
 
 
 @app.cell(hide_code=True)
@@ -230,25 +312,51 @@ def _(mo):
     $\alpha_\text{cloud}$ (yr$^{-1}$; positive damps $T$). Others: the cloud
     fraction responses $c(T)$ (% K$^{-1}$; positive means more cloud over warm
     water), sharing one y-axis.
+
+    Uncertainty (10th-90th percentiles): shaded, the bootstrap over members (the
+    100 members drawn with replacement and refitted, 200 times: the sampling
+    uncertainty of the solid curve); thin dashed, the spread of the fits to each
+    member alone (40 years each: how far one 40-year record could stray from the
+    ensemble fit).
     """)
     return
 
 
 @app.cell
-def _(CASES, COLORS, LABELS, N_SIGMA, XLINES, XTICKS, coef_at, plt, src):
-    ## annual mean of the monthly responses, dims (case, year)
-    _ann = coef_at.mean("cycle")
-
+def _(
+    CASES,
+    COLORS,
+    LABELS,
+    N_SIGMA,
+    XLINES,
+    XTICKS,
+    coef_at,
+    coef_at_boot,
+    coef_at_member,
+    plot_bounds,
+    plt,
+    src,
+):
     ## panels: alpha_cloud, then one per cloud level
     _panels = ["swcre"] + src.data.CLOUD_VARNAMES
     _titles = dict(swcre=r"$\alpha_\text{cloud}$", **LABELS)
 
-    ## one curve per anomaly size
+    ## one curve per anomaly size, with its uncertainty
     _fig, _axs = plt.subplots(1, 4, figsize=(9, 2.5), layout="constrained")
     for _ax, _v in zip(_axs, _panels):
         for _case, _sign in CASES.items():
+            ## ensemble fit (annual mean), dims (year,)
             _label = rf"$T={_sign * N_SIGMA:+g}\sigma$" if _sign else "$T=0$"
-            _ax.plot(_ann.year, _ann[_v].sel(case=_case), c=COLORS[_case], label=_label)
+            _x = coef_at[_v].sel(case=_case)
+            _ax.plot(_x.year, _x, c=COLORS[_case], label=_label)
+
+            ## bootstrap and per-member ranges
+            plot_bounds(
+                _ax,
+                coef_at_boot[_v].sel(case=_case),
+                coef_at_member[_v].sel(case=_case),
+                COLORS[_case],
+            )
 
         ## title and zero line
         _ax.set_title(_titles[_v])
@@ -286,13 +394,25 @@ def _(mo):
     yr$^{-1}$, $\alpha_2$ in K$^{-1}$ yr$^{-1}$); others: the cloud fractions
     ($c_1$ in % K$^{-1}$, $c_2$ in % K$^{-2}$), sharing one y-axis per row. All
     per kelvin of $T$ (the fit's non-dimensional $T$ divided by $T_\text{scale}$ =
-    1.23 K).
+    1.23 K). Uncertainty as above: shaded, bootstrap over members; thin dashed,
+    spread over single-member fits (10th-90th percentiles).
     """)
     return
 
 
 @app.cell
-def _(LABELS, T_scale, XLINES, XTICKS, coef, plt, src):
+def _(
+    LABELS,
+    T_scale,
+    XLINES,
+    XTICKS,
+    coef,
+    coef_boot,
+    coef_member,
+    plot_bounds,
+    plt,
+    src,
+):
     ## panels: alpha_cloud, then one per cloud level
     _panels = ["swcre"] + src.data.CLOUD_VARNAMES
     _titles = dict(swcre=r"$\alpha_\text{cloud}$", **LABELS)
@@ -317,9 +437,18 @@ def _(LABELS, T_scale, XLINES, XTICKS, coef, plt, src):
         for _j, _v in enumerate(_panels):
             _ax = _axs[_i, _j]
 
-            ## annual mean of the monthly coefficient, dims (year,)
-            _x = _factors[_v][_param] * coef[_v].sel(param=_param).mean("cycle")
+            ## annual mean of the monthly coefficient (ensemble fit), dims (year,)
+            _f = _factors[_v][_param]
+            _x = _f * coef[_v].sel(param=_param).mean("cycle")
             _ax.plot(_x.year, _x, c="k")
+
+            ## bootstrap and per-member ranges of the same
+            plot_bounds(
+                _ax,
+                _f * coef_boot[_v].sel(param=_param).mean("cycle"),
+                _f * coef_member[_v].sel(param=_param).mean("cycle"),
+                "k",
+            )
 
             ## zero line
             _ax.axhline(0, ls="--", c="k", lw=0.8)

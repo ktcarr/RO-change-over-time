@@ -13,7 +13,8 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     # Change in the cloud climatology over the equatorial Pacific (CESM2)
 
     Issue #3 (cloud feedback analysis). How the mean low, mid and high cloud
@@ -23,7 +24,9 @@ def _(mo):
 
     - **Cloud fraction**: CAM's `CLDLOW`, `CLDMED`, `CLDHGH` (0-1): the fraction of
       the grid box covered by cloud at low (below ~700 hPa), mid (~400-700 hPa) and
-      high (above ~400 hPa) levels, as seen from above (high cloud hides lower cloud).
+      high (above ~400 hPa) levels, counting only the cloud within each band
+      ("vertically integrated" over its levels): cloud at one level can lie under
+      cloud at another, so the three don't add up to the total cover.
     - **Climatology**: the mean of each calendar month over the 40 years of a window,
       then averaged over June-December (when ENSO events grow and peak), and over
       5°S-5°N.
@@ -47,15 +50,18 @@ def _(mo):
     150°E-170°W; the original used 140°E-170°W), and the last window is 2080 (the
     RO's; the original's cloud curves ran to 2090). Also: panels and curves are labeled
     "low", "mid", "high"; the profile panels share one y-axis label.
-    """)
+    """
+    )
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Imports
-    """)
+    """
+    )
     return
 
 
@@ -84,9 +90,11 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Settings
-    """)
+    """
+    )
     return
 
 
@@ -129,13 +137,15 @@ def _(src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Cloud fraction climatology
 
     The windows and monthly means act on the EOF scores of the forced fields
     (`src.data.get_window_climatology`); the profile is then reconstructed from the
     patterns.
-    """)
+    """
+    )
     return
 
 
@@ -205,13 +215,15 @@ def _(LABELS, LONS_EAST, YEARS, cloud_clim, plt, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Change over time
 
     Each cloud fraction averaged over 150°W-90°W, minus the 1870 window, and the
     scaled change in the zonal SST gradient $T_w - T_e$ (K; averaged over all months
     of each window).
-    """)
+    """
+    )
     return
 
 

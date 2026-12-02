@@ -692,6 +692,78 @@ def get_alpha_at(alpha, data, n_sigma, t_var="T_3"):
     return alpha_T.drop_vars("param", errors="ignore")
 
 
+def fit_alpha_by_member(T, Q, cycle):
+    """
+    fit_alpha for each ensemble member on its own (40 years per window and
+    calendar month, instead of 100 members x 40 years). The spread over members
+    shows how much one 40-year record could differ from the ensemble fit.
+
+    Args:
+        - T (xr.DataArray): non-dimensional T, dims (member, year, time)
+        - Q (xr.DataArray): non-dimensional heat flux (or any response), same dims
+        - cycle (xr.DataArray): the fits' seasonal-cycle coordinate (see fit_alpha)
+
+    Returns:
+        - alpha (xr.DataArray): coefficients, dims (member, year, cycle, param)
+    """
+
+    ## one fit per member; a length-1 member dim keeps fit_alpha's stacking
+    alpha = []
+    for member in T.member.values:
+        T_m = T.sel(member=[member])
+        Q_m = Q.sel(member=[member])
+        alpha.append(fit_alpha(T_m, Q_m, cycle=cycle))
+
+    ## stack the members
+    alpha = xr.concat(alpha, dim=T.member)
+
+    return alpha
+
+
+def fit_alpha_bootstrap(T, Q, cycle, n_boot=200, seed=0):
+    """
+    Bootstrap over ensemble members of fit_alpha: draw as many members as there
+    are, with replacement (the same draw for T and Q), and refit, n_boot times.
+    The spread over samples is the sampling uncertainty of the ensemble fit.
+    Members are independent, so they are the units resampled; the months of a
+    member stay together. The centering of T and Q (from the whole ensemble) is
+    not redone for each sample.
+
+    Args:
+        - T (xr.DataArray): non-dimensional T, dims (member, year, time)
+        - Q (xr.DataArray): non-dimensional heat flux (or any response), same dims
+        - cycle (xr.DataArray): the fits' seasonal-cycle coordinate (see fit_alpha)
+        - n_boot (int): number of bootstrap samples
+        - seed (int): seed of the random draws, for reproducibility
+
+    Returns:
+        - alpha (xr.DataArray): coefficients, dims (sample, year, cycle, param)
+    """
+
+    ## random number generator and ensemble size
+    rng = np.random.default_rng(seed)
+    n_member = T.sizes["member"]
+
+    ## one fit per bootstrap sample
+    alpha = []
+    for _ in range(n_boot):
+
+        ## positions of the drawn members (repeats allowed)
+        idx = rng.integers(0, n_member, size=n_member)
+
+        ## drawn members, relabelled 0..n-1 so repeated members stack cleanly
+        T_b = T.isel(member=idx).assign_coords(member=np.arange(n_member))
+        Q_b = Q.isel(member=idx).assign_coords(member=np.arange(n_member))
+
+        ## refit
+        alpha.append(fit_alpha(T_b, Q_b, cycle=cycle))
+
+    ## stack the samples
+    alpha = xr.concat(alpha, dim="sample")
+
+    return alpha
+
+
 def get_harmonics(month, ac_order=3):
     """
     Seasonal-cycle basis functions like the RO's: 1, cos(k w t), sin(k w t) for

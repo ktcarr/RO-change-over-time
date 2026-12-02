@@ -505,3 +505,97 @@ def test_get_alpha_at():
     ## at T = 0, the feedback is the linear coefficient
     alpha_0 = src.ro.get_alpha_at(alpha, data, n_sigma=0)
     np.testing.assert_allclose(alpha_0.values, 0.4)
+
+
+def make_cubic_data(noise=0.0, seed=0):
+    """
+    Synthetic T and Q for testing the member and bootstrap fits of alpha: 5
+    members, 2 windows of 10 years, T random, and Q = -(0.4 T - 0.2 T^2 + 0.1 T^3)
+    plus optional noise, so with no noise every fit gives alpha = (0.4, -0.2, 0.1).
+
+    Args:
+        - noise (float): standard deviation of the noise added to Q
+        - seed (int): seed of the random draws
+
+    Returns:
+        - T (xr.DataArray): dims (member, year, time)
+        - Q (xr.DataArray): same dims
+        - cycle (xr.DataArray): calendar months 1-12, dims (cycle,)
+    """
+
+    ## random number generator
+    rng = np.random.default_rng(seed)
+
+    ## 10 years of monthly times (the fits group by calendar month)
+    time = xr.date_range("1850-01-01", periods=120, freq="MS")
+    coords = dict(member=np.arange(5), year=[1870, 1880], time=time)
+
+    ## random T, dims (member, year, time)
+    T =xr.DataArray(rng.standard_normal((5, 2, 120)), coords=coords)
+
+    ## cubic response with known coefficients, plus noise
+    Q = -(0.4 * T - 0.2 * T**2 + 0.1 * T**3)
+    Q = Q + noise * rng.standard_normal(Q.shape)
+
+    ## seasonal-cycle coordinate of the fits
+    cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
+
+    return T, Q, cycle
+
+
+def test_fit_alpha_by_member_and_bootstrap_recover_exact_cubic():
+    """With no noise, every member's fit and every bootstrap fit is exact."""
+
+    ## synthetic data with no noise
+    T, Q, cycle = make_cubic_data(noise=0.0)
+
+    ## per-member and bootstrap fits
+    alpha_m = src.ro.fit_alpha_by_member(T, Q, cycle=cycle)
+    alpha_b = src.ro.fit_alpha_bootstrap(T, Q, cycle=cycle, n_boot=4)
+
+    ## dims: one fit per member or sample
+    assert alpha_m.dims == ("member", "year", "cycle", "param")
+    assert alpha_b.dims == ("sample", "year", "cycle", "param")
+    assert alpha_b.sizes["sample"] == 4
+
+    ## every fit recovers the coefficients
+    expected = np.array([0.4, -0.2, 0.1])
+    np.testing.assert_allclose(alpha_m.values, np.broadcast_to(expected, alpha_m.shape))
+    np.testing.assert_allclose(alpha_b.values, np.broadcast_to(expected, alpha_b.shape))
+
+
+def test_fit_alpha_by_member_matches_single_member_fit():
+    """With noise, each member's fit equals fit_alpha on that member alone."""
+
+    ## synthetic data with noise
+    T, Q, cycle = make_cubic_data(noise=0.5)
+
+    ## per-member fits
+    alpha_m = src.ro.fit_alpha_by_member(T, Q, cycle=cycle)
+
+    ## member 3 fitted alone
+    expected = src.ro.fit_alpha(T.sel(member=[3]), Q.sel(member=[3]), cycle=cycle)
+    np.testing.assert_allclose(alpha_m.sel(member=3).values, expected.values)
+
+
+def test_fit_alpha_bootstrap_is_reproducible_and_varies():
+    """
+    With noise, the same seed gives the same samples, the samples differ from
+    each other, and they scatter around the ensemble fit.
+    """
+
+    ## synthetic data with noise
+    T, Q, cycle = make_cubic_data(noise=0.5)
+
+    ## two runs with the same seed
+    alpha_1 = src.ro.fit_alpha_bootstrap(T, Q, cycle=cycle, n_boot=50, seed=1)
+    alpha_2 = src.ro.fit_alpha_bootstrap(T, Q, cycle=cycle, n_boot=50, seed=1)
+    np.testing.assert_array_equal(alpha_1.values, alpha_2.values)
+
+    ## the samples are not all the same
+    assert (alpha_1.std("sample") > 0).all()
+
+    ## the ensemble fit lies within the samples' range
+    alpha = src.ro.fit_alpha(T, Q, cycle=cycle)
+    assert (alpha >= alpha_1.min("sample")).all()
+    assert (alpha <= alpha_1.max("sample")).all()
