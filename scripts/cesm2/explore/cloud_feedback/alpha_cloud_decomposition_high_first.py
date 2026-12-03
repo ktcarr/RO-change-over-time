@@ -109,24 +109,17 @@ def _(src):
     YEARS = [1870, 2010, 2080]
     REF_YEAR = YEARS[0]
 
-    ## display names: levels in the high-first attribution, and the original mid
-    ## and high terms (as in alpha_cloud_decomposition.py)
+    ## display names of the levels in the high-first attribution
     LABELS = dict(
         cldlow="Low",
         cldmed="Mid, high-cloud part removed",
         cldhgh="High, with shared part",
-        cldmed_orig="Mid (original)",
-        cldhgh_orig="High (original)",
     )
 
     ## colors: cmocean's dense_r for the levels, as in alpha_cloud_decomposition.py
     COLORS = dict(
         zip(src.data.CLOUD_VARNAMES, src.plot.sample_cmap("cmo.dense_r", 3, 0.0, 0.85))
     )
-
-    ## the original terms in the same colors as their level (drawn dashed)
-    COLORS["cldmed_orig"] = COLORS["cldmed"]
-    COLORS["cldhgh_orig"] = COLORS["cldhgh"]
 
     ## years marked on the time axis, and the year marked with a line
     XTICKS = [1870, 2010, 2080]
@@ -242,7 +235,7 @@ def _(k, k_orig, obs, obs_hf, src):
         _C = obs_hf[_v].groupby("time.month")
         parts[_v] = (_C * k.sel(predictor=_v)).drop_vars(["month", "predictor"])
 
-    ## the original mid and high terms, for comparison
+    ## the original mid and high terms, for the check below (not plotted)
     for _v in ["cldmed", "cldhgh"]:
         _C = obs[_v].groupby("time.month")
         _part = (_C * k_orig.sel(predictor=_v)).drop_vars(["month", "predictor"])
@@ -312,26 +305,21 @@ def _(mo):
     mo.md(r"""
     ## Coefficients k and the slope b over time
 
-    Annual mean over calendar months. Left: $k$ for each level, high first (solid)
-    and original (dashed; low and mid are the same in both). Right: $b$, the slope
-    of mid cloud on high cloud, annual mean and June-December.
+    Annual mean over calendar months. Left: $k$ for each level, high first. Right:
+    $b$, the slope of mid cloud on high cloud, annual mean and June-December.
     """)
     return
 
 
 @app.cell
-def _(COLORS, SEASONS, XLINES, XTICKS, b, k, k_orig, plt, src):
+def _(COLORS, LABELS, SEASONS, XLINES, XTICKS, b, k, plt, src):
     ## two panels: k, and b
     _fig, _axs = plt.subplots(1, 2, figsize=(7, 2.8), layout="constrained")
 
-    ## k of each level, high first (solid), annual mean, dims (year,)
-    for _v, _label in zip(src.data.CLOUD_VARNAMES, ["Low", "Mid", "High, high first"]):
+    ## k of each level, high first, annual mean, dims (year,)
+    for _v in src.data.CLOUD_VARNAMES:
         _k = k.sel(predictor=_v).mean("month")
-        _axs[0].plot(_k.year, _k, c=COLORS[_v], label=_label)
-
-    ## original k_high (dashed)
-    _k = k_orig.sel(predictor="cldhgh").mean("month")
-    _axs[0].plot(_k.year, _k, c=COLORS["cldhgh"], ls="--", label="High, original")
+        _axs[0].plot(_k.year, _k, c=COLORS[_v], label=LABELS[_v])
 
     ## zero line and labels
     _axs[0].axhline(0, ls="--", c="k", lw=0.8)
@@ -367,8 +355,8 @@ def _(mo):
     ## Over time
 
     Change since the 1870 window of the linear (top) and quadratic (bottom)
-    contributions, averaged over the calendar months of each season (columns).
-    Solid: high first; dashed: original mid and high terms.
+    contributions, averaged over the calendar months of each season (columns),
+    high first.
     """)
     return
 
@@ -410,17 +398,10 @@ def _(COLORS, LABELS, REF_YEAR, SEASONS, XLINES, XTICKS, alpha, plt, src):
         for _j, (_season, _months) in enumerate(SEASONS.items()):
             _ax = _axs[_i, _j]
 
-            ## the three levels, high first (solid)
+            ## the three levels, high first
             for _name in src.data.CLOUD_VARNAMES:
                 _dx = get_change(alpha[_name], _param, _months)
                 _ax.plot(_dx.year, _dx, c=COLORS[_name], label=LABELS[_name])
-
-            ## the original mid and high terms (dashed)
-            for _name in ["cldmed_orig", "cldhgh_orig"]:
-                _dx = get_change(alpha[_name], _param, _months)
-                _ax.plot(
-                    _dx.year, _dx, c=COLORS[_name], ls="--", lw=1, label=LABELS[_name]
-                )
 
             ## zero line; season as the column title
             _ax.axhline(0, ls=":", c="k", lw=0.8)
@@ -453,8 +434,7 @@ def _(mo):
     ## By calendar month
 
     Linear (top) and quadratic (bottom) contributions by calendar month (values,
-    not changes), in three windows (columns). Solid: high first; dashed: original
-    mid and high terms.
+    not changes), in three windows (columns), high first.
     """)
     return
 
@@ -476,17 +456,10 @@ def _(COLORS, LABELS, YEARS, alpha, plt, src):
         for _j, _y in enumerate(YEARS):
             _ax = _axs[_i, _j]
 
-            ## the three levels, high first (solid)
+            ## the three levels, high first
             for _name in src.data.CLOUD_VARNAMES:
                 _x = alpha[_name].sel(param=_param, year=_y)
                 _ax.plot(_x.cycle, _x, c=COLORS[_name], label=LABELS[_name])
-
-            ## the original mid and high terms (dashed)
-            for _name in ["cldmed_orig", "cldhgh_orig"]:
-                _x = alpha[_name].sel(param=_param, year=_y)
-                _ax.plot(
-                    _x.cycle, _x, c=COLORS[_name], ls="--", lw=1, label=LABELS[_name]
-                )
 
             ## zero line; window as the column title
             _ax.axhline(0, ls=":", c="k", lw=0.8)
