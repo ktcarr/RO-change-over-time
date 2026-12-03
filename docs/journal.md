@@ -5,6 +5,40 @@ infrastructure changes. Drafted with the `research-journal` skill (`~/claude-con
 Dates in Hawaii time (HST). Figures are copies in `journal_figs/`, as they were on the entry's
 date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-over-time/issues).
 
+## Dec 3, 2026
+
+### Ideas:
+- Look at meridional gradient in eastern equatorial Pacific! e.g., equator to 10-15S. This may be relevant for low clouds and relate more closely to change in Bjerknes feedback than east-west gradient. (at the very least, it should relate more closely to low cloud feedback?)
+- Recall: Alex suggested we should be able to see a meridional bias in extent of low-clouds south of equator in Eastern Pacific.
+- some ideas: look at precip/seasonal cycle for this region as well! Maybe Shang-Ping Xie papers?
+
+### Notes from meeting with Caro
+- to-do: validate CESM2's low-cloud effect by comparing to obs (spatial/temporal/seasonal?). See if we can use scaling argument/physical reasoning to explain discrepancy. This could be final piece to tie things together. E.g.,
+  - obs/models are in different regimes?
+  - model is exaggerating something from observations?
+  - some ideas: look at seasonal cycle/climatology of low-clouds/precip
+- to-do: send results to Alex/Caro/Jérôme for feedback.
+- to-do: while waiting for feedback, begin outlining! (target $\sim 5$ figs? e.g., GRL-style). Would be useful exercise to re-visit literature.
+
+### my (preliminary) summary of yesterday (see [notes](../docs/notes.md#diagnosing-cre) for full/corrected details)
+
+We decomposed cloud contribution to the shortwave radiative feedback as:
+$$
+  \alpha_{\text{cre}} = \alpha_{\text{sw}}-\alpha_{\text{sw*}}\approx \alpha_{\text{sw}},
+$$
+where $\alpha_{\text{sw}}$ is the shortwave radiation feedback (response of $Q_{\text{sw}}$ to $T_3$ anomalies):
+$$
+  \alpha_{\text{sw}} = f(T_3),
+$$
+with $f$ a nonlinear function, and $\alpha_{\text{sw*}}$ is the clearsky shortwave feedback (very small, and doesn't change much over time).  
+
+Next, we attempted to separate the effects of low, medium, and high clouds to $\alpha_{\text{cre}}$ with:
+$$
+  Q_{\text{sw}}-Q_{\text{sw*}} = \sum_{i=\{\text{lo, mid, hi}\}} k_i \cdot C_i,
+$$
+where $C_i$ is the fraction of cloud coverage at the given level and $k_i$ is a constant coefficient, estimated from linear regression.
+
+
 ## Dec 2, 2026 (in progress)
 
 **Progress**
