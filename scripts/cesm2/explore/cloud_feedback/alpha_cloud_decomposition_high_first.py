@@ -44,10 +44,10 @@ def _(mo):
     `consolidated/cldfrac_anom.nc` (cloud fractions),
     `consolidated/flux_anom_with_clearsky.nc` (`fsns`, `fsnsc`).
 
-    **Output**: `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_high_first_k.pdf`,
-    `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_high_first_over_time.pdf`,
-    `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_high_first_by_month.pdf` (and
-    `.png`).
+    **Output**: `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_high_first_k.pdf`
+    (and `.png`). The contributions over time and by month, with Mid\*, are in
+    `alpha_cloud_decomposition.py`; here they are only fitted for the check that mid +
+    high is the same in both attributions.
     """)
     return
 
@@ -102,12 +102,8 @@ def _(src):
     ## center each window and calendar month on its mean, as in cloud_response.py
     REMOVE_MEDIAN = False
 
-    ## seasons of the over-time figures: all months, and June-December
+    ## seasons of b in the figure: all months, and June-December
     SEASONS = {"Annual": list(range(1, 13)), "Jun-Dec": [6, 7, 8, 9, 10, 11, 12]}
-
-    ## windows shown in the by-month figure; the first is the reference for changes
-    YEARS = [1870, 2010, 2080]
-    REF_YEAR = YEARS[0]
 
     ## display names of the levels; Mid* is mid cloud minus its high-cloud part
     LABELS = dict(
@@ -124,17 +120,7 @@ def _(src):
     ## years marked on the time axis, and the year marked with a line
     XTICKS = [1870, 2010, 2080]
     XLINES = [2010]
-    return (
-        COLORS,
-        H_ML,
-        LABELS,
-        REF_YEAR,
-        REMOVE_MEDIAN,
-        SEASONS,
-        XLINES,
-        XTICKS,
-        YEARS,
-    )
+    return COLORS, H_ML, LABELS, REMOVE_MEDIAN, SEASONS, XLINES, XTICKS
 
 
 @app.cell(hide_code=True)
@@ -297,7 +283,7 @@ def _(H_ML, T_scale, data, np, parts, src, xr):
         "max |mid + high, high first - original|:",
         float(abs(_sum_hf - _sum_orig).max()),
     )
-    return (alpha,)
+    return
 
 
 @app.cell(hide_code=True)
@@ -342,145 +328,6 @@ def _(COLORS, LABELS, SEASONS, XLINES, XTICKS, b, k, plt, src):
     src.plot.save_fig(
         _fig,
         "alpha_cloud_decomposition_high_first_k",
-        subdir="cloud_feedback/figs",
-        png=True,
-    )
-    _fig
-    return
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    ## Over time
-
-    Change since the 1870 window of the linear (top) and quadratic (bottom)
-    contributions, averaged over the calendar months of each season (columns),
-    high first.
-    """)
-    return
-
-
-@app.cell
-def _(COLORS, LABELS, REF_YEAR, SEASONS, XLINES, XTICKS, alpha, plt, src):
-    def get_change(x, param, months):
-        """
-        Seasonal mean of one coefficient, minus its value in REF_YEAR.
-
-        Args:
-            - x (xr.DataArray): coefficients, dims (year, cycle, param)
-            - param (str): coefficient ("T1" or "T2")
-            - months (list of int): calendar months (1-12) to average over
-
-        Returns:
-            - dx (xr.DataArray): change, dims (year,)
-        """
-
-        ## seasonal mean of the coefficient, dims (year,)
-        x_mean = x.sel(param=param, cycle=months).mean("cycle")
-
-        ## minus the reference window's value
-        return x_mean - x_mean.sel(year=REF_YEAR)
-
-    ## one row per coefficient, one column per season
-    _fig, _axs = plt.subplots(
-        2, 2, figsize=(7.5, 5), sharex=True, sharey="row", layout="constrained"
-    )
-
-    ## row labels
-    _ylabels = dict(
-        T1=r"$\Delta$ lin. $\alpha$ (yr$^{-1}$)",
-        T2=r"$\Delta$ quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)",
-    )
-
-    ## loop over rows (coefficients) and columns (seasons)
-    for _i, _param in enumerate(["T1", "T2"]):
-        for _j, (_season, _months) in enumerate(SEASONS.items()):
-            _ax = _axs[_i, _j]
-
-            ## the three levels, high first
-            for _name in src.data.CLOUD_VARNAMES:
-                _dx = get_change(alpha[_name], _param, _months)
-                _ax.plot(_dx.year, _dx, c=COLORS[_name], label=LABELS[_name])
-
-            ## zero line; season as the column title
-            _ax.axhline(0, ls=":", c="k", lw=0.8)
-            if _i == 0:
-                _ax.set_title(_season)
-
-        ## row label
-        _axs[_i, 0].set_ylabel(_ylabels[_param])
-
-    ## year ticks and the 2010 line
-    src.utils.add_vticks(_axs.ravel(), xticks=XTICKS, xlines=XLINES)
-
-    ## legend outside, to the right of the top row
-    _axs[0, 1].legend(loc="upper left", bbox_to_anchor=(1.02, 1), fontsize="small")
-
-    ## save PDF and PNG
-    src.plot.save_fig(
-        _fig,
-        "alpha_cloud_decomposition_high_first_over_time",
-        subdir="cloud_feedback/figs",
-        png=True,
-    )
-    _fig
-    return
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    ## By calendar month
-
-    Linear (top) and quadratic (bottom) contributions by calendar month (values,
-    not changes), in three windows (columns), high first.
-    """)
-    return
-
-
-@app.cell
-def _(COLORS, LABELS, YEARS, alpha, plt, src):
-    ## one row per coefficient, one column per window
-    _fig, _axs = plt.subplots(
-        2, 3, figsize=(9, 5), sharex=True, sharey="row", layout="constrained"
-    )
-
-    ## row labels
-    _ylabels = dict(
-        T1=r"Lin. $\alpha$ (yr$^{-1}$)", T2=r"Quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)"
-    )
-
-    ## loop over rows (coefficients) and columns (windows)
-    for _i, _param in enumerate(["T1", "T2"]):
-        for _j, _y in enumerate(YEARS):
-            _ax = _axs[_i, _j]
-
-            ## the three levels, high first
-            for _name in src.data.CLOUD_VARNAMES:
-                _x = alpha[_name].sel(param=_param, year=_y)
-                _ax.plot(_x.cycle, _x, c=COLORS[_name], label=LABELS[_name])
-
-            ## zero line; window as the column title
-            _ax.axhline(0, ls=":", c="k", lw=0.8)
-            if _i == 0:
-                _ax.set_title(_y)
-
-        ## row label
-        _axs[_i, 0].set_ylabel(_ylabels[_param])
-
-    ## month ticks and labels on the bottom row
-    for _ax in _axs[1]:
-        _ax.set_xticks([1, 4, 7, 10])
-        _ax.set_xlabel("Month")
-
-    ## legend outside, to the right of the top row
-    _axs[0, -1].legend(loc="upper left", bbox_to_anchor=(1.02, 1), fontsize="small")
-
-    ## save PDF and PNG
-    src.plot.save_fig(
-        _fig,
-        "alpha_cloud_decomposition_high_first_by_month",
         subdir="cloud_feedback/figs",
         png=True,
     )

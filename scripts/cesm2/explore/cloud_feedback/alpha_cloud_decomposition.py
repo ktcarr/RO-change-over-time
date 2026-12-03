@@ -13,8 +13,7 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     # α_cloud split into low, mid and high cloud contributions (CESM2)
 
     Issue #3 (cloud feedback analysis). The cloud part of ENSO's shortwave feedback
@@ -27,6 +26,12 @@ def _(mo):
       $C_i$ the cloud fractions over Niño 3 (%), $k_i$ (W m$^{-2}$ %$^{-1}$) fixed
       within each window and month, and $r$ the residual (what the three fractions
       don't explain: e.g. cloud thickness, overlap between bands).
+    - **Mid\***: mid cloud enters as $C_\text{mid} - b\,C_\text{high}$, with $b$
+      the slope of mid on high cloud in each window and month (as in
+      `alpha_cloud_decomposition_high_first.py`), so that high cloud is credited
+      with the deep convective cloud the two bands share. This changes only the
+      credit between mid and high cloud: the fit, the residual, $R^2$ and low
+      cloud's part are the same as with $C_\text{mid}$.
     - **Contributions**: each part ($k_i C_i$ for each level, and $r$) converted to
       the warming rate of a 50 m mixed layer and fitted on $T$ exactly as
       $\alpha_\text{cloud}$ is (`src.ro.fit_alpha`, cubic, each window and calendar
@@ -38,7 +43,8 @@ def _(mo):
       water ($c < 0$) and $k < 0$, so its linear contribution is negative
       (amplifying).
     - **Fixed $k$**: the same contributions with $k_i$ held at its 1870 value (for
-      each calendar month), so that only the cloud response $c_i$ changes over time.
+      each calendar month), so that only the cloud response $c_i$ changes over time
+      (Mid\* still uses each window's $b$).
       The gap between the two shows how much of a level's change comes from the
       shortwave blocked per % of its cloud changing.
     - **Units**: linear coefficients $\alpha_1$ in yr$^{-1}$, quadratic $\alpha_2$
@@ -52,18 +58,15 @@ def _(mo):
     `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_over_time_levels.pdf`,
     `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_by_month.pdf` (and
     `.png`).
-    """
-    )
+    """)
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Imports
-    """
-    )
+    """)
     return
 
 
@@ -95,11 +98,9 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Settings
-    """
-    )
+    """)
     return
 
 
@@ -122,7 +123,7 @@ def _(src):
     LABELS = dict(
         total=r"$\alpha_\text{cloud}$",
         cldlow="Low",
-        cldmed="Mid",
+        cldmed="Mid*",
         cldhgh="High",
         resid="Residual",
         recon="Low + mid + high",
@@ -163,11 +164,9 @@ def _(src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Load and prepare the data
-    """
-    )
+    """)
     return
 
 
@@ -207,18 +206,26 @@ def _(REMOVE_MEDIAN, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Regression and the parts of swcre
-    """
-    )
+    """)
     return
 
 
 @app.cell
 def _(REF_YEAR, obs, src):
+    ## slope b of mid on high cloud (% per %), dims (year, month)
+    _X_high = obs["cldhgh"].expand_dims(predictor=["cldhgh"], axis=-1)
+    _b, _ = src.stats.regress_by_month(_X_high, obs["cldmed"])
+    _b = _b.sel(predictor="cldhgh", drop=True)
+
+    ## Mid*: mid cloud minus the part that follows high cloud (%), in place of mid
+    _clouds = obs[src.data.CLOUD_VARNAMES].copy()
+    _b_C_high = (obs["cldhgh"].groupby("time.month") * _b).drop_vars("month")
+    _clouds["cldmed"] = obs["cldmed"] - _b_C_high
+
     ## predictors along one dim, dims (member, year, time, predictor)
-    _X = obs[src.data.CLOUD_VARNAMES].to_dataarray(dim="predictor")
+    _X = _clouds.to_dataarray(dim="predictor")
     _X = _X.transpose("member", "year", "time", "predictor")
 
     ## coefficients k (W m^-2 %^-1), dims (year, month, predictor)
@@ -232,7 +239,7 @@ def _(REF_YEAR, obs, src):
     parts = dict()
     parts_ref = dict()
     for _v in src.data.CLOUD_VARNAMES:
-        _C = obs[_v].groupby("time.month")
+        _C = _clouds[_v].groupby("time.month")
         parts[_v] = (_C * k.sel(predictor=_v)).drop_vars(["month", "predictor"])
 
         ## the same with k at the reference window (same k in every window)
@@ -250,15 +257,13 @@ def _(REF_YEAR, obs, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Fit each part on T
 
     As for $\alpha_\text{cloud}$: the warming rate of the mixed layer,
     non-dimensional (divided by $T_\text{scale}$), fitted with `fit_alpha` (positive
     damps $T$). The sum of the parts should equal the total to rounding error.
-    """
-    )
+    """)
     return
 
 
@@ -315,8 +320,7 @@ def _(H_ML, T_scale, data, np, parts, parts_ref, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Over time
 
     Two figures: the total, the reconstruction (low + mid + high) and the residual;
@@ -324,8 +328,7 @@ def _(mo):
     averaged over the calendar months of each season (columns), as the **change
     since the 1870 window**. Solid: the parts; dashed: with $k$ held at 1870 (which
     start from the same value, so also from 0).
-    """
-    )
+    """)
     return
 
 
@@ -457,14 +460,12 @@ def _(plot_change, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## By calendar month
 
     Linear (top) and quadratic (bottom) coefficients by calendar month, in three
     windows (columns).
-    """
-    )
+    """)
     return
 
 
