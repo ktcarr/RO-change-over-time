@@ -13,7 +13,8 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     # α_cloud split into low, mid and high cloud contributions (CESM2)
 
     Issue #3 (cloud feedback analysis). The cloud part of ENSO's shortwave feedback
@@ -58,15 +59,18 @@ def _(mo):
     `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_over_time_levels.pdf`,
     `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_by_month.pdf` (and
     `.png`).
-    """)
+    """
+    )
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Imports
-    """)
+    """
+    )
     return
 
 
@@ -98,9 +102,11 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Settings
-    """)
+    """
+    )
     return
 
 
@@ -164,9 +170,11 @@ def _(src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Load and prepare the data
-    """)
+    """
+    )
     return
 
 
@@ -206,9 +214,11 @@ def _(REMOVE_MEDIAN, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Regression and the parts of swcre
-    """)
+    """
+    )
     return
 
 
@@ -257,13 +267,15 @@ def _(REF_YEAR, obs, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Fit each part on T
 
     As for $\alpha_\text{cloud}$: the warming rate of the mixed layer,
     non-dimensional (divided by $T_\text{scale}$), fitted with `fit_alpha` (positive
     damps $T$). The sum of the parts should equal the total to rounding error.
-    """)
+    """
+    )
     return
 
 
@@ -320,7 +332,8 @@ def _(H_ML, T_scale, data, np, parts, parts_ref, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Over time
 
     Two figures: the total, the reconstruction (low + mid + high) and the residual;
@@ -328,7 +341,8 @@ def _(mo):
     averaged over the calendar months of each season (columns), as the **change
     since the 1870 window**. Solid: the parts; dashed: with $k$ held at 1870 (which
     start from the same value, so also from 0).
-    """)
+    """
+    )
     return
 
 
@@ -382,7 +396,7 @@ def _(
 
         ## one row per coefficient, one column per season
         fig, axs = plt.subplots(
-            2, 2, figsize=(7, 5), sharex=True, sharey="row", layout="constrained"
+            2, 2, figsize=(6, 5.5), sharex=True, sharey="row", layout="constrained"
         )
 
         ## row labels
@@ -407,18 +421,34 @@ def _(
                     ax.plot(dx.year, dx, c=COLORS[name], ls="--", lw=1)
 
                 ## zero line; season as the column title
-                ax.axhline(0, ls="--", c="k", lw=0.8)
+                ax.axhline(0, ls="-", c="gray", lw=0.5, zorder=0.1)
                 if i == 0:
                     ax.set_title(season)
 
             ## row label
             axs[i, 0].set_ylabel(ylabels[param])
 
-        ## year ticks and the 2010 line
-        src.utils.add_vticks(axs.ravel(), xticks=XTICKS, xlines=XLINES)
+        ## year ticks
+        src.utils.add_vticks(axs.ravel(), xticks=XTICKS)
 
-        ## legend outside, to the right of the top row
-        axs[0, 1].legend(loc="upper left", bbox_to_anchor=(1.02, 1), fontsize="small")
+        ## the 2010 line: thin, solid, gray and behind the curves, so it isn't
+        ## confused with the dashed (fixed-k) curves
+        for ax in axs.ravel():
+            for x0 in XLINES:
+                ax.axvline(x0, ls="-", c="gray", lw=0.5, zorder=0.1)
+
+        ## legend below the panels, in one row, so the panels have the same size
+        ## whatever the label lengths (a legend at the side would shrink them by
+        ## its width)
+        handles, labels = axs[0, 0].get_legend_handles_labels()
+        fig.legend(
+            handles,
+            labels,
+            loc="outside lower center",
+            ncols=len(labels),
+            fontsize="small",
+            frameon=False,
+        )
 
         return fig
 
@@ -460,12 +490,14 @@ def _(plot_change, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## By calendar month
 
     Linear (top) and quadratic (bottom) coefficients by calendar month, in three
     windows (columns).
-    """)
+    """
+    )
     return
 
 
@@ -492,7 +524,7 @@ def _(COLORS, LABELS, PARTS_BY_MONTH, YEARS, alpha, plt, src):
                 _ax.plot(_x.cycle, _x, c=COLORS[_name], label=LABELS[_name])
 
             ## zero line; window as the column title
-            _ax.axhline(0, ls="--", c="k", lw=0.8)
+            _ax.axhline(0, ls="-", c="gray", lw=0.5, zorder=0.1)
             if _i == 0:
                 _ax.set_title(_y)
 

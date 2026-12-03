@@ -13,7 +13,8 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     # α_cloud by cloud level, with high cloud credited for what it shares with mid cloud (CESM2)
 
     Issue #3 (cloud feedback analysis). A second attribution of the decomposition in
@@ -48,15 +49,18 @@ def _(mo):
     (and `.png`). The contributions over time and by month, with Mid\*, are in
     `alpha_cloud_decomposition.py`; here they are only fitted for the check that mid +
     high is the same in both attributions.
-    """)
+    """
+    )
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Imports
-    """)
+    """
+    )
     return
 
 
@@ -88,9 +92,11 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Settings
-    """)
+    """
+    )
     return
 
 
@@ -125,11 +131,13 @@ def _(src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Load and prepare the data
 
     As in `alpha_cloud_decomposition.py`.
-    """)
+    """
+    )
     return
 
 
@@ -169,12 +177,14 @@ def _(REMOVE_MEDIAN, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Regressions
 
     The original regression (as in `alpha_cloud_decomposition.py`), the slope $b$ of
     mid cloud on high cloud, and the high-first regression.
-    """)
+    """
+    )
     return
 
 
@@ -231,12 +241,14 @@ def _(k, k_orig, obs, obs_hf, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Fit each part on T
 
     As in `alpha_cloud_decomposition.py`. Check: mid plus high is the same in both
     attributions, to rounding error.
-    """)
+    """
+    )
     return
 
 
@@ -288,12 +300,14 @@ def _(H_ML, T_scale, data, np, parts, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Coefficients k and the slope b over time
 
     Annual mean over calendar months. Left: $k$ for each level, high first. Right:
     $b$, the slope of mid cloud on high cloud, annual mean and June-December.
-    """)
+    """
+    )
     return
 
 
@@ -308,7 +322,7 @@ def _(COLORS, LABELS, SEASONS, XLINES, XTICKS, b, k, plt, src):
         _axs[0].plot(_k.year, _k, c=COLORS[_v], label=LABELS[_v])
 
     ## zero line and labels
-    _axs[0].axhline(0, ls="--", c="k", lw=0.8)
+    _axs[0].axhline(0, ls="-", c="gray", lw=0.5, zorder=0.1)
     _axs[0].set_ylabel(r"$k$ (W m$^{-2}$ %$^{-1}$)")
     _axs[0].legend(fontsize="small")
 
@@ -321,8 +335,14 @@ def _(COLORS, LABELS, SEASONS, XLINES, XTICKS, b, k, plt, src):
     _axs[1].set_ylabel(r"$b$ (% mid per % high)")
     _axs[1].legend(fontsize="small")
 
-    ## year ticks and the 2010 line
-    src.utils.add_vticks(_axs, xticks=XTICKS, xlines=XLINES)
+    ## year ticks
+    src.utils.add_vticks(_axs, xticks=XTICKS)
+
+    ## the 2010 line: thin, solid, gray and behind the curves, so it isn't
+    ## confused with the dashed (Jun-Dec) curves
+    for _ax in _axs:
+        for _x0 in XLINES:
+            _ax.axvline(_x0, ls="-", c="gray", lw=0.5, zorder=0.1)
 
     ## save PDF and PNG
     src.plot.save_fig(
