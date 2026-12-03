@@ -13,8 +13,7 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     # α_cloud by cloud level, with high cloud credited for what it shares with mid cloud (CESM2)
 
     Issue #3 (cloud feedback analysis). A second attribution of the decomposition in
@@ -45,22 +44,21 @@ def _(mo):
     `consolidated/cldfrac_anom.nc` (cloud fractions),
     `consolidated/flux_anom_with_clearsky.nc` (`fsns`, `fsnsc`).
 
-    **Output**: `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_high_first_k.pdf`
-    (and `.png`). The contributions over time and by month, with Mid\*, are in
+    **Outputs** (under `SAVE_FP/cloud_feedback/figs`, PDF and PNG):
+    `alpha_cloud_decomposition_high_first_k` ($k$ as change since 1870, and $b$, over
+    time) and `alpha_cloud_decomposition_high_first_k_by_month` ($k$ and $b$ by
+    calendar month in three windows). The contributions over time and by month, with Mid\*, are in
     `alpha_cloud_decomposition.py`; here they are only fitted for the check that mid +
     high is the same in both attributions.
-    """
-    )
+    """)
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Imports
-    """
-    )
+    """)
     return
 
 
@@ -92,11 +90,9 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Settings
-    """
-    )
+    """)
     return
 
 
@@ -126,18 +122,35 @@ def _(src):
     ## years marked on the time axis, and the year marked with a line
     XTICKS = [1870, 2010, 2080]
     XLINES = [2010]
-    return COLORS, H_ML, LABELS, REMOVE_MEDIAN, SEASONS, XLINES, XTICKS
+
+    ## windows shown by calendar month; k over time is shown as change since the
+    ## first
+    YEARS = [1870, 2010, 2080]
+    REF_YEAR = YEARS[0]
+
+    ## one color per window, dark (early) to light (late), as in cloud_scatter.py
+    YEAR_COLORS = dict(zip(YEARS, src.plot.sample_cmap("cmo.thermal", 3, 0.1, 0.8)))
+    return (
+        COLORS,
+        H_ML,
+        LABELS,
+        REF_YEAR,
+        REMOVE_MEDIAN,
+        SEASONS,
+        XLINES,
+        XTICKS,
+        YEARS,
+        YEAR_COLORS,
+    )
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Load and prepare the data
 
     As in `alpha_cloud_decomposition.py`.
-    """
-    )
+    """)
     return
 
 
@@ -177,14 +190,12 @@ def _(REMOVE_MEDIAN, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Regressions
 
     The original regression (as in `alpha_cloud_decomposition.py`), the slope $b$ of
     mid cloud on high cloud, and the high-first regression.
-    """
-    )
+    """)
     return
 
 
@@ -241,14 +252,12 @@ def _(k, k_orig, obs, obs_hf, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Fit each part on T
 
     As in `alpha_cloud_decomposition.py`. Check: mid plus high is the same in both
     attributions, to rounding error.
-    """
-    )
+    """)
     return
 
 
@@ -300,30 +309,31 @@ def _(H_ML, T_scale, data, np, parts, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Coefficients k and the slope b over time
 
-    Annual mean over calendar months. Left: $k$ for each level, high first. Right:
-    $b$, the slope of mid cloud on high cloud, annual mean and June-December.
-    """
-    )
+    Annual mean over calendar months. Left: change in $k$ since 1870 for each level
+    (W m$^{-2}$ %$^{-1}$), high first; $k$ is negative (more cloud, less sunlight at
+    the surface), so a negative change means more shading per % of cloud. Right: $b$,
+    the slope of mid cloud on high cloud, annual mean and June-December.
+    """)
     return
 
 
 @app.cell
-def _(COLORS, LABELS, SEASONS, XLINES, XTICKS, b, k, plt, src):
+def _(COLORS, LABELS, REF_YEAR, SEASONS, XLINES, XTICKS, b, k, plt, src):
     ## two panels: k, and b
     _fig, _axs = plt.subplots(1, 2, figsize=(7, 2.8), layout="constrained")
 
-    ## k of each level, high first, annual mean, dims (year,)
+    ## change in k of each level since REF_YEAR, high first, annual mean, dims (year,)
     for _v in src.data.CLOUD_VARNAMES:
         _k = k.sel(predictor=_v).mean("month")
-        _axs[0].plot(_k.year, _k, c=COLORS[_v], label=LABELS[_v])
+        _dk = _k - _k.sel(year=REF_YEAR)
+        _axs[0].plot(_dk.year, _dk, c=COLORS[_v], label=LABELS[_v])
 
     ## zero line and labels
     _axs[0].axhline(0, ls="-", c="gray", lw=0.5, zorder=0.1)
-    _axs[0].set_ylabel(r"$k$ (W m$^{-2}$ %$^{-1}$)")
+    _axs[0].set_ylabel(r"$\Delta k$ (W m$^{-2}$ %$^{-1}$)")
     _axs[0].legend(fontsize="small")
 
     ## b, seasonal means, dims (year,)
@@ -348,6 +358,73 @@ def _(COLORS, LABELS, SEASONS, XLINES, XTICKS, b, k, plt, src):
     src.plot.save_fig(
         _fig,
         "alpha_cloud_decomposition_high_first_k",
+        subdir="cloud_feedback/figs",
+        png=True,
+    )
+    _fig
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Coefficients k and the slope b by calendar month
+
+    $k$ (W m$^{-2}$ %$^{-1}$, high first) by calendar month, one panel per level,
+    and $b$ (% mid per % high) in the last panel, in three windows (colors).
+    """)
+    return
+
+
+@app.cell
+def _(LABELS, YEARS, YEAR_COLORS, b, k, plt, src):
+    ## one panel per level (shared y-axis for k), then one for b (own y-axis)
+    _fig, _axs = plt.subplots(
+        1, 4, figsize=(9.5, 2.6), sharex=True, layout="constrained"
+    )
+
+    ## the second and third k panels share the first's y-axis, without tick labels
+    for _ax in _axs[1:3]:
+        _ax.sharey(_axs[0])
+        _ax.tick_params(labelleft=False)
+
+    ## loop over levels (panels) and windows (colors)
+    for _ax, _v in zip(_axs, src.data.CLOUD_VARNAMES):
+        for _y in YEARS:
+
+            ## k of this level and window by calendar month, dims (month,)
+            _k = k.sel(predictor=_v, year=_y)
+            _ax.plot(_k.month, _k, c=YEAR_COLORS[_y], label=_y)
+
+        ## zero line, behind the curves; level as the title
+        _ax.axhline(0, ls="-", c="gray", lw=0.5, zorder=0.1)
+        _ax.set_title(LABELS[_v])
+
+        ## month ticks and label
+        _ax.set_xticks([1, 4, 7, 10])
+        _ax.set_xlabel("Month")
+
+    ## b by calendar month in each window, dims (month,)
+    for _y in YEARS:
+        _b = b.sel(year=_y)
+        _axs[3].plot(_b.month, _b, c=YEAR_COLORS[_y], label=_y)
+
+    ## b panel: title and month ticks, as in the k panels
+    _axs[3].set_title("Mid on high")
+    _axs[3].set_xticks([1, 4, 7, 10])
+
+    ## its own axis labels (b has different units from k)
+    _axs[3].set_xlabel("Month")
+    _axs[3].set_ylabel(r"$b$ (% mid per % high)")
+
+    ## y-label of k and legend
+    _axs[0].set_ylabel(r"$k$ (W m$^{-2}$ %$^{-1}$)")
+    _axs[3].legend(fontsize="small")
+
+    ## save PDF and PNG
+    src.plot.save_fig(
+        _fig,
+        "alpha_cloud_decomposition_high_first_k_by_month",
         subdir="cloud_feedback/figs",
         png=True,
     )
