@@ -109,11 +109,11 @@ def _(src):
     YEARS = [1870, 2010, 2080]
     REF_YEAR = YEARS[0]
 
-    ## display names of the levels in the high-first attribution
+    ## display names of the levels; Mid* is mid cloud minus its high-cloud part
     LABELS = dict(
         cldlow="Low",
-        cldmed="Mid, high-cloud part removed",
-        cldhgh="High, with shared part",
+        cldmed="Mid*",
+        cldhgh="High",
     )
 
     ## colors: cmocean's dense_r for the levels, as in alpha_cloud_decomposition.py
