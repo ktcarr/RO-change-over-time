@@ -18,6 +18,20 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
   dashed: 10th-90th percentiles over single members. Source:
   `explore/cloud_feedback/cloud_response.py`, "Cloud coefficients over time" in `results/cloud_feedback/cloud_feedback.md`,
   copied Dec 2, 2026.*
+- **Cloud feedback** ([#3](https://github.com/ktcarr/RO-change-over-time/issues/3)): low
+  cloud's shortwave effect per % of cloud (k_low, from regressing the surface shortwave cloud
+  effect on the three cloud fractions) strengthens by about 10% until ~2010, then returns to
+  its 1870 value by 2080. Its shape looks a lot like the change in the Bjerknes feedback and
+  in El Niño amplitude over time. The sign matches: k is negative and low cloud thins over a
+  warm anomaly, so a more negative k_low means more sunlight reaches the surface per K of
+  warming, a smaller (more amplifying) α, and a larger growth rate. Mid and high cloud shade
+  more per % of cloud over the whole period instead.
+  <img src="journal_figs/2026-12-02_high_first_k_change.png" width="100%">
+  *Left: change since 1870 in k (W m⁻² %⁻¹; annual mean of the monthly values) for low cloud,
+  Mid\* (mid cloud minus the part that follows high cloud) and high cloud, by 40-year window.
+  Right: b, the slope of mid cloud on high cloud (% mid per % high), annual and June-December
+  means. Source: `explore/cloud_feedback/alpha_cloud_decomposition_high_first.py`, section 6
+  of `results/cloud_feedback/cloud_feedback.md`, copied Dec 2, 2026.*
 - **Which season matters for ENSO's variance change**
   ([#1](https://github.com/ktcarr/RO-change-over-time/issues/1)): idea: a seasonal
   sensitivity analysis with the RO (fix the parameters in some calendar months, let the rest
