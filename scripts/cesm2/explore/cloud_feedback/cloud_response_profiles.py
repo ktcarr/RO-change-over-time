@@ -13,8 +13,7 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     # Cloud fraction response to ENSO's SST anomaly along the equator (CESM2)
 
     Issue #3 (cloud feedback analysis). The linear and quadratic coefficients of the
@@ -34,10 +33,17 @@ def _(mo):
       flipped). Converted to kelvin: $c_1$ in % K$^{-1}$, $c_2$ in % K$^{-2}$.
     - **Season**: the June-December mean of the monthly coefficients, as in
       Figure 1.
+    - **Mid\***: mid cloud minus the part that follows high cloud,
+      $C_\text{mid} - b\,C_\text{high}$, with $b$ the least-squares slope (no
+      intercept, pooling members and years) of mid on high cloud in each window
+      and calendar month, in two versions: **local** $b$, fitted at each longitude
+      (mid cloud uncorrelated with the high cloud above it), and **Niño 3** $b$, the
+      one slope of the Niño 3 averages (as in `cloud_response.py` and the
+      decomposition) applied at every longitude.
     - **Signs**: $c_1 > 0$: more cloud over warm water; $c_2 > 0$: the cloud
       increase on warm anomalies is larger than the decrease on cold ones (or the
       cloud decrease on warm anomalies smaller than the increase on cold ones).
-    - **Second figure**: the total response $c(T) = c_1 + c_2 T + c_3 T^2$
+    - **Warm, neutral and cold figure**: the total response $c(T) = c_1 + c_2 T + c_3 T^2$
       (% K$^{-1}$) at $T = +1.5\sigma$, $0$, $-1.5\sigma$ ($\sigma$: standard
       deviation of $T$ for each calendar month, averaged over windows, as in
       `cloud_response.py`), in the 2010 window, next to the cloud part of the
@@ -50,20 +56,18 @@ def _(mo):
     `consolidated/cldfrac_anom.nc` (cloud fractions),
     `consolidated/flux_anom_with_clearsky.nc` (`fsns`, `fsnsc`).
 
-    **Output**: `SAVE_FP/cloud_feedback/figs/cloud_response_profiles.pdf` and
-    `SAVE_FP/cloud_feedback/figs/cloud_response_profiles_cases.pdf` (and `.png`).
-    """
-    )
+    **Output** (under `SAVE_FP/cloud_feedback/figs`, PDF and PNG):
+    `cloud_response_profiles` (low, Mid\*, high), `cloud_response_profiles_mid`
+    (mid and the two Mid\* versions), `cloud_response_profiles_cases`.
+    """)
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Imports
-    """
-    )
+    """)
     return
 
 
@@ -85,6 +89,9 @@ def _():
     ## equatorial profiles (5°S-5°N average at each longitude)
     import src.indices
 
+    ## regressions by window and calendar month (Mid* with the Niño 3 slope)
+    import src.stats
+
     ## older general utilities (windows, EOF reconstruction, axis limits, lines)
     import src.utils
 
@@ -95,11 +102,9 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Settings
-    """
-    )
+    """)
     return
 
 
@@ -124,7 +129,19 @@ def _(src):
     YEAR_COLORS = dict(zip(YEARS, src.plot.sample_cmap("cmo.thermal", 3, 0.1, 0.8)))
 
     ## display names of the cloud fractions
-    LABELS = dict(cldlow="Low cloud", cldmed="Mid cloud", cldhgh="High cloud")
+    LABELS = dict(
+        cldlow="Low cloud",
+        cldmed="Mid cloud",
+        cldmed_local="Mid* cloud (local b)",
+        cldmed_nino3="Mid* cloud (Niño 3 b)",
+        cldhgh="High cloud",
+    )
+
+    ## the three levels of the decomposition: low, Mid* (Niño 3 b) and high
+    CLOUD_COLS = ["cldlow", "cldmed_nino3", "cldhgh"]
+
+    ## mid cloud and its two Mid* versions, compared in a second figure
+    MID_COLS = ["cldmed", "cldmed_local", "cldmed_nino3"]
 
     ## mixed-layer depth (m) for converting the cloud shortwave effect to a
     ## warming rate (alpha_cloud)
@@ -142,11 +159,13 @@ def _(src):
     return (
         CASES,
         CASE_YEAR,
+        CLOUD_COLS,
         COLORS,
         H_ML,
         LABELS,
         LONS_EAST,
         LONS_PROFILE,
+        MID_COLS,
         N_SIGMA,
         REMOVE_MEDIAN,
         SEASON,
@@ -157,11 +176,9 @@ def _(src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Load and prepare the data
-    """
-    )
+    """)
     return
 
 
@@ -234,33 +251,93 @@ def _(H_ML, LONS_PROFILE, REMOVE_MEDIAN, T_scale, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Fit the responses
 
     `fit_alpha` fits every longitude at once on the same $T$ and returns minus the
     coefficients, so the cloud response is minus its output.
-    """
-    )
+    """)
     return
 
 
 @app.cell
-def _(SEASON, T_scale, YEARS, cloud, data, np, src, swcre, xr):
+def _(REMOVE_MEDIAN, cloud, src):
+    ## Mid*, local b: slope of mid on high cloud at each longitude, in each window
+    ## and calendar month (least squares without intercept, pooling members and
+    ## years: sum(x y) / sum(x^2), as src.stats.remove_regression_by_month),
+    ## dims (year, month, longitude)
+    _xy = (
+        (cloud["cldmed"] * cloud["cldhgh"])
+        .groupby("time.month")
+        .sum(["member", "time"])
+    )
+    _xx = (cloud["cldhgh"] ** 2).groupby("time.month").sum(["member", "time"])
+    b_local = _xy / _xx
+
+    ## remove b C_high from C_mid, with each sample's window and calendar month
+    _b_x = (cloud["cldhgh"].groupby("time.month") * b_local).drop_vars("month")
+    cloud_all = cloud.assign(cldmed_local=cloud["cldmed"] - _b_x)
+
+    ## Mid*, Niño 3 b: Niño 3 average mid and high cloud anomalies, windowed and
+    ## centered as above, dims (member, year, time)
+    _n3 = src.data.load_region_avg("cldmed", region="3").to_dataset(name="cldmed")
+    _n3["cldhgh"] = src.data.load_region_avg("cldhgh", region="3")
+
+    ## cut into the RO windows; keep full windows
+    _n3 = src.utils.get_windowed(
+        _n3, window_size=src.ro.WINDOW_SIZE, stride=src.ro.STRIDE
+    )
+    _n3 = _n3.sel(year=slice(None, src.ro.LAST_YEAR))
+
+    ## remove each window's mean (or median) for each calendar month
+    if REMOVE_MEDIAN:
+        _center = _n3.groupby("time.month").median(["time", "member"])
+    else:
+        _center = _n3.groupby("time.month").mean(["time", "member"])
+    _n3 = (_n3.groupby("time.month") - _center).load()
+
+    ## the Niño 3 slope, dims (year, month), applied at every longitude
+    _, b_nino3 = src.stats.remove_regression_by_month(_n3["cldmed"], _n3["cldhgh"])
+    _b_x = (cloud["cldhgh"].groupby("time.month") * b_nino3).drop_vars("month")
+    cloud_all["cldmed_nino3"] = cloud["cldmed"] - _b_x
+    return (cloud_all,)
+
+
+@app.cell
+def _(
+    CLOUD_COLS,
+    MID_COLS,
+    SEASON,
+    T_scale,
+    YEARS,
+    cloud_all,
+    data,
+    np,
+    src,
+    swcre,
+    xr,
+):
     ## label the 12 fits by calendar month (1-12)
     cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
+
+    ## every cloud column shown in either figure, each once
+    _cols = []
+    for _v in CLOUD_COLS + MID_COLS:
+        ## skip columns already listed (Mid* with Niño 3 b is in both)
+        if _v not in _cols:
+            _cols.append(_v)
 
     ## coefficients c_1, c_2, c_3 (non-dimensional T), dims
     ## (year, cycle, param, longitude); sign flipped for the clouds (positive:
     ## more cloud), kept for alpha_cloud (positive damps T)
     coef = xr.Dataset()
-    for _v in src.data.CLOUD_VARNAMES:
-        coef[_v] = -src.ro.fit_alpha(data["T_3"], cloud[_v], cycle=cycle)
+    for _v in _cols:
+        coef[_v] = -src.ro.fit_alpha(data["T_3"], cloud_all[_v], cycle=cycle)
     coef["swcre"] = src.ro.fit_alpha(data["T_3"], swcre, cycle=cycle)
 
     ## clouds only, June-December mean in the shown windows, dims
     ## (year, param, longitude)
-    _coef = coef[src.data.CLOUD_VARNAMES].sel(cycle=SEASON, year=YEARS).mean("cycle")
+    _coef = coef[_cols].sel(cycle=SEASON, year=YEARS).mean("cycle")
 
     ## per kelvin, in %: c_1 in % K^-1, c_2 in % K^-2
     c1 = 100 * _coef.sel(param="T1") / T_scale
@@ -270,59 +347,89 @@ def _(SEASON, T_scale, YEARS, cloud, data, np, src, swcre, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
-    ## Figure
+    mo.md(r"""
+    ## Figures
 
-    Top: linear coefficient $c_1$; bottom: quadratic coefficient $c_2$; one column
-    per cloud level, one curve per window. Dashed lines: Niño 3's longitudes.
-    """
-    )
+    Top: linear coefficient $c_1$; bottom: quadratic coefficient $c_2$; one curve
+    per window. Dashed lines: Niño 3's longitudes. First figure: the three levels
+    of the decomposition (low, Mid\* with the Niño 3 $b$, high). Second figure: mid
+    cloud and its two Mid\* versions.
+    """)
     return
 
 
 @app.cell
 def _(LABELS, LONS_EAST, YEARS, YEAR_COLORS, c1, c2, plt, src):
-    ## one row per coefficient, one column per cloud level
-    _fig, _axs = plt.subplots(2, 3, figsize=(7.5, 4.5), layout="constrained")
+    def plot_profiles(cols, legend_col):
+        """
+        Linear and quadratic cloud fraction responses along the equator, one
+        column per cloud fraction, one curve per window.
 
-    ## coefficients and row labels
-    _rows = [c1, c2]
-    _ylabels = [r"Lin. $c$ (% K$^{-1}$)", r"Quad. $c$ (% K$^{-2}$)"]
+        Args:
+            - cols (list of str): cloud fractions shown, one column each (names of
+              c1 and c2's variables)
+            - legend_col (int): column of the top-row panel holding the legend
+              (in its upper right, which should be empty)
 
-    ## loop over rows (coefficients) and columns (cloud levels)
-    for _i, _c in enumerate(_rows):
-        for _j, _v in enumerate(src.data.CLOUD_VARNAMES):
-            _ax = _axs[_i, _j]
+        Returns:
+            - fig (matplotlib Figure): 2 rows (c_1 in % K^-1, c_2 in % K^-2) by
+              len(cols) columns
+        """
 
-            ## one curve per window
-            for _y in YEARS:
-                _ax.plot(_c.longitude, _c[_v].sel(year=_y), c=YEAR_COLORS[_y], label=_y)
+        ## one row per coefficient, one column per cloud fraction
+        fig, axs = plt.subplots(
+            2, len(cols), figsize=(2.4 * len(cols) + 0.5, 4.5), layout="constrained"
+        )
 
-            ## zero line
-            _ax.axhline(0, ls="--", c="k", lw=0.8)
+        ## coefficients and row labels
+        rows = [c1, c2]
+        ylabels = [r"Lin. $c$ (% K$^{-1}$)", r"Quad. $c$ (% K$^{-2}$)"]
 
-            ## column titles on the top row, longitude label on the bottom row
-            if _i == 0:
-                _ax.set_title(LABELS[_v])
-            else:
-                _ax.set_xlabel("Longitude (°E)")
+        ## loop over rows (coefficients) and columns (cloud fractions)
+        for i, c in enumerate(rows):
+            for j, v in enumerate(cols):
+                ax = axs[i, j]
 
-        ## same y-limits across each row; tick labels only on the first panel
-        src.utils.set_lims(_axs[_i])
-        for _ax in _axs[_i, 1:]:
-            _ax.set_yticklabels([])
+                ## one curve per window
+                for y in YEARS:
+                    ax.plot(c.longitude, c[v].sel(year=y), c=YEAR_COLORS[y], label=y)
 
-        ## row label
-        _axs[_i, 0].set_ylabel(_ylabels[_i])
+                ## zero line
+                ax.axhline(0, ls="--", c="k", lw=0.8)
 
-    ## mark Niño 3's longitudes; no longitude labels on the top row
-    src.utils.add_vticks(_axs.ravel(), xticks=list(LONS_EAST), xlines=list(LONS_EAST))
-    for _ax in _axs[0]:
-        _ax.tick_params(labelbottom=False)
+                ## column titles on the top row, longitude label on the bottom row
+                if i == 0:
+                    ax.set_title(LABELS[v])
+                else:
+                    ax.set_xlabel("Longitude (°E)")
 
-    ## legend (windows) in the empty lower right of the top mid-cloud panel
-    _axs[0, 1].legend(loc="lower right")
+            ## same y-limits across each row; tick labels only on the first panel
+            src.utils.set_lims(axs[i])
+            for ax in axs[i, 1:]:
+                ax.set_yticklabels([])
+
+            ## row label
+            axs[i, 0].set_ylabel(ylabels[i])
+
+        ## mark Niño 3's longitudes; no longitude labels on the top row
+        src.utils.add_vticks(
+            axs.ravel(), xticks=list(LONS_EAST), xlines=list(LONS_EAST)
+        )
+        for ax in axs[0]:
+            ax.tick_params(labelbottom=False)
+
+        ## legend (windows) in the upper right of the chosen top panel
+        axs[0, legend_col].legend(loc="upper right")
+
+        return fig
+
+    return (plot_profiles,)
+
+
+@app.cell
+def _(CLOUD_COLS, plot_profiles, src):
+    ## the three levels of the decomposition
+    _fig = plot_profiles(CLOUD_COLS, legend_col=0)
 
     ## save PDF and PNG
     src.plot.save_fig(
@@ -332,18 +439,29 @@ def _(LABELS, LONS_EAST, YEARS, YEAR_COLORS, c1, c2, plt, src):
     return
 
 
+@app.cell
+def _(MID_COLS, plot_profiles, src):
+    ## mid cloud and its two Mid* versions
+    _fig = plot_profiles(MID_COLS, legend_col=1)
+
+    ## save PDF and PNG
+    src.plot.save_fig(
+        _fig, "cloud_response_profiles_mid", subdir="cloud_feedback/figs", png=True
+    )
+    _fig
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Warm, neutral and cold anomalies, 2010
 
     Left: $\alpha_\text{cloud}(T)$ (yr$^{-1}$; positive damps $T$, negative
     amplifies it). Others: $c(T)$ (% K$^{-1}$; positive: more cloud over warm
     water), sharing one y-axis. June-December mean, 2010 window; one curve per
     anomaly size.
-    """
-    )
+    """)
     return
 
 
@@ -361,8 +479,10 @@ def _(CASES, CASE_YEAR, N_SIGMA, SEASON, T_scale, coef, data, src, xr):
     cases = cases.assign_coords(case=list(CASES))
 
     ## clouds in % per kelvin of T: fraction per unit T / T_scale (K), x 100
-    for _v in src.data.CLOUD_VARNAMES:
-        cases[_v] = 100 * cases[_v] / T_scale
+    ## (every variable but alpha_cloud)
+    for _v in cases:
+        if _v != "swcre":
+            cases[_v] = 100 * cases[_v] / T_scale
 
     ## June-December mean, dims (case, longitude)
     cases = cases.sel(cycle=SEASON).mean("cycle")
@@ -370,9 +490,20 @@ def _(CASES, CASE_YEAR, N_SIGMA, SEASON, T_scale, coef, data, src, xr):
 
 
 @app.cell
-def _(CASES, CASE_YEAR, COLORS, LABELS, LONS_EAST, N_SIGMA, cases, plt, src):
-    ## alpha_cloud, then one panel per cloud level
-    _panels = ["swcre"] + src.data.CLOUD_VARNAMES
+def _(
+    CASES,
+    CASE_YEAR,
+    CLOUD_COLS,
+    COLORS,
+    LABELS,
+    LONS_EAST,
+    N_SIGMA,
+    cases,
+    plt,
+    src,
+):
+    ## alpha_cloud, then one panel per cloud level of the decomposition
+    _panels = ["swcre"] + CLOUD_COLS
     _titles = dict(swcre=r"$\alpha_\text{cloud}$", **LABELS)
     _fig, _axs = plt.subplots(1, 4, figsize=(9, 2.6), layout="constrained")
 
