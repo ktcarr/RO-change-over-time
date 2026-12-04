@@ -80,21 +80,22 @@ coefficients are converted back to per kelvin.)
 
 ### Diagnosing the cloud radiative effect (CRE)
 With $Q_\text{sw}$ the all-sky net surface shortwave (`fsns`) and $Q_\text{sw,cs}$ the clear-sky
-one (`fsnsc`), the CRE is $Q^* = Q_\text{sw} - Q_\text{sw,cs}$ (negative: clouds
-block sunlight). The least-squares fit is linear in $Q$, so
+one (`fsnsc`), the CRE is:
+$$ 
+Q^* = Q_\text{sw} - Q_\text{sw,cs}.
 $$
-    \alpha_\text{sw} = \alpha_\text{sw,cs} + \alpha^*
-$$
-exactly, for each coefficient, where $\alpha^*$ is the cubic fit of the CRE:
-$$
-    \frac{Q^*}{\rho c_p H} \approx -\alpha^*(T)\,T
-$$
-(up to the fit's residual, as for any flux).
+Clouds reduce incoming shortwave radiation, so generally the total $Q_{\text{sw}}\leq Q_{\text{sw,cs}}$ and  total $Q^*\leq 0$.
 
-The clear-sky part is small ($\alpha_1 \approx 0.15\,\mathrm{yr}^{-1}$,
-$\alpha_2 \approx 0$) and nearly constant, so the changes in $\alpha_\text{sw}$ over time come
-almost entirely from $\alpha^*$ (but $\alpha^* \neq \alpha_\text{sw}$: the
-clear-sky offset is comparable to $\alpha^*$'s own size).
+We can define the CRE component of the shortwave feedback $\alpha_{\text{sw}}$ as:
+$$
+    \frac{Q^*}{\rho c_p H} \approx -\alpha^*(T)\,T,
+$$
+where:
+$$
+    \alpha_\text{sw} = \alpha_\text{sw,cs} + \alpha^*.
+$$
+
+The clear-sky part is not negligible $\Big(|\alpha_{\text{sw,cs}}|\approx\frac{1}{3}|\alpha^*|\Big)$, but it is approximately linear and its changes over time are small compared to those of $\alpha_\text{sw}$.
 
 ### CRE contributions from low, mid and high clouds
 To estimate the contribution of clouds at each level, we would like to split the CRE feedback:
@@ -141,7 +142,7 @@ what marks it as deep. This is a choice of attribution: crediting mid cloud inst
 $C_\text{mid}$ as is) gives high cloud its smallest share, this gives its largest, and low
 cloud's share is the same either way.
 
-**Step 2: estimate the cloud response to $T$.**
+**Step 2 (v1; requires constant $k$): estimate the cloud response to $T$.**
 Next, we estimate how the cloud fraction at each level responds to $T$ (sign kept: low cloud
 decreases over warm water), with a cubic fit of the same form as for $\alpha$:
 $$
@@ -152,6 +153,8 @@ $$
     \beta_i(T) = c_{i,1} + c_{i,2}T + c_{i,3}T^2,
 $$
 with $c_{i,n}$ in $\%\,\mathrm{K}^{-n}$.
+
+ 
 
 **Step 3: combine into the feedback from each level.**
 Within one window and calendar month $k_i$ is constant, and the least-squares fit is linear in
