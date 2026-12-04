@@ -17,8 +17,8 @@ def _(mo):
     # α_cloud by cloud level, with high cloud credited for what it shares with mid cloud (CESM2)
 
     Issue #3 (cloud feedback analysis). A second attribution of the decomposition in
-    `alpha_cloud_decomposition.py`. There, swcre $= \sum_i k_i C_i + r$, and each
-    $k_i$ is the shortwave effect of cloud level $i$ with the other two held fixed.
+    `alpha_cloud_decomposition.py`. There, swcre $= -\sum_i k_i C_i + r$, and each
+    $k_i$ (positive) is the shortwave blocked of cloud level $i$ with the other two held fixed.
     Mid and high cloud move together (correlation 0.75-0.8 over Niño 3: one deep
     convective cloud fills both bands), so $k_\text{high}$ measures only high cloud
     without mid cloud (thin cirrus, detached anvils), and the shading by the shared
@@ -205,8 +205,9 @@ def _(obs, src):
     _X = obs[src.data.CLOUD_VARNAMES].to_dataarray(dim="predictor")
     _X = _X.transpose("member", "year", "time", "predictor")
 
-    ## original coefficients (W m^-2 %^-1), dims (year, month, predictor)
-    k_orig, _ = src.stats.regress_by_month(_X, obs["swcre"])
+    ## original coefficients (W m^-2 %^-1), dims (year, month, predictor); fitted
+    ## on -swcre so that k > 0 is the shortwave blocked per % of cloud
+    k_orig, _ = src.stats.regress_by_month(_X, -obs["swcre"])
 
     ## slope b of mid cloud on high cloud (% per %), dims (year, month)
     _X_high = obs["cldhgh"].expand_dims(predictor=["cldhgh"], axis=-1)
@@ -223,7 +224,7 @@ def _(obs, src):
     _X_hf = _X_hf.transpose("member", "year", "time", "predictor")
 
     ## high-first coefficients, dims (year, month, predictor)
-    k, _ = src.stats.regress_by_month(_X_hf, obs["swcre"])
+    k, _ = src.stats.regress_by_month(_X_hf, -obs["swcre"])
 
     ## check: k_high = k_high_orig + b k_mid_orig, and k_low, k_mid unchanged
     _k_expected = k_orig.copy()
@@ -236,16 +237,16 @@ def _(obs, src):
 
 @app.cell
 def _(k, k_orig, obs, obs_hf, src):
-    ## parts of swcre (W m^-2), dims (member, year, time): k_i C_i for each level
+    ## parts of swcre (W m^-2), dims (member, year, time): -k_i C_i for each level
     parts = dict()
     for _v in src.data.CLOUD_VARNAMES:
         _C = obs_hf[_v].groupby("time.month")
-        parts[_v] = (_C * k.sel(predictor=_v)).drop_vars(["month", "predictor"])
+        parts[_v] = -(_C * k.sel(predictor=_v)).drop_vars(["month", "predictor"])
 
     ## the original mid and high terms, for the check below (not plotted)
     for _v in ["cldmed", "cldhgh"]:
         _C = obs[_v].groupby("time.month")
-        _part = (_C * k_orig.sel(predictor=_v)).drop_vars(["month", "predictor"])
+        _part = -(_C * k_orig.sel(predictor=_v)).drop_vars(["month", "predictor"])
         parts[_v + "_orig"] = _part
     return (parts,)
 
@@ -313,8 +314,8 @@ def _(mo):
     ## Coefficients k and the slope b over time
 
     Annual mean over calendar months. Left: change in $k$ since 1870 for each level
-    (W m$^{-2}$ %$^{-1}$), high first; $k$ is negative (more cloud, less sunlight at
-    the surface), so a negative change means more shading per % of cloud. Right: $b$,
+    (W m$^{-2}$ %$^{-1}$), high first; $k$ is positive (the shortwave blocked per % of
+    cloud), so a positive change means more shading per % of cloud. Right: $b$,
     the slope of mid cloud on high cloud, annual mean and June-December.
     """)
     return

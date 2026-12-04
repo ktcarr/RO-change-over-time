@@ -13,8 +13,7 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     # α_cloud split into low, mid and high cloud contributions (CESM2)
 
     Issue #3 (cloud feedback analysis). The cloud part of ENSO's shortwave feedback
@@ -23,8 +22,9 @@ def _(mo):
     `swcre_regression.py`.
 
     - **Regression** (as in `swcre_regression.py`): in each window and calendar
-      month, pooling members and years, $\text{swcre} = \sum_i k_i C_i + r$, with
-      $C_i$ the cloud fractions over Niño 3 (%), $k_i$ (W m$^{-2}$ %$^{-1}$) fixed
+      month, pooling members and years, $\text{swcre} = -\sum_i k_i C_i + r$, with
+      $C_i$ the cloud fractions over Niño 3 (%), $k_i$ (W m$^{-2}$ %$^{-1}$, positive:
+      the shortwave blocked per % of cloud) fixed
       within each window and month, and $r$ the residual (what the three fractions
       don't explain: e.g. cloud thickness, overlap between bands).
     - **Mid\***: mid cloud enters as $C_\text{mid} - b\,C_\text{high}$, with $b$
@@ -33,15 +33,15 @@ def _(mo):
       with the deep convective cloud the two bands share. This changes only the
       credit between mid and high cloud: the fit, the residual, $R^2$ and low
       cloud's part are the same as with $C_\text{mid}$.
-    - **Contributions**: each part ($k_i C_i$ for each level, and $r$) converted to
+    - **Contributions**: each part ($-k_i C_i$ for each level, and $r$) converted to
       the warming rate of a 50 m mixed layer and fitted on $T$ exactly as
       $\alpha_\text{cloud}$ is (`src.ro.fit_alpha`, cubic, each window and calendar
       month). The fit is linear in the response, so the contributions add up to
       $\alpha_\text{cloud}$ exactly, for each coefficient. Since $k_i$ is fixed
-      within each fit, the contribution of level $i$ is $-k_i c_i$ (times the unit
+      within each fit, the contribution of level $i$ is $k_i c_i$ (times the unit
       conversion), with $c_i$ the cloud response of `cloud_response.py`.
     - **Signs**: positive damps $T$ (as $\alpha$). Low cloud decreases over warm
-      water ($c < 0$) and $k < 0$, so its linear contribution is negative
+      water ($c < 0$) and $k > 0$, so its linear contribution is negative
       (amplifying).
     - **Fixed $k$**: the same contributions with $k_i$ held at its 1870 value (for
       each calendar month), so that only the cloud response $c_i$ changes over time
@@ -59,18 +59,15 @@ def _(mo):
     `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_over_time_levels.pdf`,
     `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_by_month.pdf` (and
     `.png`).
-    """
-    )
+    """)
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Imports
-    """
-    )
+    """)
     return
 
 
@@ -102,11 +99,9 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Settings
-    """
-    )
+    """)
     return
 
 
@@ -170,11 +165,9 @@ def _(src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Load and prepare the data
-    """
-    )
+    """)
     return
 
 
@@ -214,11 +207,9 @@ def _(REMOVE_MEDIAN, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Regression and the parts of swcre
-    """
-    )
+    """)
     return
 
 
@@ -238,22 +229,25 @@ def _(REF_YEAR, obs, src):
     _X = _clouds.to_dataarray(dim="predictor")
     _X = _X.transpose("member", "year", "time", "predictor")
 
-    ## coefficients k (W m^-2 %^-1), dims (year, month, predictor)
-    k, _ = src.stats.regress_by_month(_X, obs["swcre"])
+    ## coefficients k (W m^-2 %^-1), dims (year, month, predictor); fitted on
+    ## -swcre so that k > 0 is the shortwave blocked per % of cloud
+    k, _ = src.stats.regress_by_month(_X, -obs["swcre"])
 
     ## the same held at the reference window, dims (month, predictor)
     k_ref = k.sel(year=REF_YEAR, drop=True)
 
-    ## parts of swcre (W m^-2), dims (member, year, time): k_i C_i for each level,
+    ## parts of swcre (W m^-2), dims (member, year, time): -k_i C_i for each level,
     ## with k for the sample's window and calendar month
     parts = dict()
     parts_ref = dict()
     for _v in src.data.CLOUD_VARNAMES:
         _C = _clouds[_v].groupby("time.month")
-        parts[_v] = (_C * k.sel(predictor=_v)).drop_vars(["month", "predictor"])
+        parts[_v] = -(_C * k.sel(predictor=_v)).drop_vars(["month", "predictor"])
 
         ## the same with k at the reference window (same k in every window)
-        parts_ref[_v] = (_C * k_ref.sel(predictor=_v)).drop_vars(["month", "predictor"])
+        parts_ref[_v] = -(_C * k_ref.sel(predictor=_v)).drop_vars(
+            ["month", "predictor"]
+        )
 
     ## residual: what the three levels don't explain
     parts["resid"] = obs["swcre"]
@@ -267,15 +261,13 @@ def _(REF_YEAR, obs, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Fit each part on T
 
     As for $\alpha_\text{cloud}$: the warming rate of the mixed layer,
     non-dimensional (divided by $T_\text{scale}$), fitted with `fit_alpha` (positive
     damps $T$). The sum of the parts should equal the total to rounding error.
-    """
-    )
+    """)
     return
 
 
@@ -332,8 +324,7 @@ def _(H_ML, T_scale, data, np, parts, parts_ref, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Over time
 
     Two figures: the total, the reconstruction (low + mid + high) and the residual;
@@ -341,8 +332,7 @@ def _(mo):
     averaged over the calendar months of each season (columns), as the **change
     since the 1870 window**. Solid: the parts; dashed: with $k$ held at 1870 (which
     start from the same value, so also from 0).
-    """
-    )
+    """)
     return
 
 
@@ -490,14 +480,12 @@ def _(plot_change, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## By calendar month
 
     Linear (top) and quadratic (bottom) coefficients by calendar month, in three
     windows (columns).
-    """
-    )
+    """)
     return
 
 

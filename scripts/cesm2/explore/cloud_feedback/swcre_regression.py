@@ -13,8 +13,7 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     # Cloud shortwave effect regressed on the low, mid and high cloud fractions (CESM2)
 
     Issue #3 (cloud feedback analysis). How much shortwave each cloud level blocks
@@ -33,11 +32,11 @@ def _(mo):
     - **Centering**: each window's mean is removed for each calendar month (over
       members and years), for all variables, as in the other cloud feedback scripts.
     - **Regression**: in each window and calendar month, pooling the 100 members and
-      40 years (4000 samples), $\text{swcre} = k_\text{low} C_\text{low} +
+      40 years (4000 samples), $-\text{swcre} = k_\text{low} C_\text{low} +
       k_\text{mid} C_\text{mid} + k_\text{high} C_\text{high}$ (least squares, no
       intercept; `src.stats.regress_by_month`). $k$ (W m$^{-2}$ %$^{-1}$): the
-      change in surface shortwave per % of that level's cloud, the others held
-      fixed; expected negative.
+      surface shortwave blocked per % of that level's cloud, the others held
+      fixed; expected positive.
     - **Diagnostics**:
         - $R^2$: fraction of swcre's variance explained by the three fractions.
         - Correlation between each pair of fractions, and the variance inflation
@@ -53,18 +52,15 @@ def _(mo):
     **Output**: `SAVE_FP/cloud_feedback/figs/swcre_regression_over_time.pdf`,
     `SAVE_FP/cloud_feedback/figs/swcre_regression_over_time_jun-dec.pdf`,
     `SAVE_FP/cloud_feedback/figs/swcre_regression_by_month.pdf` (and `.png`).
-    """
-    )
+    """)
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Imports
-    """
-    )
+    """)
     return
 
 
@@ -96,11 +92,9 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Settings
-    """
-    )
+    """)
     return
 
 
@@ -154,11 +148,9 @@ def _(src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Load and prepare the data
-    """
-    )
+    """)
     return
 
 
@@ -196,11 +188,9 @@ def _(REMOVE_MEDIAN, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Regression and diagnostics
-    """
-    )
+    """)
     return
 
 
@@ -208,13 +198,14 @@ def _(mo):
 def _(HALVES, PAIRS, X, src, swcre, xr):
     ## coefficients k (W m^-2 %^-1), dims (year, month, predictor), and R^2, dims
     ## (year, month): all members
-    k, r2 = src.stats.regress_by_month(X, swcre)
+    ## (fitted on -swcre, so that k > 0 is the shortwave blocked per % of cloud)
+    k, r2 = src.stats.regress_by_month(X, -swcre)
 
     ## the same on each half of the ensemble, dims (half, year, month, predictor)
     _k_halves = []
     for _half in HALVES:
         _k_half, _ = src.stats.regress_by_month(
-            X.isel(member=_half), swcre.isel(member=_half)
+            X.isel(member=_half), -swcre.isel(member=_half)
         )
         _k_halves.append(_k_half)
     k_halves = xr.concat(_k_halves, dim="half")
@@ -242,16 +233,14 @@ def _(HALVES, PAIRS, X, src, swcre, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Over time
 
     Each quantity averaged over some calendar months (all 12, or June-December).
     Panels: $R^2$; the correlation between each pair of fractions; each fraction's
     VIF; and the coefficients $k$ (solid: all members; thin dashed: each half of the
     ensemble).
-    """
-    )
+    """)
     return
 
 
@@ -368,14 +357,12 @@ def _(SEASON, plot_over_time, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## By calendar month
 
     $R^2$ and the coefficients $k$ by calendar month, in three windows (solid: all
     members; thin dashed: each half of the ensemble).
-    """
-    )
+    """)
     return
 
 

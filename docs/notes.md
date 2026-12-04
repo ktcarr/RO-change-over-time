@@ -98,135 +98,52 @@ $$
 The clear-sky part is not negligible $\Big(|\alpha_{\text{sw,cs}}|\approx\frac{1}{3}|\alpha^*|\Big)$, but it is approximately linear and its changes over time are small compared to those of $\alpha_\text{sw}$.
 
 ### CRE contributions from low, mid and high clouds
-To estimate the contribution of clouds at each level, we would like to split the CRE feedback:
+Next, we partition the CRE contribution from clouds at different levels as:
 $$
-    \alpha^* = \alpha^*_{\text{lo}} + \alpha^*_{\text{mid}^\perp} + \alpha^*_{\text{hi}} + \alpha^*_r,
+    Q^* = Q^*_{\text{lo}} + Q^*_{\text{mid}^\perp} + Q^*_{\text{hi}} + r,
 $$
-where $\alpha^*_r$ is the part the three cloud fractions don't explain (the residual $r$ of
-Step 1, fitted on $T$). It is not small for the asymmetry: its $\alpha_2$ rises to about
-+0.035 $\mathrm{K^{-1}\,yr^{-1}}$ by 2080 (annual mean).
+where:
+$$
+    Q^*_{i} = -k_i\, C_i.
+$$
+Here $C_i$ is the cloud fraction anomaly at the given $\text{level}^\dagger$ and $k_i$ represents the efficiency of the clouds at level $i$ in generating CRE, estimated via regression to minimize the residual $r$. $k_i$ is constant within each 40-year window and calendar month, but refitted for each, so it can change over time and through the year. The negative sign is used to ensure that $k_i$ is positive: as cloud fraction increases, incoming shortwave radiation and $Q^*$ decrease. So a larger $k_i$ means that clouds in the given layer are more efficient at reducing incoming radiation.
 
-**Step 1: estimate the shortwave efficiency of clouds at each level.**
-We assume that $Q^*$ can be estimated from a linear combination of the cloud fractions at
-each level:
+### Estimating CRE feedbacks
+Following the conventions above, we define the shortwave CRE feedback for clouds at each level as:
 $$
-     Q^* = \sum_{i \in \{\text{lo},\, \text{mid}^\perp,\, \text{hi}\}} k_i\, C_i + r,
+    \frac{Q_i^*}{\rho c_p H} \approx -\alpha_i^*(T)\,T.
 $$
-where $C_i$ is the cloud fraction anomaly (%) within level $i$'s pressure band†
-(CAM's `CLDLOW`, `CLDMED`, `CLDHGH`; the bands can overlap vertically, so the three don't add up
-to the total cover), $r$ is a residual (the three fractions explain 94-96% of the variance),
-and $k_i$ ($\mathrm{W\,m^{-2}\,\%^{-1}}$, negative) is estimated by linear regression. $k_i$ is
-constant within each 40-year window and calendar month, but refitted for each, so it can change
-over time and through the year.
-
-$k_i$ represents the efficiency of clouds at a given level in altering the shortwave flux at the
-surface: the change in $Q^*$ per % of level-$i$ cloud, with the other two levels held fixed (a
-partial regression coefficient). It describes the regression, not a single cloud's physics: it
-can change with cloud thickness, with overlap (e.g. low cloud under high cloud), or with
-insolation.
-
-† There is a strong correlation between high and mid cloud fractions (0.75-0.8); we
-remove the linearly covarying part from mid-level clouds prior to estimating $k_i$. I.e., rather
-than $C_\text{mid}$, we use $C_{\text{mid}^\perp}$, defined as:
+There are two options for estimating $\alpha_i^*$:  
+**Direct**  
+Estimate $\alpha_i^*$ directly with a least squares fit between $Q_i^*$ and $T$. Note that an analogous regression on $r$ yields a residual CRE feedback, $\alpha_r^*$, which isn't attributed to clouds at any of the levels. Since the fit is linear in the flux, the parts add up exactly:
 $$
-    C_{\text{mid}^\perp} = C_\text{mid} - b\, C_\text{hi},
+    \alpha^* = \alpha^*_{\text{lo}} + \alpha^*_{\text{mid}^\perp} + \alpha^*_{\text{hi}} + \alpha^*_r.
 $$
-with $b$ the slope of $C_\text{mid}$ on $C_\text{hi}$ (same windows and months, no intercept).
-This only moves credit from mid to high cloud: $k_\text{hi} \to k_\text{hi} + b\,k_\text{mid}$,
-while $k_\text{lo}$, $k_\text{mid}$, the fit, $r$ and $R^2$ are unchanged.
 
-The physical reasoning: a deep convective cloud fills both the mid and high bands, and the
-regression can't tell which band its shading belongs to (the shading comes from the whole
-column's condensate, not from its top alone). We credit it to high cloud, since its high top is
-what marks it as deep. This is a choice of attribution: crediting mid cloud instead (using
-$C_\text{mid}$ as is) gives high cloud its smallest share, this gives its largest, and low
-cloud's share is the same either way.
-
-**Step 2 (v1; requires constant $k$): estimate the cloud response to $T$.**
-Next, we estimate how the cloud fraction at each level responds to $T$ (sign kept: low cloud
-decreases over warm water), with a cubic fit of the same form as for $\alpha$:
+**Indirect**  
+Alternatively, write the cloud fraction at level $i$ as a function of $T$:
 $$
     C_i \approx \beta_i(T)\,T,
 $$
-where $\beta$ has cubic form equivalent to $\alpha$:
+such that the contribution of CRE from the $i^{th}$ level is:
 $$
-    \beta_i(T) = c_{i,1} + c_{i,2}T + c_{i,3}T^2,
+    Q_i^* \approx -k_i\,\beta_i(T)\,T.
 $$
-with $c_{i,n}$ in $\%\,\mathrm{K}^{-n}$.
+Then we can compute the total CRE feedback from level $i$ diagnostically as:
+$$
+    \alpha_i^*(T) = \frac{k_i\,\beta_i(T)}{\rho c_p H}.
+$$
+Since $k_i$ is constant within each window and calendar month, and $\beta_i$ is fitted with the same cubic on the same sample, this gives exactly the direct route's $\alpha_i^*$. The residual has no $k$ or $\beta$, so $\alpha_r^*$ comes only from the direct route (which the code uses).
 
- 
+### Some intuition
+- $k_i$ acts like an efficiency of clouds in generating shortwave anomalies at the surface (units are $\mathrm{W~m}^{-2}~\%^{-1}$; in words: shortwave anomaly per percentage point of cloud coverage). This is positive for all cloud levels. A larger $k$ means a given cloud fraction generates a larger shortwave anomaly. *A cautionary note*: it describes the regression, not a single cloud's physics (e.g., from Claude: $k$ can change with cloud thickness, with overlap (e.g. low cloud under high cloud), or with insolation).
 
-**Step 3: combine into the feedback from each level.**
-Within one window and calendar month $k_i$ is constant, and the least-squares fit is linear in
-the quantity fitted, so fitting the flux $k_i C_i = k_i\,\beta_i(T)\,T$ on $T$ gives exactly $k_i$
-times the fit of $C_i$. Comparing with $Q/(\rho c_p H) = -\alpha(T)\,T$:
-$$
-    \alpha^*_i(T) = -\frac{k_i\,\beta_i(T)}{\rho c_p H},
-    \qquad\text{i.e.}\qquad
-    \alpha^*_{i,n} = -\frac{k_i\,c_{i,n}}{\rho c_p H}, \quad n = 1, 2, 3.
-$$
-E.g. low cloud: $k < 0$ and $c_1 < 0$ (it thins over warm water), so $\alpha^*_{\text{lo},1} < 0$:
-it amplifies. (The code fits the series $k_i C_i$ directly, which gives the same result, and
-fits $r$ the same way to get $\alpha^*_r$; the terms add up to $\alpha^*$ to $10^{-14}$.)
+- $\beta_i(T)$ is the response of clouds to SST anomaly. This is typically positive for high clouds (warming leads to deep convection) and negative for low clouds (warming thins low cloud coverage).
 
-**$k$ fixed.** Holding $k_i$ at its 1870 value while $\beta_i$ changes separates the two causes
-of a change in $\alpha^*_i$: the gap between $\alpha^*_i$ and its fixed-$k$ version is
-$-\left(k_i(t) - k_i(1870)\right) c_{i,n}(t) / (\rho c_p H)$.
-
-### If $k$ depends on $T$
-Not done yet. If $k_i(T) = k_i^0 + k_i' T$, then
-$$
-    k_i(T)\, C_i = k_i^0 c_{i,1} T + \left(k_i^0 c_{i,2} + k_i' c_{i,1}\right) T^2 + \dots,
-$$
-so Step 3 breaks down ($\alpha^*_i$ is no longer $k_i$ times $\beta_i$): a % of cloud that blocks
-a different amount of sunlight over warm than over cold water adds $k_i' c_{i,1}$ to the
-asymmetry. With $k$ fitted as a constant, this part ends up in $r$, and so in $\alpha^*_r$.
-Fitting the product series still works if $k_i(T)$ is known. Possible tests: interaction terms
-in Step 1, $Q^* = \sum_i (k_i^0 + k_i' T)\,C_i + r$, then fit each $(k_i^0 + k_i' T)\,C_i$ on
-$T$ and check whether $\alpha^*_{r,2}$ shrinks; or, more simply, regress separately on warm
-($T > 0$) and cold ($T < 0$) months and compare the $k$'s.
-
-### Old
-**Step 1**
-Then we decompose the CRE feedback into contributions from low, medium, and high clouds:
-$$
-    \frac{Q^*}{\rho c_p H} = \sum_{i \in \{\text{lo},\, \text{mid},\, \text{hi}\}} \alpha_i^*(T) + r,
-$$
-where $C_i$ is the cloud fraction anomaly (%) within level $i$'s pressure band (CAM's `CLDLOW`,
-`CLDMED`, `CLDHGH`; they can overlap vertically, so they don't add up to the total cover),
-$k_i$ ($\mathrm{W\,m^{-2}\,\%^{-1}}$, negative) is the shortwave effect of a % of level-$i$ cloud with the
-other two held fixed, and $r$ is the residual (the three fractions explain 94-96% of the
-variance).
-
-Mid and high cloud move together (correlation 0.75-0.8: one deep convective cloud fills both
-bands), so mid cloud enters with its high-cloud part removed:
+### Notes
+$^\dagger C_{\text{lo}}$, $C_{\text{mid}}$, and $C_{\text{hi}}$ are diagnosed as CAM's `CLDLOW`, `CLDMED`, and `CLDHGH`. Because there is a strong correlation between high and mid cloud fractions (0.75-0.8); we remove the linearly covarying part from mid-level clouds prior to estimating $k_i$. I.e., rather than $C_\text{mid}$, we use $C_{\text{mid}^\perp}$, defined as:
 $$
     C_{\text{mid}^\perp} = C_\text{mid} - b\, C_\text{hi},
 $$
-with $b$ the slope of $C_\text{mid}$ on $C_\text{hi}$ (same windows and months, no intercept).
-This only moves credit from mid to high cloud: $k_\text{hi} \to k_\text{hi} + b\,k_\text{mid}$,
-while $k_\text{lo}$, $k_\text{mid}$, the fit, $r$ and $R^2$ are unchanged.
+with $b$ the slope of $C_\text{mid}$ on $C_\text{hi}$. This only moves credit from mid to high cloud: $k_\text{hi} \to k_\text{hi} + b\,k_\text{mid}$, while $k_\text{lo}$, $k_\text{mid}$, the fit, $r$ and $R^2$ are unchanged. The physical reasoning is that a deep convective cloud fills both the mid and high bands, but we credit it to high cloud, since its high top is what marks it as deep. The regression can't tell the two bands apart, so this is a choice of attribution.
 
-**Step 1.5**
-
-
-**Step 2: fit each part on $T$.** Each series $k_i C_i$ (and $r$) is a flux; it is converted
-and fitted on $T$ exactly as above, giving $\alpha_i$. Since the fit is linear in the flux
-and the parts add up to $Q^*$,
-$$
-    \alpha^* = \alpha_\text{lo} + \alpha_{\text{mid}^\perp} + \alpha_\text{hi} + \alpha_r
-$$
-exactly, for each coefficient (checked to $10^{-14}$).
-
-**Equivalent two-fit form.** $k_i$ is constant within a window and calendar month, so the fit
-of $k_i C_i$ is $k_i$ times the fit of $C_i$. With the cloud response fitted the same way
-(sign kept), $C_i = c_{i,1} T + c_{i,2} T^2 + c_{i,3} T^3$ ($\%\,\mathrm{K}^{-n}$),
-$$
-    \alpha_{i,n} = -\frac{k_i\, c_{i,n}}{\rho c_p H}, \qquad n = 1, 2, 3.
-$$
-E.g. low cloud: $k < 0$ and $c_1 < 0$ (it thins over warm water), so $\alpha_{\text{lo},1} < 0$:
-it amplifies.
-
-**$k$ fixed.** Holding $k_i$ at its 1870 value while $c_i$ changes separates the two causes of a
-change in $\alpha_i$: the gap between $\alpha_i$ and its fixed-$k$ version is
-$-\left(k_i(t) - k_i(1870)\right) c_{i,n}(t) / (\rho c_p H)$.
