@@ -453,21 +453,27 @@ def _(mo):
     mo.md(r"""
     ## Each level: $\alpha^*_i$, $k_i$ and $\beta_i$
 
-    One figure per cloud level, June-December mean, values (not changes). Left:
-    the level's part of $\alpha_\text{cloud}$, $\alpha^*_i$ (linear, yr$^{-1}$;
-    quadratic, K$^{-1}$ yr$^{-1}$). Middle: $k_i$ (W m$^{-2}$ %$^{-1}$), the
-    shortwave blocked per % of the level's cloud, from the regression of $-$swcre
-    on the three fractions in each window and calendar month (the same $k$ as in
-    `alpha_cloud_decomposition.py`); one value per window and month, so only a top
-    panel.
-    Right: the cloud fraction response $\beta_i$ (linear, % K$^{-1}$; quadratic,
-    % K$^{-2}$). In each month, $\alpha^*_i = k_i \beta_i / (\rho c_p H)$; the
-    June-December means are means of these products, so they are not exactly the
-    product of the means shown.
+    One figure per cloud level, June-December mean, each panel as its **fractional
+    change since the 1870 window**, $x(t)/x(1870) - 1$, so all panels of a row
+    share one (unitless) y-axis. Left: the level's part of $\alpha_\text{cloud}$,
+    $\alpha^*_i$. Middle: $k_i$, the shortwave blocked per % of the level's cloud,
+    from the regression of $-$swcre on the three fractions in each window and
+    calendar month (the same $k$ as in `alpha_cloud_decomposition.py`); one value
+    per window and month, so the same in both rows. Right: the cloud fraction response
+    $\beta_i$. Top row: linear coefficients; bottom row: quadratic.
+
+    In each month $\alpha^*_i = k_i \beta_i / (\rho c_p H)$ exactly, so the ratios
+    multiply: $\alpha^*(t)/\alpha^*(1870) = [k(t)/k(1870)]\,[\beta(t)/\beta(1870)]$,
+    i.e. the fractional changes combine as $(1 + f_k)(1 + f_\beta) - 1 = f_k +
+    f_\beta + f_k f_\beta$ (about their sum while they are small). Grey dashed in the
+    $\alpha^*$ panels: this product of the Jun-Dec $k$ and $\beta$ changes; it
+    differs from $\alpha^*$ only because a Jun-Dec mean of products is not the
+    product of Jun-Dec means.
 
     Thin dashed: spread over single-member fits, as above (for $\alpha^*_i$ with the
-    ensemble's $k$); for $k$, the same regression on each member alone (40 years per
-    window and calendar month).
+    ensemble's $k$; for $k$, the same regression on each member alone), each
+    divided by the ensemble's 1870 value. A fractional change is large wherever the
+    1870 value is near 0.
     """)
     return
 
@@ -479,83 +485,105 @@ def _(
     SEASON,
     XLINES,
     XTICKS,
+    YEAR0,
     get_season_coef,
     k_wm2,
     k_wm2_member,
     plt,
     src,
 ):
+    def frac_change(x, x_member):
+        """
+        Fractional change since the reference window, x(t)/x(YEAR0) - 1, for the
+        ensemble and for each member (both divided by the ensemble's value).
+
+        Args:
+            - x (xr.DataArray): ensemble value, dims (year,)
+            - x_member (xr.DataArray): each member's value, dims (member, year)
+
+        Returns:
+            - fx (xr.DataArray): fractional change of x, dims (year,)
+            - fx_member (xr.DataArray): same for each member, dims (member, year)
+        """
+
+        ## the ensemble's value in the reference window (1870)
+        x0 = x.sel(year=YEAR0)
+
+        ## ensemble and members relative to it (unitless)
+        fx = x / x0 - 1
+        fx_member = x_member / x0 - 1
+
+        return fx, fx_member
+
     def plot_level(v):
         """
         One cloud level's part of alpha_cloud, its k and its cloud fraction
-        response, June-December mean, over time.
+        response, June-December mean, as fractional changes since 1870.
 
         Args:
             - v (str): cloud fraction ("cldlow", "cldmed" (Mid*) or "cldhgh")
 
         Returns:
-            - fig (matplotlib Figure): columns alpha*_i, k_i, beta_i; alpha and beta
-              have a linear (top) and a quadratic (bottom) panel, k only a top
-              panel (it has one coefficient)
+            - fig (matplotlib Figure): 2 rows (linear, quadratic coefficient) x 3
+              columns (alpha*_i, k_i, beta_i); k is the same in both rows (it has
+              one coefficient); each row on one y-axis
         """
 
-        ## layout: alpha (2 rows), k (top row only; "." leaves the slot empty),
-        ## beta (2 rows)
-        fig, axs = plt.subplot_mosaic(
-            [["a_T1", "k", "b_T1"], ["a_T2", ".", "b_T2"]],
-            figsize=(7.5, 4.5),
-            layout="constrained",
-        )
+        ## one row per coefficient; columns alpha*, k, beta
+        fig, axs = plt.subplots(2, 3, figsize=(7.5, 4.5), layout="constrained")
 
-        ## the alpha and beta panels: fitted variable and row labels
-        rows = dict(
-            a=(
-                "alpha_" + v,
-                dict(T1=r"Lin. (yr$^{-1}$)", T2=r"Quad. (K$^{-1}$ yr$^{-1}$)"),
-            ),
-            b=(v, dict(T1=r"Lin. (% K$^{-1}$)", T2=r"Quad. (% K$^{-2}$)")),
-        )
-
-        ## alpha and beta: one curve per coefficient, with the member range
-        for col, (fitted, ylabels) in rows.items():
-            for param in ["T1", "T2"]:
-                ax = axs[col + "_" + param]
-
-                ## Jun-Dec mean of the coefficient, ensemble and each member
-                x, x_member = get_season_coef(fitted, param, SEASON)
-
-                ## ensemble fit and the range over single-member fits
-                ax.plot(x.year, x, c="k")
-                src.plot.plot_member_range(ax, x_member, "k", QUANTILES)
-
-                ## zero line and row label
-                ax.axhline(0, ls="--", c="k", lw=0.8)
-                ax.set_ylabel(ylabels[param])
-
-        ## k: Jun-Dec mean of the monthly values (W m^-2 per %), dims (year,)
+        ## k: Jun-Dec mean of the monthly values, ensemble (year,) and each
+        ## member (member, year), as fractional changes
         k_season = k_wm2.sel(predictor=v, month=SEASON).mean("month")
-        axs["k"].plot(k_season.year, k_season, c="k")
-
-        ## range over single-member regressions of the same, dims (member, year)
         k_season_member = k_wm2_member.sel(predictor=v, month=SEASON).mean("month")
-        src.plot.plot_member_range(axs["k"], k_season_member, "k", QUANTILES)
-        axs["k"].set_ylabel(r"W m$^{-2}$ %$^{-1}$")
+        fk, fk_member = frac_change(k_season, k_season_member)
 
-        ## k starts at 0 so its relative change is easy to read
-        axs["k"].set_ylim(0, None)
+        ## one row per coefficient
+        for i, param in enumerate(["T1", "T2"]):
+            ## alpha*: Jun-Dec mean of the coefficient, fractional change
+            fa, fa_member = frac_change(*get_season_coef("alpha_" + v, param, SEASON))
+
+            ## beta: same
+            fb, fb_member = frac_change(*get_season_coef(v, param, SEASON))
+
+            ## each column: ensemble and the range over single-member fits (k is
+            ## the same in both rows, since alpha*_2 = k beta_2 / (rho c_p H) too)
+            columns = [(fa, fa_member), (fk, fk_member), (fb, fb_member)]
+            for j, (fx, fx_member) in enumerate(columns):
+                axs[i, j].plot(fx.year, fx, c="k")
+                src.plot.plot_member_range(axs[i, j], fx_member, "k", QUANTILES)
+
+                ## zero line
+                axs[i, j].axhline(0, ls="--", c="k", lw=0.8)
+
+                ## y-tick labels only on the left column (one y-axis per row)
+                if j > 0:
+                    axs[i, j].tick_params(labelleft=False)
+
+            ## alpha* from the product of the k and beta changes (grey dashed):
+            ## (1 + f_k)(1 + f_beta) - 1
+            fa_prod = (1 + fk) * (1 + fb) - 1
+            axs[i, 0].plot(fa_prod.year, fa_prod, c="gray", ls="--")
+
+            ## same y-limits within the row
+            src.utils.set_lims(axs[i])
+
+        ## row labels
+        axs[0, 0].set_ylabel("Lin.")
+        axs[1, 0].set_ylabel("Quad.")
 
         ## column titles
-        axs["a_T1"].set_title(r"$\alpha^*$")
-        axs["k"].set_title(r"$k$")
-        axs["b_T1"].set_title(r"$\beta$")
+        axs[0, 0].set_title(r"$\alpha^*$")
+        axs[0, 1].set_title(r"$k$")
+        axs[0, 2].set_title(r"$\beta$")
 
         ## figure title: the level
-        fig.suptitle(LABELS[v] + ", Jun-Dec")
+        fig.suptitle(LABELS[v] + ", fractional change over time")
 
         ## year ticks and the 2010 line; no year labels on the top row
-        src.utils.add_vticks(list(axs.values()), xticks=XTICKS, xlines=XLINES)
-        for name in ["a_T1", "b_T1"]:
-            axs[name].tick_params(labelbottom=False)
+        src.utils.add_vticks(axs.ravel(), xticks=XTICKS, xlines=XLINES)
+        for ax in axs[0]:
+            ax.tick_params(labelbottom=False)
 
         return fig
 
