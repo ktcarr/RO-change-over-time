@@ -604,3 +604,121 @@ def get_vif_by_month(X, predictor_dim="predictor"):
     )
 
     return vif
+
+
+def regress_samples(X, y, sample_dim="s", predictor_dim="predictor"):
+    """
+    Multiple linear regression without intercept, y = sum_i k_i X_i, by least
+    squares over sample_dim, separately for every value of the other dims (e.g.
+    one regression per grid point). Meant for data already centered over the
+    samples, so no intercept is needed (as regress_by_month, which pools the
+    samples of each window and calendar month instead).
+
+    Args:
+        - X (xr.DataArray): predictors, dims (sample_dim, predictor_dim, ...),
+          any order; the other dims (e.g. latitude, longitude) must be y's
+        - y (xr.DataArray): response, dims (sample_dim, ...)
+        - sample_dim (str): dim summed over in the least squares
+        - predictor_dim (str): name of X's predictor dim
+
+    Returns:
+        - coef (xr.DataArray): coefficients k_i, dims (..., predictor_dim)
+        - r2 (xr.DataArray): fraction of y's sum of squares explained (y is
+          centered, so this is the usual R^2), dims (...)
+
+    Raises:
+        - ValueError: if X's and y's sample coordinates differ (xr.align with
+          join="exact"), so the samples can't be paired by position
+    """
+
+    ## the samples must be the same, in the same order
+    X, y = xr.align(X, y, join="exact")
+
+    ## the other dims, in y's order; X arranged as (..., sample, predictor)
+    batch_dims = []
+    for d in y.dims:
+        if d != sample_dim:
+            batch_dims.append(d)
+
+    ## as numpy arrays, samples (and predictors) last
+    X_v = X.transpose(*batch_dims, sample_dim, predictor_dim).values
+    y_v = y.transpose(*batch_dims, sample_dim).values
+
+    ## least-squares coefficients for each batch, dims (..., predictor)
+    coef_v = np.einsum("...ps,...s->...p", np.linalg.pinv(X_v), y_v)
+
+    ## fitted values and the fraction of the sum of squares they explain
+    y_fit = np.einsum("...sp,...p->...s", X_v, coef_v)
+    ss_res = ((y_v - y_fit) ** 2).sum(axis=-1)
+    ss_tot = (y_v**2).sum(axis=-1)
+
+    ## label: y's other dims (with their coordinates), then the predictors
+    coords = dict()
+    for d in batch_dims:
+        if d in y.coords:
+            coords[d] = y[d].values
+
+    ## coefficients and R^2 as labelled arrays
+    coef = xr.DataArray(
+        coef_v,
+        coords=dict(**coords, **{predictor_dim: X[predictor_dim].values}),
+        dims=[*batch_dims, predictor_dim],
+    )
+    r2 = xr.DataArray(1 - ss_res / ss_tot, coords=coords, dims=batch_dims)
+
+    return coef, r2
+
+
+def get_vif_samples(X, sample_dim="s", predictor_dim="predictor"):
+    """
+    Variance inflation factor of each predictor over sample_dim, separately for
+    every value of the other dims (e.g. one set per grid point): the diagonal of
+    the inverse of the predictors' correlation matrix, as get_vif_by_month.
+
+    Args:
+        - X (xr.DataArray): predictors, dims (sample_dim, predictor_dim, ...),
+          any order
+        - sample_dim (str): dim the correlations are computed over
+        - predictor_dim (str): name of X's predictor dim
+
+    Returns:
+        - vif (xr.DataArray): dims (..., predictor_dim); NaN for every
+          predictor at a point where one of them is constant over the samples
+    """
+
+    ## the other dims, in X's order; X arranged as (..., sample, predictor)
+    batch_dims = []
+    for d in X.dims:
+        if d not in [sample_dim, predictor_dim]:
+            batch_dims.append(d)
+
+    ## as a numpy array, samples and predictors last
+    X_v = X.transpose(*batch_dims, sample_dim, predictor_dim).values
+
+    ## standardize each predictor over the samples; a constant predictor (zero
+    ## standard deviation, e.g. low cloud where the surface is above 700 hPa)
+    ## gives NaN, which the inverse passes on to all of that point's VIFs
+    with np.errstate(invalid="ignore", divide="ignore"):
+        X_v = X_v - X_v.mean(axis=-2, keepdims=True)
+        X_v = X_v / X_v.std(axis=-2, keepdims=True)
+
+        ## correlation matrices, dims (..., predictor, predictor)
+        corr = np.einsum("...sp,...sq->...pq", X_v, X_v) / X_v.shape[-2]
+
+        ## diagonal of each inverse, dims (..., predictor)
+        vif_v = np.diagonal(np.linalg.inv(corr), axis1=-2, axis2=-1)
+
+    ## label: X's other dims, then the predictors
+    coords = dict()
+    for d in batch_dims:
+        if d in X.coords:
+            coords[d] = X[d].values
+
+    ## as a labelled array
+    vif = xr.DataArray(
+        vif_v,
+        coords=dict(**coords, **{predictor_dim: X[predictor_dim].values}),
+        dims=[*batch_dims, predictor_dim],
+    )
+
+    return vif

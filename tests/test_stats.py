@@ -2,6 +2,8 @@
 Known-answer tests for src/stats.py.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 import scipy.stats
@@ -429,3 +431,149 @@ def test_get_vif_by_month():
 
     ## and it is large
     assert vif.sel(year=1870, month=5, predictor="a") > 5
+
+
+def make_point_data(noise=1.0, seed=0):
+    """
+    Synthetic predictors and response with samples and two grid dims: three
+    correlated predictors and y = k_a a + k_b b + k_c c + noise, with k_a varying
+    with longitude.
+
+    Args:
+        - noise (float): standard deviation of the noise added to y
+        - seed (int): random seed
+
+    Returns:
+        - X (xr.DataArray): dims (s, latitude, longitude, predictor)
+        - y (xr.DataArray): dims (s, latitude, longitude)
+        - k_a (xr.DataArray): the true coefficient of "a", dims (longitude,)
+    """
+
+    ## 200 samples on a 2 x 3 grid, three predictors
+    rng = np.random.default_rng(seed)
+    shape = (200, 2, 3)
+
+    ## sample index and grid coordinates
+    coords = dict(s=np.arange(200), latitude=[-1.0, 1.0], longitude=[200.0, 210.0, 220])
+
+    ## "b" shares part of "a"; "c" independent
+    a = rng.standard_normal(shape)
+    b = 0.7 * a + rng.standard_normal(shape)
+    c = rng.standard_normal(shape)
+
+    ## stacked along a predictor dim
+    X = xr.DataArray(
+        np.stack([a, b, c], axis=-1),
+        coords=dict(**coords, predictor=["a", "b", "c"]),
+        dims=["s", "latitude", "longitude", "predictor"],
+    )
+
+    ## k_a changes with longitude; k_b, k_c fixed
+    k_a = xr.DataArray([1.0, 2.0, 3.0], coords=dict(longitude=coords["longitude"]))
+    y = (
+        k_a * X.sel(predictor="a", drop=True)
+        - 1.0 * X.sel(predictor="b", drop=True)
+        + 0.5 * X.sel(predictor="c", drop=True)
+    )
+
+    ## dims in the order of the noise array (k_a's longitude came first), then
+    ## the noise
+    y = y.transpose("s", "latitude", "longitude")
+    y = y + noise * rng.standard_normal(shape)
+
+    return X, y, k_a
+
+
+def test_regress_samples_exact():
+    """With no noise, each point's coefficients are recovered and R^2 is 1."""
+
+    ## no-noise data, predictors last in X
+    X, y, k_a = make_point_data(noise=0.0)
+    coef, r2 = src.stats.regress_samples(X, y)
+
+    ## dims
+    assert coef.dims == ("latitude", "longitude", "predictor")
+    np.testing.assert_allclose(
+        coef.sel(predictor="a"), k_a.broadcast_like(coef.sel(predictor="a"))
+    )
+    np.testing.assert_allclose(coef.sel(predictor="b"), -1.0, atol=1e-10)
+
+    ## R^2 = 1
+    np.testing.assert_allclose(r2, 1.0, atol=1e-12)
+
+
+def test_regress_samples_matches_lstsq():
+    """With noise, one grid point matches numpy's least squares, whatever X's dim order."""
+
+    ## noisy data, X's dims in another order
+    X, y, _ = make_point_data(noise=1.0)
+    coef, r2 = src.stats.regress_samples(
+        X.transpose("predictor", "longitude", "s", ...), y
+    )
+
+    ## one point by hand
+    X_p = X.sel(latitude=1.0, longitude=210.0).values
+    y_p = y.sel(latitude=1.0, longitude=210.0).values
+    k, *_ = np.linalg.lstsq(X_p, y_p, rcond=None)
+
+    ## coefficients agree
+    np.testing.assert_allclose(coef.sel(latitude=1.0, longitude=210.0), k)
+
+    ## R^2 agrees, and the noise lowers it below 1
+    r2_hand = 1 - ((y_p - X_p @ k) ** 2).sum() / (y_p**2).sum()
+    np.testing.assert_allclose(r2.sel(latitude=1.0, longitude=210.0), r2_hand)
+    assert (r2 < 1).all()
+
+
+def test_regress_samples_rejects_misaligned():
+    """Samples labelled differently in X and y raise instead of pairing by position."""
+
+    ## y's samples relabelled
+    X, y, _ = make_point_data()
+    y = y.assign_coords(s=y.s + 1)
+
+    ## refused
+    with pytest.raises(ValueError):
+        src.stats.regress_samples(X, y)
+
+
+def test_get_vif_samples():
+    """Each point's VIF equals 1 / (1 - R^2) of the predictor on the others."""
+
+    ## correlated "a" and "b"
+    X, _, _ = make_point_data()
+    vif = src.stats.get_vif_samples(X)
+    assert vif.dims == ("latitude", "longitude", "predictor")
+
+    ## one point by hand: centered "b" on centered "a" and "c"
+    X_p = X.sel(latitude=-1.0, longitude=220.0).values
+    X_c = X_p - X_p.mean(axis=0)
+    others = X_c[:, [0, 2]]
+
+    ## its R^2 on the others gives the VIF
+    k, *_ = np.linalg.lstsq(others, X_c[:, 1], rcond=None)
+    r2 = 1 - ((X_c[:, 1] - others @ k) ** 2).sum() / (X_c[:, 1] ** 2).sum()
+    np.testing.assert_allclose(
+        vif.sel(latitude=-1.0, longitude=220.0, predictor="b"), 1 / (1 - r2)
+    )
+
+    ## the independent "c" stays near 1
+    assert (vif.sel(predictor="c") < 1.2).all()
+
+
+def test_get_vif_samples_constant_predictor():
+    """A predictor constant at one point gives NaN VIFs there, without a warning."""
+
+    ## "c" set to zero at one point
+    X, _, _ = make_point_data()
+    X = X.copy()
+    X.loc[dict(latitude=1.0, longitude=200.0, predictor="c")] = 0.0
+
+    ## no RuntimeWarning (pytest turns it into an error here)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        vif = src.stats.get_vif_samples(X)
+
+    ## NaN at that point only
+    assert vif.sel(latitude=1.0, longitude=200.0).isnull().all()
+    assert vif.drop_sel(longitude=200.0).notnull().all()
