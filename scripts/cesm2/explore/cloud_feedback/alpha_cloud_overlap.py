@@ -17,7 +17,7 @@ def _(mo):
     # $\alpha_\text{cloud}$ split with a random-overlap model of cloud shading (CESM2)
 
     Issue #3 (cloud feedback analysis). `alpha_cloud_nonlinear_k.py` let a
-    flexible cubic $k(L, H)$ carry the cloud shading without mid cloud. Here the
+    flexible polynomial $k(L, H)$ carry the cloud shading without mid cloud. Here the
     nonlinearity has a physical form with the bounds built in: each cloud layer
     $i$ (low $L$, mid $M$, high $H$; total fractions, 0-1) removes a fraction
     $a_i$ ($0 \le a_i < 1$) of the sunlight reaching the part of the sky it
@@ -800,8 +800,8 @@ def _(mo):
     window's mean for each calendar month removed, W m$^{-2}$) against the
     model's anomalies ($Q^*$ minus the residual). Rows: the overlap models fitted
     on the variability only, the linear regression on $L$ and $H$, and the
-    cubic regression of `alpha_cloud_nonlinear_k.py` ("cubic, no mid": $-Q^*$
-    anomalies on $L, L^2, L^3, H, H^2, H^3$ and $LH$, each power centered on its
+    quadratic regression of `alpha_cloud_nonlinear_k.py` ("quadratic, no mid":
+    $-Q^*$ anomalies on $L, L^2, H, H^2$ and $LH$, each power centered on its
     window and month's mean, no intercept). One column
     per window, all calendar months pooled (100 members x 40 years x 12 months =
     48,000 samples): number of samples in each hexagon (log scale), and the 1:1
@@ -840,7 +840,7 @@ def _(anomaly, src, swcre_total, windowed, xr):
     ## mean), and the LH product
     _names = []
     _X_list = []
-    for _j in [1, 2, 3]:
+    for _j in [1, 2]:
         ## L^j and H^j
         _names += [f"L{_j}", f"H{_j}"]
         _X_list += [center(_L**_j), center(_H**_j)]
@@ -853,13 +853,13 @@ def _(anomaly, src, swcre_total, windowed, xr):
 
     ## regression of -Q* anomalies in each window and month, dims
     ## (year, month, predictor)
-    _k_cubic, _ = src.stats.regress_by_month(_X, -anomaly(swcre_total))
+    _k_quad, _ = src.stats.regress_by_month(_X, -anomaly(swcre_total))
 
     ## its reconstruction of the Q* anomalies (W m^-2): minus the sum of the
     ## terms, dims (member, year, time)
-    _terms = (_X.groupby("time.month") * _k_cubic).drop_vars("month")
-    recon_cubic = -_terms.sum("predictor")
-    return (recon_cubic,)
+    _terms = (_X.groupby("time.month") * _k_quad).drop_vars("month")
+    recon_quad = -_terms.sum("predictor")
+    return (recon_quad,)
 
 
 @app.cell
@@ -871,25 +871,25 @@ def _(
     matplotlib,
     parts,
     plt,
-    recon_cubic,
+    recon_quad,
     src,
     swcre_total,
 ):
     ## rows: the overlap models fitted on the variability, the linear and the
-    ## cubic regressions without mid cloud
+    ## quadratic regressions without mid cloud
     _labels = dict(
         LH_var=MODELS["LH_var"],
         LMH_var=MODELS["LMH_var"],
         lin=LIN_LABEL,
-        cubic="cubic, no mid",
+        quad="quadratic, no mid",
     )
 
     ## Q* anomalies (W m^-2), dims (member, year, time)
     _q_anom = anomaly(swcre_total)
 
     ## each row's reconstruction of them: Q* minus the residual (both as
-    ## anomalies), or the cubic's sum of terms
-    _recons = dict(cubic=recon_cubic)
+    ## anomalies), or the quadratic's sum of terms
+    _recons = dict(quad=recon_quad)
     for _model in ["LH_var", "LMH_var", "lin"]:
         _recons[_model] = _q_anom - anomaly(parts[_model]["resid"])
 

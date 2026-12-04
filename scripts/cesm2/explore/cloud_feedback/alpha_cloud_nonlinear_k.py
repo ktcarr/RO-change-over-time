@@ -31,10 +31,11 @@ def _(mo):
       and month's mean, so no intercept is needed:
         - **linear, Mid\***: $L$, Mid\* ($M - bH$), $H$, as in `cloud_response.py`;
         - **linear, no mid**: $L$, $H$;
-        - **cubic, no mid**: $L, L^2, L^3, H, H^2, H^3$ and $LH$.
+        - **quadratic, no mid**: $L, L^2, H, H^2$ and $LH$, so each layer's
+          $k$ ($-\partial Q^* / \partial C$) is linear in $L$ and $H$;
     - **Parts** of $-$swcre: low cloud, all terms in $L$ alone; mid cloud (Mid\*,
       first model only); high cloud, all terms in $H$ alone; overlap, the $LH$
-      term (cubic model only); residual, swcre minus the parts. Each part, as a
+      term (quadratic model only); residual, swcre minus the parts. Each part, as a
       warming rate, is fitted on $T$ like $\alpha_\text{cloud}$
       (`src.ro.fit_alpha`); the parts add up to $\alpha_\text{cloud}$. Ensemble
       fits only.
@@ -121,9 +122,11 @@ def _():
 
     ## the models: names and line colors
     MODELS = dict(
-        lin_mid="linear, Mid*", lin_nomid="linear, no mid", cubic="cubic, no mid"
+        lin_mid="linear, Mid*",
+        lin_nomid="linear, no mid",
+        quad="quadratic, no mid",
     )
-    MODEL_COLORS = dict(lin_mid="k", lin_nomid="C0", cubic="C1")
+    MODEL_COLORS = dict(lin_mid="k", lin_nomid="C0", quad="C1")
 
     ## the parts of alpha_cloud: names
     PARTS = dict(
@@ -242,14 +245,15 @@ def _(cloud, src):
     ## linear without mid cloud
     predictors["lin_nomid"] = dict(L=(_L, "low"), H=(_H, "high"))
 
-    ## cubic in L and H, plus the LH interaction, without mid cloud
-    predictors["cubic"] = dict()
-    for _j in [1, 2, 3]:
+    ## quadratic in L and H, plus the LH interaction, without mid cloud (k
+    ## linear in L and H)
+    predictors["quad"] = dict()
+    for _j in [1, 2]:
         ## powers of each fraction, centered (powers of centered anomalies have
         ## nonzero mean)
-        predictors["cubic"][f"L{_j}"] = (center(_L**_j), "low")
-        predictors["cubic"][f"H{_j}"] = (center(_H**_j), "high")
-    predictors["cubic"]["LH"] = (center(_L * _H), "overlap")
+        predictors["quad"][f"L{_j}"] = (center(_L**_j), "low")
+        predictors["quad"][f"H{_j}"] = (center(_H**_j), "high")
+    predictors["quad"]["LH"] = (center(_L * _H), "overlap")
     return (predictors,)
 
 
