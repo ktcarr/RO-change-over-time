@@ -16,3 +16,4 @@ figures go to `SAVE_FP/cloud_feedback/figs/` (PDF and PNG); `SAVE_FP/cloud_feedb
 - `mid_low_removed.py`: α_cloud's parts with mid** (mid cloud minus its high- and low-cloud parts, by multiple regression) against mid*, as changes since 1870 (Jun–Dec), with the slopes and mid cloud's response.
 - `mid_high_scatter.py`: total mid against high cloud fraction over Niño 3 (December and Jun–Dec; 1870/2010/2080), colored by T, with binned means and the linear removal Mid* assumes.
 - `mid_nonlinear_removed.py`: α_cloud's parts with a polynomial in high cloud (degree 1 = mid*, 2, 3) removed from mid cloud and credited to high cloud, as changes since 1870 (Jun–Dec), with mid cloud's own response and the fitted polynomial.
+- `alpha_cloud_nonlinear_k.py`: α_cloud split with mid cloud dropped and a nonlinear k (cubic in low and high cloud plus their product), against the linear split with mid*; parts' changes since 1870 (Jun–Dec) and R².
