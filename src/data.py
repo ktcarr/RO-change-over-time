@@ -154,6 +154,61 @@ def load_eli_forced(varname="eli_05"):
     return eli_forced
 
 
+def load_trop_sst_forced(lat_bound=30):
+    """
+    Forced (ensemble-mean) monthly tropical-mean SST over all longitudes, to
+    scale changes by tropical warming. From DATA_FP/cesm/trop_sst.nc (made by
+    scripts/cesm2/preprocess/preprocess_cesm.py: a plain mean over the ocean
+    grid points between -lat_bound and lat_bound, without area weights).
+
+    Args:
+        - lat_bound (int): latitude bound of the band (degrees; 5, 10, ..., 30)
+
+    Returns:
+        - sst_forced (xr.DataArray): ensemble-mean tropical SST (°C), dims (time)
+    """
+
+    ## the band's mean SST in each member, dims (member, time)
+    fp = pathlib.Path(os.environ["DATA_FP"], "cesm", "trop_sst.nc")
+    sst = xr.open_dataset(fp)[f"trop_sst_{lat_bound:02d}"]
+
+    ## forced response: the ensemble mean
+    sst_forced = sst.mean("member")
+
+    return sst_forced
+
+
+def get_window_warming(sst, changes, window_size=480, stride=120):
+    """
+    Warming between pairs of windows: the change in the window mean (all
+    months) of a forced SST series, e.g. to express change maps per kelvin of
+    tropical warming.
+
+    Args:
+        - sst (xr.DataArray): forced monthly SST (°C or K), dims (time)
+        - changes (list of tuple of int): (later window, earlier window) pairs,
+          labelled by their centers as in src.utils.get_windowed
+        - window_size (int): window length (months)
+        - stride (int): spacing of the window centers (months)
+
+    Returns:
+        - warming (dict): (later, earlier) -> change in the window mean (K)
+    """
+
+    ## mean of each window, dims (year,)
+    window_mean = src.utils.get_windowed(
+        sst, window_size=window_size, stride=stride
+    ).mean("time")
+
+    ## difference between the two windows of each pair
+    warming = dict()
+    for late, early in changes:
+        diff = window_mean.sel(year=late) - window_mean.sel(year=early)
+        warming[(late, early)] = float(diff)
+
+    return warming
+
+
 def load_T34_total(index="sst"):
     """
     Monthly Niño 3.4 index (total, forced response included) for each member.

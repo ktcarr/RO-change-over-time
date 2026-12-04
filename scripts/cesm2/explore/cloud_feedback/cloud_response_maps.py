@@ -33,6 +33,12 @@ def _(mo):
       June-December and the window's years. Shown for 1870, and as the changes
       1870 → 2010 and 2010 → 2080 (the periods of the Niño 3 interpretation:
       before and after 2010).
+    - **Changes per K of tropical warming**: every change (mean cloud, $\beta_1$,
+      $\beta_2$) is divided by $\Delta T_\text{trop}$, the change in the window
+      mean (all months) of the forced SST averaged over 30°S-30°N at all
+      longitudes (`trop_sst.nc`, a plain mean over ocean points): 0.68 K from
+      1870 to 2010 and 2.19 K from 2010 to 2080. So the two change columns share
+      one colorbar.
     - **Centering**: each window's mean is removed for each calendar month (over
       members and years) at each grid point, for $T$ and $C$, as in
       `cloud_response.py`.
@@ -118,6 +124,10 @@ def _(np):
     ## changes shown: (later window, earlier window)
     CHANGES = [(2010, 1870), (2080, 2010)]
 
+    ## changes are divided by the tropical warming between the windows: the
+    ## forced mean SST over 30°S-30°N, all longitudes
+    TROP_LAT = 30
+
     ## Niño 3 box (degrees east, degrees north)
     NINO3_LONS = (210, 270)
     NINO3_LATS = (-5, 5)
@@ -127,13 +137,13 @@ def _(np):
     MAX_LAT = 29
 
     ## contour levels (an odd number of bins for the diverging ones, so 0 is
-    ## white): mean cloud (%), its change (%), beta_1 (% K^-1), its change, beta_2
-    ## (% K^-2), its change
+    ## white): mean cloud (%), its change (% per K of tropical warming), beta_1
+    ## (% K^-1), its change (per K), beta_2 (% K^-2), its change (per K)
     LEVELS = dict(
         mean=np.arange(0, 100, 10),
         mean_change=np.linspace(-11, 11, 12),
         beta1=np.linspace(-11, 11, 12),
-        beta1_change=np.linspace(-5.5, 5.5, 12),
+        beta1_change=np.linspace(-2.75, 2.75, 12),
         beta2=np.linspace(-1.1, 1.1, 12),
         beta2_change=np.linspace(-0.55, 0.55, 12),
     )
@@ -148,8 +158,23 @@ def _(np):
         NINO3_LONS,
         REMOVE_MEDIAN,
         SEASON,
+        TROP_LAT,
         YEARS,
     )
+
+
+@app.cell
+def _(CHANGES, TROP_LAT, src):
+    ## tropical warming between the windows of each change (K): change in the
+    ## window mean (all months) of the forced tropical-mean SST
+    WARMING = src.data.get_window_warming(
+        src.data.load_trop_sst_forced(lat_bound=TROP_LAT),
+        CHANGES,
+        window_size=src.ro.WINDOW_SIZE,
+        stride=src.ro.STRIDE,
+    )
+    WARMING
+    return (WARMING,)
 
 
 @app.cell(hide_code=True)
@@ -401,16 +426,19 @@ def _(LABELS, LON_RANGE, MAX_LAT, NINO3_LATS, NINO3_LONS, ccrs, plt, src):
 
 
 @app.cell
-def _(CHANGES, CLOUD_VARS, LEVELS, mean_cloud, plot_map_grid, src):
+def _(CHANGES, CLOUD_VARS, LEVELS, WARMING, mean_cloud, plot_map_grid, src):
     ## columns: 1870 mean, then the changes
     _columns = [
         ("1870", mean_cloud.sel(year=1870), LEVELS["mean"], "cmo.amp"),
     ]
     for _late, _early in CHANGES:
-        _diff = mean_cloud.sel(year=_late) - mean_cloud.sel(year=_early)
-        _columns.append(
-            (f"{_late} − {_early}", _diff, LEVELS["mean_change"], "cmo.balance")
-        )
+        ## change per K of tropical warming (% K^-1)
+        _dT = WARMING[(_late, _early)]
+        _diff = (mean_cloud.sel(year=_late) - mean_cloud.sel(year=_early)) / _dT
+
+        ## title with the warming it is divided by
+        _title = f"({_late} − {_early}) / {_dT:.2f} K"
+        _columns.append((_title, _diff, LEVELS["mean_change"], "cmo.balance"))
 
     ## the maps
     _fig, _axs, _cps = plot_map_grid(_columns, CLOUD_VARS, figsize=(8, 3.8))
@@ -421,7 +449,7 @@ def _(CHANGES, CLOUD_VARS, LEVELS, mean_cloud, plot_map_grid, src):
         _cps[1],
         ax=_axs[:, 1:],
         orientation="horizontal",
-        label="Change (%)",
+        label="Change per K of tropical warming (% K$^{-1}$)",
         ticks=src.plot.symmetric_ticks(LEVELS["mean_change"]),
     )
 
@@ -432,7 +460,7 @@ def _(CHANGES, CLOUD_VARS, LEVELS, mean_cloud, plot_map_grid, src):
 
 
 @app.cell
-def _(CHANGES, CLOUD_VARS, LEVELS, YEARS, plot_map_grid, src):
+def _(CHANGES, CLOUD_VARS, LEVELS, WARMING, YEARS, plot_map_grid, src):
     def plot_beta_maps(beta, name, unit):
         """
         Maps of one response coefficient: each window, then the changes.
@@ -454,10 +482,13 @@ def _(CHANGES, CLOUD_VARS, LEVELS, YEARS, plot_map_grid, src):
         for y in YEARS:
             columns.append((str(y), beta.sel(year=y), LEVELS[name], "cmo.balance"))
         for late, early in CHANGES:
-            diff = beta.sel(year=late) - beta.sel(year=early)
-            columns.append(
-                (f"{late} − {early}", diff, LEVELS[f"{name}_change"], "cmo.balance")
-            )
+            ## change per K of tropical warming
+            dT = WARMING[(late, early)]
+            diff = (beta.sel(year=late) - beta.sel(year=early)) / dT
+
+            ## title with the warming it is divided by
+            title = f"({late} − {early}) / {dT:.2f} K"
+            columns.append((title, diff, LEVELS[f"{name}_change"], "cmo.balance"))
 
         ## the maps
         fig, axs, cps = plot_map_grid(columns, CLOUD_VARS, figsize=(12.5, 3.8))
@@ -475,7 +506,7 @@ def _(CHANGES, CLOUD_VARS, LEVELS, YEARS, plot_map_grid, src):
             cps[n],
             ax=axs[:, n:],
             orientation="horizontal",
-            label="Change " + unit,
+            label="Change per K of tropical warming, " + unit + " K$^{-1}$",
             ticks=src.plot.symmetric_ticks(LEVELS[f"{name}_change"]),
         )
 

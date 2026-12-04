@@ -288,3 +288,23 @@ def test_load_window_field_rejects_short_window():
     ## window 2090 would have only 31 years of data
     with pytest.raises(ValueError):
         src.data.load_window_field(["cldlow"], 2090, members=[0])
+
+
+def test_get_window_warming_linear_series():
+    """
+    For an SST rising by 1 K per year, the warming between two windows equals
+    the years between their centers (140 K from 1870 to 2010, 70 K from 2010 to
+    2080). Synthetic data, no files read; it checks the window means and the
+    pairing, not trop_sst.nc.
+    """
+
+    ## monthly SST rising 1/12 K per month from 1850 to 2100
+    time = xr.date_range("1850-01-01", "2100-12-01", freq="MS")
+    sst = xr.DataArray(np.arange(len(time)) / 12, coords=dict(time=time))
+
+    ## warming between the RO windows (40 years, every 10 years)
+    warming = src.data.get_window_warming(sst, [(2010, 1870), (2080, 2010)])
+
+    ## the years between the window centers
+    np.testing.assert_allclose(warming[(2010, 1870)], 140.0)
+    np.testing.assert_allclose(warming[(2080, 2010)], 70.0)
