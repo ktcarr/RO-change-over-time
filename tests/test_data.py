@@ -218,3 +218,73 @@ def test_get_window_climatology_matches_reconstruct_first():
 
     ## same values (up to rounding), same windows and months
     xr.testing.assert_allclose(clim.load(), expected.load())
+
+
+def test_load_window_field_matches_region_avg():
+    """
+    The Niño 3 average of load_window_field's anomaly field equals the windowed
+    Niño 3 series of load_region_avg (reconstructed with
+    src.utils.reconstruct_wrapper) for the same window. Low cloud, 3 members,
+    the 2010 window only; it checks the window's months, the time labels and
+    the dot-product reconstruction, but not other variables or windows (2080,
+    the last full one, is checked only through get_window's own test). Needs
+    DATA_FP (Casper, the repo's envs).
+    """
+
+    ## gridded anomaly field of the 2010 window, 3 members
+    members = [0, 1, 2]
+    field = src.data.load_window_field(["cldlow"], 2010, members=members)["cldlow"]
+
+    ## its Niño 3 average, dims (year, member, time)
+    nino3_field = src.utils.get_nino3(field)
+
+    ## Niño 3 series of the whole record, then the same window
+    series = src.data.load_region_avg("cldlow", region="3").sel(member=members)
+    windowed = src.utils.get_windowed(series, window_size=480, stride=120)
+    expected = windowed.sel(year=[2010]).transpose("year", "member", "time")
+
+    ## same values (up to rounding) and the same labels
+    xr.testing.assert_allclose(nino3_field.load(), expected.load(), atol=1e-12)
+
+
+def test_load_window_field_total_adds_forced():
+    """
+    The total field (total=True) is the anomaly plus the ensemble mean:
+    total minus anomaly is the same for every member and equals the forced
+    Niño 3 series of the window. Low cloud, 2 members, the 1870 window; it
+    checks how the forced part is added, not its values. Needs DATA_FP
+    (Casper, the repo's envs).
+    """
+
+    ## total and anomaly fields of the 1870 window, 2 members
+    members = [0, 1]
+    total = src.data.load_window_field(["cldlow"], 1870, total=True, members=members)
+    anom = src.data.load_window_field(["cldlow"], 1870, members=members)
+
+    ## their difference, averaged over Niño 3, dims (year, member, time)
+    diff = src.utils.get_nino3(total["cldlow"] - anom["cldlow"]).load()
+
+    ## forced Niño 3 series of the same window, dims (time,)
+    forced, _ = src.data.load_eofs(["cldlow"])
+    forced_nino3 = src.utils.reconstruct_wrapper(forced, fn=src.utils.get_nino3)
+    forced_window = src.data.get_window(forced_nino3["cldlow"], 1870).load()
+
+    ## each member's difference is the forced series
+    for member in members:
+        np.testing.assert_allclose(
+            diff.sel(year=1870, member=member).values,
+            forced_window.values,
+            atol=1e-12,
+        )
+
+
+def test_load_window_field_rejects_short_window():
+    """
+    A window that runs past the end of the record (2090: 2070-2109, record
+    ends in 2100) raises a ValueError instead of returning a short field. Reads
+    only the EOF files' metadata and scores' time axis. Needs DATA_FP.
+    """
+
+    ## window 2090 would have only 31 years of data
+    with pytest.raises(ValueError):
+        src.data.load_window_field(["cldlow"], 2090, members=[0])

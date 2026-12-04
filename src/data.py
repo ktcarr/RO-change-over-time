@@ -452,6 +452,125 @@ def get_window_month(data, year, month, window_size=480):
     return x_month.transpose("member", "time")
 
 
+def reconstruct_field(eofs):
+    """
+    Full gridded field from EOF scores and patterns.
+
+    Same result as src.utils.reconstruct_wrapper with no function applied, but
+    the sum over modes is a dot product, so the (..., time, mode, latitude,
+    longitude) product is never held in memory (about 220 GB for one window of
+    all 100 members).
+
+    Args:
+        - eofs (xr.Dataset): for each name, the scores (dims include "mode",
+          e.g. (member, time, mode)) and the patterns "<name>_comp" (mode,
+          latitude, longitude), coslat-weighted as in load_eofs
+
+    Returns:
+        - field (xr.Dataset): for each name, the field, dims (scores' dims
+          other than mode, latitude, longitude)
+    """
+
+    ## names of the variables with patterns ("<name>_comp")
+    scores_names = []
+    for name in list(eofs):
+        if name.endswith("_comp"):
+            scores_names.append(name[: -len("_comp")])
+
+    ## reconstruct each variable
+    field_list = []
+    for name in scores_names:
+
+        ## undo the coslat weighting of the patterns (as reconstruct_fn_da does)
+        comp = eofs[f"{name}_comp"] / src.utils.get_coslat_weights(eofs[f"{name}_comp"])
+
+        ## sum of scores times patterns over the modes; NaN (land) propagates
+        field_list.append(xr.dot(eofs[name], comp, dim="mode").rename(name))
+
+    ## one dataset
+    field = xr.merge(field_list)
+
+    return field
+
+
+def load_window_field(varnames, year, total=False, members=None, window_size=480):
+    """
+    CESM2 gridded field for the months of one RO window, reconstructed from
+    the consolidated (EOF-compressed) data.
+
+    The EOF scores are cut to the window before reconstructing, so only one
+    window's field is held in memory (about 0.7 GB per variable for all 100
+    members), not the whole record's (about 18 GB). The result is labelled
+    like src.utils.get_windowed's output, so it lines up with the windowed RO
+    data (e.g. src.ro.load_ro_data).
+
+    Args:
+        - varnames (list of str): variables for load_eofs (e.g. "sst",
+          "fsns", "cldlow"); CESM's units and sign conventions
+        - year (int): window center, as in get_windowed's "year" coordinate
+          (e.g. 1870, 2010, 2080)
+        - total (bool): if False, the anomaly (ensemble mean removed); if True,
+          the total field (ensemble mean plus anomaly)
+        - members (list of int or None): ensemble members to keep (labels of
+          the "member" coordinate, 0-99); None keeps all
+        - window_size (int): window length (months); a multiple of 24
+
+    Returns:
+        - field (xr.Dataset): for each name, dims (year, member, time,
+          latitude, longitude); "year" has the one value `year`, and "time" is
+          the month within the window, labelled from January 1850 as in
+          get_windowed (so .dt.month gives the calendar month)
+
+    Raises:
+        - ValueError: if the window runs past the end of the record (it would
+          be shorter than window_size months)
+    """
+
+    ## EOF scores and patterns of the ensemble mean and the anomalies
+    forced, anom = load_eofs(varnames)
+
+    ## keep the chosen members
+    if members is None:
+        anom_sel = anom
+    else:
+        anom_sel = anom.sel(member=members)
+
+    ## cut the anomaly scores to the window's months (patterns have no time dim)
+    anom_window = get_window(anom_sel, year, window_size=window_size)
+
+    ## a window past the end of the record is shorter (get_windowed pads it)
+    if anom_window.sizes["time"] != window_size:
+        raise ValueError(
+            f"window {year} has {anom_window.sizes['time']} months, "
+            f"not {window_size}: it runs past the end of the record"
+        )
+
+    ## anomaly field, dims (member, time, latitude, longitude)
+    field = reconstruct_field(anom_window)
+
+    ## ensemble mean (dims (time, latitude, longitude), same dates), if wanted
+    if total:
+        forced_window = get_window(forced, year, window_size=window_size)
+        forced_field = reconstruct_field(forced_window)
+    else:
+        forced_field = 0.0
+
+    ## total or anomaly field
+    field = field + forced_field
+
+    ## label time as get_windowed does: month within the window, from Jan 1850
+    time_coord = xr.date_range(start="1850-01-01", freq="MS", periods=window_size)
+    field = field.assign_coords(time=time_coord)
+
+    ## window label as a length-1 "year" dim
+    field = field.expand_dims(year=[year])
+
+    ## dims in a fixed order
+    field = field.transpose("year", "member", "time", "latitude", "longitude")
+
+    return field
+
+
 def get_window_climatology(eofs, fn, window_size=480, stride=120):
     """
     Monthly climatology of an EOF-compressed field in each window, reduced by
