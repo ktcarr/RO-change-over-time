@@ -35,9 +35,15 @@ def _(mo):
       the RO windows.
     - **Fit**: $a_i$ by bounded nonlinear least squares on $F_\text{SW}$ (W
       m$^{-2}$), in each window and calendar month, pooling members and years
-      (`scipy.optimize.least_squares`). No intercept: the model must match the
-      mean shading as well as its variations.
-    - **Models**: low and high cloud only ($a_M = 0$), or all three layers.
+      (`scipy.optimize.least_squares`), in two ways:
+        - **total**: no intercept, so the model must match the mean shading as
+          well as its variations;
+        - **variability only**: the misfit's ensemble mean in each year is removed
+          before squaring (a free intercept for each year of the window), so
+          only the anomalies are fitted, the same anomalies the parts, $R^2$ and
+          the linear regression use.
+    - **Models**: low and high cloud only ($a_M = 0$), or all three layers,
+      each fitted both ways.
     - **Effective $k_i$** (W m$^{-2}$ %$^{-1}$, positive when more cloud blocks
       more sunlight): $-\partial Q^*/\partial C_i =
       a_i F_\text{SW,clear} \prod_{j \ne i} (1 - a_j C_j)$, averaged over the
@@ -140,13 +146,26 @@ def _():
     ## upper bound on a_i (keeps log(1 - a C) finite)
     A_MAX = 0.999
 
-    ## the overlap models: label, and layers fitted (the others get a = 0)
-    MODELS = dict(LH="overlap, L H", LMH="overlap, L M H")
-    MODEL_LAYERS = dict(LH=["cldlow", "cldhgh"], LMH=["cldlow", "cldmed", "cldhgh"])
+    ## the overlap models: label, layers fitted (the others get a = 0), and
+    ## whether only the variability is fitted
+    MODELS = dict(
+        LH="overlap, L H",
+        LMH="overlap, L M H",
+        LH_var="overlap, L H, variability",
+        LMH_var="overlap, L M H, variability",
+    )
+    MODEL_LAYERS = dict(
+        LH=["cldlow", "cldhgh"],
+        LMH=["cldlow", "cldmed", "cldhgh"],
+        LH_var=["cldlow", "cldhgh"],
+        LMH_var=["cldlow", "cldmed", "cldhgh"],
+    )
+    MODEL_VAR = dict(LH=False, LMH=False, LH_var=True, LMH_var=True)
 
-    ## line colors and styles; the linear reference in gray
-    MODEL_COLORS = dict(LH="C0", LMH="C1", lin="gray")
-    MODEL_STYLES = dict(LH="-", LMH="-", lin="-")
+    ## line colors (layers fitted) and styles (total: solid, variability only:
+    ## dashed); the linear reference in gray
+    MODEL_COLORS = dict(LH="C0", LMH="C1", LH_var="C0", LMH_var="C1", lin="gray")
+    MODEL_STYLES = dict(LH="-", LMH="-", LH_var="--", LMH_var="--", lin="-")
     LIN_LABEL = "linear, no mid"
     return (
         A_MAX,
@@ -157,6 +176,7 @@ def _():
         MODEL_COLORS,
         MODEL_LAYERS,
         MODEL_STYLES,
+        MODEL_VAR,
         SEASON,
         XLINES,
         XTICKS,
@@ -219,17 +239,21 @@ def _(mo):
 
 @app.cell
 def _(A_MAX, np, scipy):
-    def fit_overlap(C, S, S0):
+    def fit_overlap(C, S, S0, variability_only):
         """
         Shading fractions a_i of the random-overlap model
         S = S0 prod_i (1 - a_i C_i), by bounded nonlinear least squares on S.
 
         Args:
-            - C (np.ndarray): cloud fractions (0-1), shape (n_layer, n_sample)
+            - C (np.ndarray): cloud fractions (0-1), shape
+              (n_layer, n_member, n_year)
             - S (np.ndarray): all-sky net surface shortwave (W m^-2), shape
-              (n_sample,)
+              (n_member, n_year)
             - S0 (np.ndarray): clear-sky net surface shortwave (W m^-2), shape
-              (n_sample,)
+              (n_member, n_year)
+            - variability_only (bool): if True, remove the misfit's ensemble
+              mean in each year before squaring (a free intercept per year), so
+              only the anomalies from the ensemble mean are fitted
 
         Returns:
             - a (np.ndarray): shading fractions, in [0, A_MAX], shape (n_layer,)
@@ -243,14 +267,21 @@ def _(A_MAX, np, scipy):
                 - a (np.ndarray): shading fractions, shape (n_layer,)
 
             Returns:
-                - r (np.ndarray): residual (W m^-2), shape (n_sample,)
+                - r (np.ndarray): residual (W m^-2), shape (n_member * n_year,)
             """
 
             ## transmitted fraction of each layer, multiplied over the layers
-            transmission = np.prod(1 - a[:, None] * C, axis=0)
+            transmission = np.prod(1 - a[:, None, None] * C, axis=0)
 
-            ## modelled all-sky shortwave minus the actual
-            r = S0 * transmission - S
+            ## modelled all-sky shortwave minus the actual, (n_member, n_year)
+            misfit = S0 * transmission - S
+
+            ## variability only: minus its ensemble mean in each year; else all
+            ## of it; flattened to one sample axis
+            if variability_only:
+                r = (misfit - misfit.mean(axis=0, keepdims=True)).ravel()
+            else:
+                r = misfit.ravel()
 
             return r
 
@@ -265,20 +296,20 @@ def _(A_MAX, np, scipy):
 
     def stack_samples(x, names):
         """
-        Flatten members and times of the named variables into one sample axis.
+        Stack the named variables into one array, members first.
 
         Args:
-            - x (xr.Dataset): variables with any dims
-            - names (list of str): variables to flatten
+            - x (xr.Dataset): variables with dims (member, time)
+            - names (list of str): variables to stack
 
         Returns:
-            - arr (np.ndarray): shape (len(names), n_sample)
+            - arr (np.ndarray): shape (len(names), n_member, n_time)
         """
 
-        ## one flattened row per variable
+        ## one (member, time) block per variable
         rows = []
         for n in names:
-            rows.append(x[n].values.ravel())
+            rows.append(x[n].transpose("member", "time").values)
         arr = np.stack(rows)
 
         return arr
@@ -291,6 +322,7 @@ def _(
     LAYERS,
     MODELS,
     MODEL_LAYERS,
+    MODEL_VAR,
     fit_overlap,
     np,
     stack_samples,
@@ -319,8 +351,9 @@ def _(
                 _x = _xm.sel(year=_y)
                 _fit = fit_overlap(
                     stack_samples(_x, _layers),
-                    _x["fsns"].values.ravel(),
-                    _x["fsnsc"].values.ravel(),
+                    _x["fsns"].transpose("member", "time").values,
+                    _x["fsnsc"].transpose("member", "time").values,
+                    MODEL_VAR[_model],
                 )
                 _a.loc[dict(year=_y, month=_m, layer=_layers)] = _fit
         a[_model] = _a
@@ -765,12 +798,68 @@ def _(mo):
 
     As in `alpha_cloud_nonlinear_k.py`: $Q^*$ anomalies (ensemble mean and each
     window's mean for each calendar month removed, W m$^{-2}$) against the
-    model's anomalies ($Q^*$ minus the residual), one row per model, one column
+    model's anomalies ($Q^*$ minus the residual). Rows: the overlap models fitted
+    on the variability only, the linear regression on $L$ and $H$, and the
+    cubic regression of `alpha_cloud_nonlinear_k.py` ("cubic, no mid": $-Q^*$
+    anomalies on $L, L^2, L^3, H, H^2, H^3$ and $LH$, each power centered on its
+    window and month's mean, no intercept). One column
     per window, all calendar months pooled (100 members x 40 years x 12 months =
     48,000 samples): number of samples in each hexagon (log scale), and the 1:1
     line.
     """)
     return
+
+
+@app.cell
+def _(anomaly, src, swcre_total, windowed, xr):
+    def center(x):
+        """
+        Remove a variable's mean for each window and calendar month (over members
+        and years), so a regression on it needs no intercept.
+
+        Args:
+            - x (xr.DataArray): dims (member, year, time)
+
+        Returns:
+            - x_c (xr.DataArray): x minus its window and month mean, same dims
+        """
+
+        ## mean for each window and calendar month
+        x_mean = x.groupby("time.month").mean(["member", "time"])
+
+        ## remove it; drop the month label the groupby added
+        x_c = (x.groupby("time.month") - x_mean).drop_vars("month")
+
+        return x_c
+
+    ## low and high cloud anomalies (%), as in alpha_cloud_nonlinear_k.py
+    _L = 100 * anomaly(windowed["cldlow"])
+    _H = 100 * anomaly(windowed["cldhgh"])
+
+    ## predictors: centered powers of each (powers of anomalies have nonzero
+    ## mean), and the LH product
+    _names = []
+    _X_list = []
+    for _j in [1, 2, 3]:
+        ## L^j and H^j
+        _names += [f"L{_j}", f"H{_j}"]
+        _X_list += [center(_L**_j), center(_H**_j)]
+    _names.append("LH")
+    _X_list.append(center(_L * _H))
+
+    ## stacked, dims (member, year, time, predictor)
+    _X = xr.concat(_X_list, dim="predictor").assign_coords(predictor=_names)
+    _X = _X.transpose("member", "year", "time", "predictor")
+
+    ## regression of -Q* anomalies in each window and month, dims
+    ## (year, month, predictor)
+    _k_cubic, _ = src.stats.regress_by_month(_X, -anomaly(swcre_total))
+
+    ## its reconstruction of the Q* anomalies (W m^-2): minus the sum of the
+    ## terms, dims (member, year, time)
+    _terms = (_X.groupby("time.month") * _k_cubic).drop_vars("month")
+    recon_cubic = -_terms.sum("predictor")
+    return (recon_cubic,)
 
 
 @app.cell
@@ -782,20 +871,33 @@ def _(
     matplotlib,
     parts,
     plt,
+    recon_cubic,
     src,
     swcre_total,
 ):
-    ## rows: the overlap models, then the linear reference
-    _labels = dict(**MODELS, lin=LIN_LABEL)
+    ## rows: the overlap models fitted on the variability, the linear and the
+    ## cubic regressions without mid cloud
+    _labels = dict(
+        LH_var=MODELS["LH_var"],
+        LMH_var=MODELS["LMH_var"],
+        lin=LIN_LABEL,
+        cubic="cubic, no mid",
+    )
 
     ## Q* anomalies (W m^-2), dims (member, year, time)
     _q_anom = anomaly(swcre_total)
+
+    ## each row's reconstruction of them: Q* minus the residual (both as
+    ## anomalies), or the cubic's sum of terms
+    _recons = dict(cubic=recon_cubic)
+    for _model in ["LH_var", "LMH_var", "lin"]:
+        _recons[_model] = _q_anom - anomaly(parts[_model]["resid"])
 
     ## one row per model, one column per window, shared axes
     _fig, _axs = plt.subplots(
         len(_labels),
         len(YEARS),
-        figsize=(7.5, 6.6),
+        figsize=(6.6, 7.8),
         sharex=True,
         sharey=True,
         layout="constrained",
@@ -807,8 +909,8 @@ def _(
 
     ## loop over models (rows) and windows (columns)
     for _i, _model in enumerate(_labels):
-        ## the model's anomalies: Q* minus the residual (both as anomalies)
-        _recon = _q_anom - anomaly(parts[_model]["resid"])
+        ## this row's reconstruction
+        _recon = _recons[_model]
 
         for _j, _y in enumerate(YEARS):
             _ax = _axs[_i, _j]
@@ -840,8 +942,10 @@ def _(
             if _i == 0:
                 _ax.set_title(_y)
 
-        ## row label: the model
-        _axs[_i, 0].set_ylabel(_labels[_model] + "\n" + r"$Q^*$ (W m$^{-2}$)")
+        ## row label: the model, shortened to fit
+        _short = _labels[_model].replace("overlap, ", "overlap ")
+        _short = _short.replace(", variability", ", var.")
+        _axs[_i, 0].set_ylabel(_short + "\n" + r"$Q^*$ (W m$^{-2}$)", fontsize=9)
 
     ## one x-label for all panels, colorbar (after all panels)
     _fig.supxlabel(r"Reconstruction (W m$^{-2}$)", fontsize="medium")
