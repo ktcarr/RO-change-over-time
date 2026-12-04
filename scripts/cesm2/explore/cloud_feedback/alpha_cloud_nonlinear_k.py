@@ -45,7 +45,8 @@ def _(mo):
 
     **Output** (`.pdf` and `.png`, in `SAVE_FP/cloud_feedback/figs/`):
     `alpha_cloud_nonlinear_k` (each part's change since 1870, Jun-Dec) and
-    `alpha_cloud_nonlinear_k_r2` (fraction of swcre explained).
+    `alpha_cloud_nonlinear_k_r2` (fraction of swcre explained) and
+    `alpha_cloud_nonlinear_k_scatter` ($Q^*$ against each model's reconstruction).
     """)
     return
 
@@ -65,8 +66,12 @@ def _():
     import xarray as xr
 
     ## plotting and plotting style
+    import matplotlib
     import matplotlib.pyplot as plt
     import seaborn as sns
+
+    ## cmocean colormaps (registers "cmo.*" names with matplotlib)
+    import cmocean
 
     ## this project's modules: data loading, plotting, RO data and feedback fits
     import src.data
@@ -81,7 +86,7 @@ def _():
 
     ## plotting style used for the paper figures
     sns.set(rc={"axes.facecolor": "white", "axes.grid": False}, palette="colorblind")
-    return np, plt, src, xr
+    return matplotlib, np, plt, src, xr
 
 
 @app.cell(hide_code=True)
@@ -267,6 +272,10 @@ def _(MODELS, data, np, predictors, src, swcre, xr):
     ## for each model: k, R^2 and each part's fitted coefficients
     k = dict()
     r2 = dict()
+
+    ## and each model's reconstruction of swcre (sum of the parts), dims
+    ## (member, year, time)
+    recon = dict()
     coef = dict()
     for _model in MODELS:
         ## predictors stacked, dims (member, year, time, predictor)
@@ -298,15 +307,16 @@ def _(MODELS, data, np, predictors, src, swcre, xr):
             else:
                 _parts[_part] = _term
 
-        ## residual: swcre minus the parts
-        _parts["resid"] = swcre - _parts.to_dataarray(dim="part").sum("part")
+        ## reconstruction (sum of the parts), and the residual: swcre minus it
+        recon[_model] = _parts.to_dataarray(dim="part").sum("part")
+        _parts["resid"] = swcre - recon[_model]
 
         ## fit each part like the feedback (sign kept: positive damps T), dims
         ## (year, cycle, param)
         coef[_model] = xr.Dataset()
         for _p in _parts:
             coef[_model][_p] = src.ro.fit_alpha(data["T_3"], _parts[_p], cycle=cycle)
-    return alpha_cloud, coef, r2
+    return alpha_cloud, coef, r2, recon
 
 
 @app.cell
@@ -464,6 +474,87 @@ def _(MODELS, MODEL_COLORS, SEASON, XLINES, XTICKS, plt, r2, src):
     ## save
     src.plot.save_fig(
         _fig, "alpha_cloud_nonlinear_k_r2", subdir="cloud_feedback/figs", png=True
+    )
+    _fig
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## $Q^*$ against each model's reconstruction
+
+    As `swcre_reconstruction_scatter` (`swcre_reconstruction.py`): $Q^*$ (swcre,
+    W m$^{-2}$, positive into the ocean) against the sum of a model's parts, one
+    row per model, one column per window, all calendar months pooled (100
+    members x 40 years x 12 months = 48,000 samples): number of samples in each
+    hexagon (log scale), and the 1:1 line.
+    """)
+    return
+
+
+@app.cell
+def _(H_ML, MODELS, T_scale, YEARS, matplotlib, plt, recon, src, swcre):
+    ## warming rate (non-dimensional, yr^-1) back to W m^-2: undo
+    ## flux_to_tendency(F, H) / T_scale
+    _to_wm2 = T_scale / src.data.flux_to_tendency(1.0, H=H_ML)
+
+    ## one row per model, one column per window, shared axes
+    _fig, _axs = plt.subplots(
+        len(MODELS),
+        len(YEARS),
+        figsize=(7.5, 6.6),
+        sharex=True,
+        sharey=True,
+        layout="constrained",
+    )
+
+    ## same limits for x and y, so the 1:1 line is the diagonal
+    _lim = float(abs(_to_wm2 * swcre.sel(year=YEARS)).max())
+    _lims = (-_lim, _lim)
+
+    ## loop over models (rows) and windows (columns)
+    for _i, _model in enumerate(MODELS):
+        for _j, _y in enumerate(YEARS):
+            _ax = _axs[_i, _j]
+
+            ## Q* and the reconstruction in this window (W m^-2), flattened
+            _q = (_to_wm2 * swcre.sel(year=_y)).values.ravel()
+            _r = (_to_wm2 * recon[_model].sel(year=_y)).values.ravel()
+
+            ## sample density, log color scale
+            _hb = _ax.hexbin(
+                _r,
+                _q,
+                gridsize=40,
+                extent=(*_lims, *_lims),
+                norm=matplotlib.colors.LogNorm(vmin=1, vmax=2000),
+                cmap="cmo.amp",
+                mincnt=1,
+            )
+
+            ## 1:1 line and zero lines, behind the samples
+            _ax.plot(_lims, _lims, c="k", lw=0.8)
+            _ax.axhline(0, ls="-", c="gray", lw=0.5, zorder=0.1)
+            _ax.axvline(0, ls="-", c="gray", lw=0.5, zorder=0.1)
+
+            ## equal axes, so the 1:1 line is at 45 degrees
+            _ax.set_aspect("equal")
+
+            ## window as the title on the top row
+            if _i == 0:
+                _ax.set_title(_y)
+
+        ## row label: the model
+        _axs[_i, 0].set_ylabel(MODELS[_model] + "\n" + r"$Q^*$ (W m$^{-2}$)")
+
+    ## one x-label for all panels, colorbar (after all panels)
+    _fig.supxlabel(r"Reconstruction (W m$^{-2}$)", fontsize="medium")
+    _fig.colorbar(_hb, ax=_axs, label="Samples", shrink=0.6)
+
+    ## save PDF and PNG
+    src.plot.save_fig(
+        _fig, "alpha_cloud_nonlinear_k_scatter", subdir="cloud_feedback/figs", png=True
     )
     _fig
     return
