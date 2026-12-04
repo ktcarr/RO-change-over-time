@@ -528,6 +528,38 @@ def regress_by_month(X, y, predictor_dim="predictor"):
     return coef, r2
 
 
+def remove_regression_by_month(y, x):
+    """
+    Remove from y the part that follows x linearly, in each window and calendar
+    month (pooling members and times, no intercept): y_perp = y - b x, with b the
+    least-squares slope of y on x. Used for mid cloud minus the part that follows
+    high cloud (C_mid_perp = C_mid - b C_high), so that high cloud is credited
+    with the deep convective cloud the two bands share.
+
+    Args:
+        - y (xr.DataArray): the variable to remove x from, dims (member, year, time)
+        - x (xr.DataArray): the variable removed, same dims and units as y
+
+    Returns:
+        - y_perp (xr.DataArray): y minus b x, dims (member, year, time)
+        - b (xr.DataArray): the slope of y on x (y's units per x's units), dims
+          (year, month)
+    """
+
+    ## slope of y on x, dims (year, month)
+    X = x.expand_dims(predictor=["x"], axis=-1)
+    b, _ = regress_by_month(X, y)
+    b = b.sel(predictor="x", drop=True)
+
+    ## b x, with each sample's window and calendar month, dims (member, year, time)
+    b_x = (x.groupby("time.month") * b).drop_vars("month")
+
+    ## remove it
+    y_perp = y - b_x
+
+    return y_perp, b
+
+
 def get_vif_by_month(X, predictor_dim="predictor"):
     """
     Variance inflation factor of each predictor, in each window and calendar

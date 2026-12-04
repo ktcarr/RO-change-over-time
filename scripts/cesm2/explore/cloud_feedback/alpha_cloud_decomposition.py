@@ -215,15 +215,12 @@ def _(mo):
 
 @app.cell
 def _(REF_YEAR, obs, src):
-    ## slope b of mid on high cloud (% per %), dims (year, month)
-    _X_high = obs["cldhgh"].expand_dims(predictor=["cldhgh"], axis=-1)
-    _b, _ = src.stats.regress_by_month(_X_high, obs["cldmed"])
-    _b = _b.sel(predictor="cldhgh", drop=True)
-
     ## Mid*: mid cloud minus the part that follows high cloud (%), in place of mid
+    ## (b: slope of mid on high cloud in each window and calendar month)
     _clouds = obs[src.data.CLOUD_VARNAMES].copy()
-    _b_C_high = (obs["cldhgh"].groupby("time.month") * _b).drop_vars("month")
-    _clouds["cldmed"] = obs["cldmed"] - _b_C_high
+    _clouds["cldmed"], _ = src.stats.remove_regression_by_month(
+        obs["cldmed"], obs["cldhgh"]
+    )
 
     ## predictors along one dim, dims (member, year, time, predictor)
     _X = _clouds.to_dataarray(dim="predictor")

@@ -27,24 +27,37 @@ def _(mo):
       level can lie under cloud at another and the three don't add up to the total
       cover), averaged over Niño 3 (5°S-5°N, 150°W-90°W), anomalies from the
       ensemble mean.
+    - **Mid\***: mid cloud enters as $C_\text{mid} - b\,C_\text{high}$, with $b$
+      the slope of mid on high cloud in each window and calendar month
+      (`src.stats.remove_regression_by_month`), as in
+      `alpha_cloud_decomposition.py`, so that its response matches the
+      decomposition's mid-level part (high cloud is credited with the deep
+      convective cloud the two bands share).
     - **Centering**: as for $T$ and the fluxes, each window's mean is removed from
       $C$ for each calendar month (over members and years).
     - **Fit**: in each window and calendar month, the cubic fit
-      $C = c_1 T + c_2 T^2 + c_3 T^3$ (least squares, pooling the 100 members and 40
+      $C = \beta_1 T + \beta_2 T^2 + \beta_3 T^3$ (least squares, pooling the 100 members and 40
       years; `src.ro.fit_alpha` with the sign flipped), with $T$ non-dimensional
       (divided by its standard deviation over all months, 1.23 K), like the
       feedback fits.
-    - **Response** $c(T) = C(T)/T = c_1 + c_2 T + c_3 T^2$: the change in cloud
+    - **Response** $\beta(T) = C(T)/T = \beta_1 + \beta_2 T + \beta_3 T^2$: the change in cloud
       fraction per kelvin of $T$ for an anomaly of size $T$ (in % K$^{-1}$,
       converting $T$ back to kelvin). Evaluated at $T = +1.5\sigma$, $0$,
       $-1.5\sigma$ ($\sigma$: standard deviation of $T$ for that calendar month,
       averaged over windows), as for $\alpha$. At $T = 0$ it is the linear response
-      $c_1$.
-    - **Signs**: $c > 0$ means more cloud when $T$ is warm (and less when it is
-      cold, for the linear part). More cloud blocks more sunlight, so $c > 0$ goes
+      $\beta_1$.
+    - **Signs**: $\beta > 0$ means more cloud when $T$ is warm (and less when it is
+      cold, for the linear part). More cloud blocks more sunlight, so $\beta > 0$ goes
       with a damping $\alpha_\text{cloud} > 0$, if the cloud's shortwave effect per
       unit fraction is the same at every level (it is not: high and low clouds
       differ in thickness and albedo).
+    - **Each level's part of $\alpha_\text{cloud}$**: $\alpha^*_i = k_i \beta_i /
+      (\rho c_p H)$, with $k_i$ (positive) the shortwave blocked per % of level $i$'s
+      cloud, from the regression of $-$swcre on the three fractions in each window
+      and calendar month (as in `alpha_cloud_decomposition.py`). Computed by fitting
+      $-k_i C_i$, as a warming rate, on $T$ like $\alpha_\text{cloud}$ (which gives
+      the same result); the single-member ranges use the ensemble's $k$. These
+      parts plus the residual's (not shown) add up to $\alpha_\text{cloud}$.
 
     **Inputs** (under `DATA_FP/cesm`): `Th_anom.nc` (Niño 3 index),
     `consolidated/cldfrac_anom.nc` (cloud fractions),
@@ -53,6 +66,8 @@ def _(mo):
     **Output**: `SAVE_FP/cloud_feedback/figs/cloud_response_over_time.pdf` (and `.png`),
     `SAVE_FP/cloud_feedback/figs/cloud_response_over_time_coefs.pdf` (and `.png`),
     `SAVE_FP/cloud_feedback/figs/cloud_response_over_time_coefs_jun-dec.pdf` (and `.png`),
+    the same three with `_alpha` (each level's part of $\alpha_\text{cloud}$ in place
+    of its response $\beta$),
     `SAVE_FP/cloud_feedback/figs/cloud_response_by_month.pdf` (and `.png`).
     """)
     return
@@ -81,6 +96,9 @@ def _():
     import src.plot
     import src.ro
 
+    ## regressions by window and calendar month (Mid*)
+    import src.stats
+
     ## older general utilities (windows, axis limits, vertical lines)
     import src.utils
 
@@ -101,7 +119,7 @@ def _(mo):
 @app.cell
 def _(src):
     ## mixed-layer depth (m) for converting the cloud shortwave effect to a
-    ## warming rate (only for the alpha_cloud panel)
+    ## warming rate (alpha_cloud and each level's part of it)
     H_ML = 50
 
     ## center each window and calendar month on its mean, as in the revised RO fits
@@ -115,7 +133,7 @@ def _(src):
     QUANTILES = [0.1, 0.9]
 
     ## display names of the cloud fractions
-    LABELS = dict(cldlow="Low cloud", cldmed="Mid cloud", cldhgh="High cloud")
+    LABELS = dict(cldlow="Low cloud", cldmed="Mid* cloud", cldhgh="High cloud")
 
     ## anomaly sizes (in N_SIGMA units), their names and colors
     CASES = dict(warm=1, neutral=0, cold=-1)
@@ -186,6 +204,13 @@ def _(REMOVE_MEDIAN, src, xr):
 
     ## remove it
     cloud = (cloud.groupby("time.month") - _center).load()
+
+    ## Mid*: mid cloud minus the part that follows high cloud (b: slope of mid on
+    ## high cloud in each window and calendar month), in place of mid cloud, as in
+    ## alpha_cloud_decomposition.py
+    cloud["cldmed"], _ = src.stats.remove_regression_by_month(
+        cloud["cldmed"], cloud["cldhgh"]
+    )
     return (cloud,)
 
 
@@ -218,7 +243,24 @@ def _(H_ML, REMOVE_MEDIAN, T_scale, cloud, data, np, src, xr):
     for _v in src.data.CLOUD_VARNAMES:
         _signs[_v] = -1
 
-    ## coefficients (c_1, c_2, c_3, or alpha_1, alpha_2, alpha_3), fitted on all
+    ## k: -swcre (as a warming rate) regressed on the cloud fractions (%), in each
+    ## window and calendar month, dims (year, month, predictor); k > 0
+    _X = (100 * cloud).to_dataarray(dim="predictor")
+    _X = _X.transpose("member", "year", "time", "predictor")
+    _k, _ = src.stats.regress_by_month(_X, -_responses["swcre"])
+
+    ## each level's part of swcre, -k_i C_i (warming rate), fitted like the
+    ## feedback (sign kept: positive damps T)
+    for _v in src.data.CLOUD_VARNAMES:
+        ## -k_i C_i, with k for each sample's window and calendar month
+        _C = (100 * cloud[_v]).groupby("time.month")
+        _part = -(_C * _k.sel(predictor=_v)).drop_vars(["month", "predictor"])
+
+        ## add it to the responses, fitted as a feedback
+        _responses["alpha_" + _v] = _part
+        _signs["alpha_" + _v] = 1
+
+    ## coefficients (beta_1, beta_2, beta_3, or alpha_1, alpha_2, alpha_3), fitted on all
     ## members (dims (year, cycle, param)) and on each member alone (dims
     ## (member, year, cycle, param))
     coef = dict()
@@ -280,8 +322,10 @@ def _(mo):
     Each panel: the response on warm, neutral and cold anomalies, averaged over the
     12 calendar months. Left: the cloud part of the shortwave feedback
     $\alpha_\text{cloud}$ (yr$^{-1}$; positive damps $T$). Others: the cloud
-    fraction responses $c(T)$ (% K$^{-1}$; positive means more cloud over warm
-    water), sharing one y-axis.
+    fraction responses $\beta(T)$ (% K$^{-1}$; positive means more cloud over warm
+    water), sharing one y-axis. In the `_alpha` figure, the others are instead each
+    level's part of $\alpha_\text{cloud}$, $\alpha^*_i$ (yr$^{-1}$), on the same
+    y-axis as $\alpha_\text{cloud}$.
 
     Uncertainty (thin dashed, 10th-90th percentiles): the spread of the fits to
     each member alone (40 years each: how far one 40-year record could stray from
@@ -306,44 +350,96 @@ def _(
     plt,
     src,
 ):
-    ## panels: alpha_cloud, then one per cloud level
-    _panels = ["swcre"] + src.data.CLOUD_VARNAMES
-    _titles = dict(swcre=r"$\alpha_\text{cloud}$", **LABELS)
+    def plot_cases(kind):
+        """
+        Feedback and cloud panels over time on warm, neutral and cold anomalies:
+        alpha_cloud, then one panel per cloud level, with the range over
+        single-member fits.
 
-    ## one curve per anomaly size, with its uncertainty
-    _fig, _axs = plt.subplots(1, 4, figsize=(9, 2.5), layout="constrained")
-    for _ax, _v in zip(_axs, _panels):
-        for _case, _sign in CASES.items():
-            ## ensemble fit (annual mean), dims (year,)
-            _label = rf"$T={_sign * N_SIGMA:+g}\sigma$" if _sign else "$T=0$"
-            _x = coef_at[_v].sel(case=_case)
-            _ax.plot(_x.year, _x, c=COLORS[_case], label=_label)
+        Args:
+            - kind (str): "beta" for the cloud fraction responses (% K^-1, own
+              y-axis), or "alpha" for each level's part of alpha_cloud (yr^-1,
+              same y-axis as alpha_cloud)
 
-            ## range over single-member fits
-            src.plot.plot_member_range(
-                _ax, coef_at_member[_v].sel(case=_case), COLORS[_case], QUANTILES
-            )
+        Returns:
+            - fig (matplotlib Figure): 1 row x 4 panels
+        """
 
-        ## title and zero line
-        _ax.set_title(_titles[_v])
-        _ax.axhline(0, ls="--", c="k", lw=0.8)
+        ## panels: alpha_cloud, then one per cloud level (response or alpha part)
+        prefix = "alpha_" if kind == "alpha" else ""
+        panels = ["swcre"]
+        titles = dict(swcre=r"$\alpha_\text{cloud}$")
 
-    ## the cloud panels share y-limits; tick labels only on the first of them
-    src.utils.set_lims(_axs[1:])
-    for _ax in _axs[2:]:
-        _ax.tick_params(labelleft=False)
+        ## the cloud panels' names and titles (same title for beta and alpha)
+        for v in src.data.CLOUD_VARNAMES:
+            panels.append(prefix + v)
+            titles[prefix + v] = LABELS[v]
 
-    ## y-labels and legend
-    _axs[0].set_ylabel(r"Feedback (yr$^{-1}$)")
-    _axs[1].set_ylabel(r"Response (% K$^{-1}$)")
-    _axs[-1].legend(fontsize=8)
+        ## one curve per anomaly size, with its uncertainty
+        fig, axs = plt.subplots(1, 4, figsize=(9, 2.5), layout="constrained")
+        for ax, v in zip(axs, panels):
+            for case, sign in CASES.items():
+                ## ensemble fit (annual mean), dims (year,)
+                label = rf"$T={sign * N_SIGMA:+g}\sigma$" if sign else "$T=0$"
+                x = coef_at[v].sel(case=case)
+                ax.plot(x.year, x, c=COLORS[case], label=label)
 
-    ## year ticks and the 2010 line
-    src.utils.add_vticks(_axs, xticks=XTICKS, xlines=XLINES)
+                ## range over single-member fits
+                src.plot.plot_member_range(
+                    ax, coef_at_member[v].sel(case=case), COLORS[case], QUANTILES
+                )
+
+            ## title and zero line
+            ax.set_title(titles[v])
+            ax.axhline(0, ls="--", c="k", lw=0.8)
+
+        ## shared y-limits: all panels for alpha, the cloud panels for beta
+        if kind == "alpha":
+            src.utils.set_lims(axs)
+            shared = axs[1:]
+        else:
+            src.utils.set_lims(axs[1:])
+            shared = axs[2:]
+
+        ## tick labels only on the first panel of each shared group
+        for ax in shared:
+            ax.tick_params(labelleft=False)
+
+        ## y-labels (the cloud panels' own label only for beta) and legend
+        axs[0].set_ylabel(r"Feedback (yr$^{-1}$)")
+        if kind == "beta":
+            axs[1].set_ylabel(r"Response $\beta$ (% K$^{-1}$)")
+        axs[-1].legend(fontsize=8)
+
+        ## year ticks and the 2010 line
+        src.utils.add_vticks(axs, xticks=XTICKS, xlines=XLINES)
+
+        return fig
+
+    return (plot_cases,)
+
+
+@app.cell
+def _(plot_cases, src):
+    ## cloud fraction responses beta
+    _fig = plot_cases("beta")
 
     ## save
     src.plot.save_fig(
         _fig, "cloud_response_over_time", subdir="cloud_feedback/figs", png=True
+    )
+    _fig
+    return
+
+
+@app.cell
+def _(plot_cases, src):
+    ## each level's part of alpha_cloud
+    _fig = plot_cases("alpha")
+
+    ## save
+    src.plot.save_fig(
+        _fig, "cloud_response_over_time_alpha", subdir="cloud_feedback/figs", png=True
     )
     _fig
     return
@@ -360,7 +456,9 @@ def _(mo):
     that to $-T$ is twice the quadratic coefficient times $T$), each averaged over
     the 12 calendar months. Left column: $\alpha_\text{cloud}$ ($\alpha_1$ in
     yr$^{-1}$, $\alpha_2$ in K$^{-1}$ yr$^{-1}$); others: the cloud fractions
-    ($c_1$ in % K$^{-1}$, $c_2$ in % K$^{-2}$), sharing one y-axis per row. All
+    ($\beta_1$ in % K$^{-1}$, $\beta_2$ in % K$^{-2}$), sharing one y-axis per row;
+    in the `_alpha` figures, each level's part of $\alpha_\text{cloud}$ instead,
+    on the same y-axis as $\alpha_\text{cloud}$ in each row. All
     per kelvin of $T$ (the fit's non-dimensional $T$ divided by $T_\text{scale}$ =
     1.23 K). Uncertainty as above: thin dashed, the spread over single-member
     fits (10th-90th percentiles).
@@ -370,35 +468,43 @@ def _(mo):
 
 @app.cell
 def _(LABELS, QUANTILES, T_scale, XLINES, XTICKS, coef, coef_member, plt, src):
-    def plot_coefs(months):
+    def plot_coefs(months, kind="beta"):
         """
         Linear and quadratic coefficients over time, averaged over some calendar
-        months: alpha_cloud, then the low, mid and high cloud responses, each with
-        the range over single-member fits.
+        months: alpha_cloud, then the low, mid and high cloud responses (or their
+        parts of alpha_cloud), each with the range over single-member fits.
 
         Args:
             - months (list of int): calendar months (1-12) to average over
+            - kind (str): "beta" for the cloud fraction responses, or "alpha" for
+              each level's part of alpha_cloud (same y-axis as alpha_cloud)
 
         Returns:
             - fig (matplotlib Figure): 2 rows (coefficients) x 4 columns (variables)
         """
 
-        ## panels: alpha_cloud, then one per cloud level
-        panels = ["swcre"] + src.data.CLOUD_VARNAMES
-        titles = dict(swcre=r"$\alpha_\text{cloud}$", **LABELS)
+        ## panels: alpha_cloud, then one per cloud level (response or alpha part)
+        prefix = "alpha_" if kind == "alpha" else ""
+        panels = ["swcre"]
+        titles = dict(swcre=r"$\alpha_\text{cloud}$")
+
+        ## the cloud panels' names and titles (same title for beta and alpha)
+        for v in src.data.CLOUD_VARNAMES:
+            panels.append(prefix + v)
+            titles[prefix + v] = LABELS[v]
 
         ## factors to units per kelvin: alpha in yr^-1 (alpha_2 per K); clouds in %
         factors = dict()
         for v in panels:
-            if v == "swcre":
-                factors[v] = dict(T1=1.0, T2=1.0 / T_scale)
-            else:
+            if v in src.data.CLOUD_VARNAMES:
                 factors[v] = dict(T1=100 / T_scale, T2=100 / T_scale**2)
+            else:
+                factors[v] = dict(T1=1.0, T2=1.0 / T_scale)
 
         ## row labels: for alpha (left column) and for the clouds (second column)
         ylabels = dict(
-            T1=[r"Lin. $\alpha$ (yr$^{-1}$)", r"Lin. $c$ (% K$^{-1}$)"],
-            T2=[r"Quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)", r"Quad. $c$ (% K$^{-2}$)"],
+            T1=[r"Lin. $\alpha$ (yr$^{-1}$)", r"Lin. $\beta$ (% K$^{-1}$)"],
+            T2=[r"Quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)", r"Quad. $\beta$ (% K$^{-2}$)"],
         )
 
         ## one row per coefficient, one column per panel
@@ -423,14 +529,21 @@ def _(LABELS, QUANTILES, T_scale, XLINES, XTICKS, coef, coef_member, plt, src):
                 if i == 0:
                     ax.set_title(titles[v])
 
-            ## the cloud panels share y-limits; tick labels only on the first
-            src.utils.set_lims(axs[i, 1:])
-            for ax in axs[i, 2:]:
+            ## shared y-limits in each row: all panels for alpha, the cloud panels
+            ## for beta; tick labels only on the first panel of each shared group
+            if kind == "alpha":
+                src.utils.set_lims(axs[i])
+                shared = axs[i, 1:]
+            else:
+                src.utils.set_lims(axs[i, 1:])
+                shared = axs[i, 2:]
+            for ax in shared:
                 ax.tick_params(labelleft=False)
 
-            ## row labels
+            ## row labels (the clouds' own label only for beta)
             axs[i, 0].set_ylabel(ylabels[param][0])
-            axs[i, 1].set_ylabel(ylabels[param][1])
+            if kind == "beta":
+                axs[i, 1].set_ylabel(ylabels[param][1])
 
         ## year ticks and the 2010 line; no year labels on the top row
         src.utils.add_vticks(axs.ravel(), xticks=XTICKS, xlines=XLINES)
@@ -450,6 +563,22 @@ def _(plot_coefs, src):
     ## save
     src.plot.save_fig(
         _fig, "cloud_response_over_time_coefs", subdir="cloud_feedback/figs", png=True
+    )
+    _fig
+    return
+
+
+@app.cell
+def _(plot_coefs, src):
+    ## all 12 calendar months, each level's part of alpha_cloud
+    _fig = plot_coefs(list(range(1, 13)), kind="alpha")
+
+    ## save
+    src.plot.save_fig(
+        _fig,
+        "cloud_response_over_time_coefs_alpha",
+        subdir="cloud_feedback/figs",
+        png=True,
     )
     _fig
     return
@@ -483,17 +612,33 @@ def _(SEASON, plot_coefs, src):
     return
 
 
+@app.cell
+def _(SEASON, plot_coefs, src):
+    ## June-December, each level's part of alpha_cloud
+    _fig = plot_coefs(SEASON, kind="alpha")
+
+    ## save
+    src.plot.save_fig(
+        _fig,
+        "cloud_response_over_time_coefs_alpha_jun-dec",
+        subdir="cloud_feedback/figs",
+        png=True,
+    )
+    _fig
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
     ## By calendar month
 
-    Rows: the linear coefficient $c_1$ (% K$^{-1}$; the response to small
-    anomalies, the same for warm and cold) and the quadratic coefficient $c_2$
-    (% K$^{-2}$; the asymmetry: $c(+T) - c(-T) = 2 c_2 T$, so $c_2 > 0$ means a
+    Rows: the linear coefficient $\beta_1$ (% K$^{-1}$; the response to small
+    anomalies, the same for warm and cold) and the quadratic coefficient $\beta_2$
+    (% K$^{-2}$; the asymmetry: $\beta(+T) - \beta(-T) = 2 \beta_2 T$, so $\beta_2 > 0$ means a
     larger response per kelvin to warm anomalies). Both converted to kelvin of $T$
     (divided by $T_\text{scale}$ = 1.23 K once and twice). Columns: cloud levels;
-    one curve per window (1870, 2010, 2080). The cubic coefficient $c_3$ is not
+    one curve per window (1870, 2010, 2080). The cubic coefficient $\beta_3$ is not
     shown. The matching rows for $\alpha_\text{cloud}$ are in
     `sw_clearsky_cloud_by_month.pdf`.
     """)
@@ -503,9 +648,9 @@ def _(mo):
 @app.cell
 def _(LABELS, T_scale, YEARS, YEAR_COLORS, coef, plt, src):
     ## rows: linear and quadratic coefficients, with their row labels
-    _params = dict(T1=r"Lin. $c$ (% K$^{-1}$)", T2=r"Quad. $c$ (% K$^{-2}$)")
+    _params = dict(T1=r"Lin. $\beta$ (% K$^{-1}$)", T2=r"Quad. $\beta$ (% K$^{-2}$)")
 
-    ## factors to % per kelvin: c_1 multiplies T / T_scale, c_2 (T / T_scale)^2
+    ## factors to % per kelvin: beta_1 multiplies T / T_scale, beta_2 (T / T_scale)^2
     _factors = dict(T1=100 / T_scale, T2=100 / T_scale**2)
 
     ## one row per coefficient, one column per cloud level

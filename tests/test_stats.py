@@ -368,6 +368,37 @@ def test_regress_by_month_matches_lstsq():
     assert (r2 < 1).all()
 
 
+def test_remove_regression_by_month():
+    """
+    With y = 0.4 x + e (e independent of x), the slope b is close to 0.4 in every
+    window and month, matches regress_by_month exactly, and the remaining part is
+    uncorrelated with x (zero sum of products) in each window and month.
+    """
+
+    ## x and y from the predictor data: x = "a", y = 0.4 x + independent "c"
+    X, _ = make_predictor_data(rho=0.0)
+    x = X.sel(predictor="a", drop=True)
+    y = 0.4 * x + X.sel(predictor="c", drop=True)
+
+    ## remove the part of y that follows x
+    y_perp, b = src.stats.remove_regression_by_month(y, x)
+
+    ## dims, and b near 0.4 (40 samples per window and month)
+    assert b.dims == ("year", "month")
+    assert y_perp.dims == y.dims
+    np.testing.assert_allclose(b, 0.4, atol=0.5)
+
+    ## b equals the one-predictor regression of y on x
+    coef, _ = src.stats.regress_by_month(x.expand_dims(predictor=["x"], axis=-1), y)
+    np.testing.assert_allclose(b, coef.sel(predictor="x"))
+
+    ## y_perp is orthogonal to x within each window and month
+    for month in [1, 7]:
+        is_month = x.time.dt.month == month
+        prod = (y_perp * x).sel(time=is_month).sum(["member", "time"])
+        np.testing.assert_allclose(prod, 0, atol=1e-10)
+
+
 def test_get_vif_by_month():
     """VIF is ~1 for independent predictors and 1 / (1 - R^2) in general."""
 

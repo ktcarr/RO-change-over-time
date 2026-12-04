@@ -209,15 +209,12 @@ def _(obs, src):
     ## on -swcre so that k > 0 is the shortwave blocked per % of cloud
     k_orig, _ = src.stats.regress_by_month(_X, -obs["swcre"])
 
-    ## slope b of mid cloud on high cloud (% per %), dims (year, month)
-    _X_high = obs["cldhgh"].expand_dims(predictor=["cldhgh"], axis=-1)
-    b, _ = src.stats.regress_by_month(_X_high, obs["cldmed"])
-    b = b.sel(predictor="cldhgh", drop=True)
-
-    ## mid cloud minus the part that follows high cloud (%), dims (member, year, time)
-    _b_C_high = (obs["cldhgh"].groupby("time.month") * b).drop_vars("month")
+    ## mid cloud minus the part that follows high cloud (%), dims (member, year,
+    ## time), and b, the slope of mid cloud on high cloud (% per %), dims (year, month)
     obs_hf = obs.copy()
-    obs_hf["cldmed"] = obs["cldmed"] - _b_C_high
+    obs_hf["cldmed"], b = src.stats.remove_regression_by_month(
+        obs["cldmed"], obs["cldhgh"]
+    )
 
     ## high-first predictors (same names, mid replaced), dims (..., predictor)
     _X_hf = obs_hf[src.data.CLOUD_VARNAMES].to_dataarray(dim="predictor")
