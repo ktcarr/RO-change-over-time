@@ -159,6 +159,29 @@ def make_centered_levels(dx, nlevs):
     return levels
 
 
+def symmetric_ticks(levels):
+    """
+    Colorbar ticks for diverging contour levels: every other level, mirrored
+    about zero (e.g. levels -11, -9, ..., 11 give ticks -11, -7, -3, 3, 7, 11).
+
+    Args:
+        - levels (np.ndarray): an even number of levels, symmetric about zero
+          and increasing (e.g. from np.linspace(-a, a, 2 * n))
+
+    Returns:
+        - ticks (np.ndarray): ticks, increasing, symmetric about zero
+    """
+
+    ## every other negative level, from the most negative one
+    n_neg = len(levels) // 2
+    ticks_neg = np.asarray(levels[:n_neg:2])
+
+    ## mirror them for the positive side
+    ticks = np.concatenate([ticks_neg, -ticks_neg[::-1]])
+
+    return ticks
+
+
 def plot_sst_map(ax, data, dx=0.2, nlev=5):
     """
     Filled contours of a lat/lon field on a map, with a diverging colormap.
@@ -182,6 +205,37 @@ def plot_sst_map(ax, data, dx=0.2, nlev=5):
         levels=make_centered_levels(dx, nlev),
         transform=ccrs.PlateCarree(),
         extend="both",
+    )
+
+    return cp
+
+
+def plot_field_map(ax, data, levels, cmap="cmo.balance", extend="both"):
+    """
+    Filled contours of a lat/lon field on a map, with any colormap and levels.
+
+    Args:
+        - ax (cartopy GeoAxes): map to draw on
+        - data (xr.DataArray): field with "longitude" and "latitude"
+        - levels (array-like of float): contour levels; for a diverging
+          colormap, an even number symmetric about zero (an odd number of bins,
+          so values near zero are white; see make_centered_levels)
+        - cmap (str or Colormap): colormap
+        - extend (str): colorbar extension ("both", "max", "min", "neither")
+
+    Returns:
+        - cp (QuadContourSet): contour set (pass to fig.colorbar)
+    """
+
+    ## filled contours; data are on a regular lat/lon grid (PlateCarree)
+    cp = ax.contourf(
+        data.longitude,
+        data.latitude,
+        data,
+        cmap=cmap,
+        levels=levels,
+        transform=ccrs.PlateCarree(),
+        extend=extend,
     )
 
     return cp
