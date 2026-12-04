@@ -23,6 +23,60 @@ FLUX_VARNAMES = ["fsns", "flns", "lhflx", "fsnsc"]
 CLOUD_VARNAMES = ["cldlow", "cldmed", "cldhgh"]
 
 
+def get_cache_fp(subdir, name):
+    """
+    Path of a cached intermediate result under CACHE_FP (on scratch: safe to
+    delete, rebuilt by the script that made it). Creates the subdirectory.
+
+    Args:
+        - subdir (str): subdirectory of CACHE_FP, e.g. "cloud_feedback"
+        - name (str): file name, e.g. "cloud_response_maps.nc"
+
+    Returns:
+        - fp (pathlib.Path): CACHE_FP/subdir/name
+    """
+
+    ## the subdirectory, created if needed
+    cache_dir = pathlib.Path(os.environ["CACHE_FP"], subdir)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    ## the file's path (the file itself may not exist yet)
+    fp = cache_dir / name
+
+    return fp
+
+
+def load_or_compute(fp, compute_fn, recompute=False):
+    """
+    Read a cached dataset, or compute it and cache it.
+
+    The cache doesn't know the settings that produced it: after changing them,
+    pass recompute=True (or delete the file).
+
+    Args:
+        - fp (pathlib.Path): netCDF file of the cache (e.g. from get_cache_fp)
+        - compute_fn (callable): no arguments; returns the xr.Dataset to cache
+        - recompute (bool): if True, compute and overwrite the cache even if it
+          exists
+
+    Returns:
+        - ds (xr.Dataset): the dataset, loaded into memory
+    """
+
+    ## read the cache if it exists and isn't to be replaced
+    if fp.is_file() and not recompute:
+        ## load into memory and close the file, so it can be overwritten later
+        with xr.open_dataset(fp) as f:
+            ds = f.load()
+
+    ## otherwise compute it and save it
+    else:
+        ds = compute_fn().load()
+        ds.to_netcdf(fp)
+
+    return ds
+
+
 def load_total(varnames):
     """
     Load CESM2 consolidated (EOF-compressed) fields as forced + anomaly.

@@ -115,6 +115,11 @@ def _(np):
     ## center each window and calendar month on its mean, as in cloud_response.py
     REMOVE_MEDIAN = False
 
+    ## the monthly climatologies and fits are cached under
+    ## CACHE_FP/cloud_feedback; set True to recompute them after changing
+    ## CLOUD_VARS, REMOVE_MEDIAN or YEARS (the season and plots don't need it)
+    RECOMPUTE = False
+
     ## calendar months averaged: June-December
     SEASON = [6, 7, 8, 9, 10, 11, 12]
 
@@ -156,6 +161,7 @@ def _(np):
         MAX_LAT,
         NINO3_LATS,
         NINO3_LONS,
+        RECOMPUTE,
         REMOVE_MEDIAN,
         SEASON,
         TROP_LAT,
@@ -189,17 +195,37 @@ def _(mo):
 
 
 @app.cell
-def _(CLOUD_VARS, SEASON, YEARS, src):
-    ## ensemble-mean cloud fractions: EOF scores and patterns
-    _forced, _ = src.data.load_eofs(CLOUD_VARS)
+def _(CLOUD_VARS, RECOMPUTE, SEASON, YEARS, src):
+    def _compute_clim():
+        """
+        Monthly climatology of the ensemble-mean cloud fractions in the shown
+        windows, full field.
 
-    ## monthly climatology in each window, full field (identity function), dims
-    ## (year, month, latitude, longitude)
-    _clim = src.data.get_window_climatology(_forced, fn=lambda x: x)
+        Returns:
+            - clim (xr.Dataset): fraction (0-1) per cloud level, dims (year,
+              month, latitude, longitude)
+        """
 
-    ## June-December mean in the shown windows, in %, dims (year, latitude,
-    ## longitude)
-    mean_cloud = 100 * _clim.sel(year=YEARS, month=SEASON).mean("month").load()
+        ## ensemble-mean cloud fractions: EOF scores and patterns
+        forced, _ = src.data.load_eofs(CLOUD_VARS)
+
+        ## monthly climatology in each window, full field (identity function)
+        clim = src.data.get_window_climatology(forced, fn=lambda x: x)
+
+        ## the shown windows only
+        clim = clim.sel(year=YEARS)
+
+        return clim
+
+    ## read the cache, or compute and cache
+    _clim = src.data.load_or_compute(
+        src.data.get_cache_fp("cloud_feedback", "cloud_response_maps_clim.nc"),
+        _compute_clim,
+        recompute=RECOMPUTE,
+    )
+
+    ## June-December mean, in %, dims (year, latitude, longitude)
+    mean_cloud = 100 * _clim.sel(month=SEASON).mean("month")
     return (mean_cloud,)
 
 
@@ -222,40 +248,74 @@ def _(REMOVE_MEDIAN, src):
 
 
 @app.cell
-def _(CLOUD_VARS, REMOVE_MEDIAN, SEASON, T_scale, YEARS, data, np, src, xr):
-    ## label the 12 fits by calendar month (1-12)
-    _cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
+def _(
+    CLOUD_VARS,
+    RECOMPUTE,
+    REMOVE_MEDIAN,
+    SEASON,
+    T_scale,
+    YEARS,
+    data,
+    np,
+    src,
+    xr,
+):
+    def _compute_coef():
+        """
+        Cubic fit of each grid point's cloud fraction on the Niño 3 T, in each
+        shown window and calendar month (see the notes at the top).
 
-    ## fit each window on its own, to hold one window's field at a time
-    _coef_list = []
-    for _year in YEARS:
+        Returns:
+            - coef (xr.Dataset): c_1, c_2, c_3 (fraction per unit of
+              non-dimensional T) per cloud level, dims (year, cycle, param,
+              latitude, longitude); positive: more cloud
+        """
 
-        ## anomaly field of the window (fraction, 0-1), dims (year, member, time,
-        ## latitude, longitude)
-        _cloud = src.data.load_window_field(CLOUD_VARS, _year).load()
+        ## label the 12 fits by calendar month (1-12)
+        cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
 
-        ## the window's mean (or median) for each calendar month and grid point
-        if REMOVE_MEDIAN:
-            _center = _cloud.groupby("time.month").median(["time", "member"])
-        else:
-            _center = _cloud.groupby("time.month").mean(["time", "member"])
+        ## fit each window on its own, to hold one window's field at a time
+        coef_list = []
+        for year in YEARS:
 
-        ## remove it
-        _cloud = _cloud.groupby("time.month") - _center
+            ## anomaly field of the window (fraction, 0-1), dims (year, member,
+            ## time, latitude, longitude)
+            cloud = src.data.load_window_field(CLOUD_VARS, year).load()
 
-        ## the same window's T, dims (member, year, time)
-        _T = data["T_3"].sel(year=[_year])
+            ## the window's mean (or median) for each calendar month and point
+            if REMOVE_MEDIAN:
+                center = cloud.groupby("time.month").median(["time", "member"])
+            else:
+                center = cloud.groupby("time.month").mean(["time", "member"])
 
-        ## coefficients c_1, c_2, c_3 (non-dimensional T) at each grid point,
-        ## dims (year, cycle, param, latitude, longitude); fit_alpha returns
-        ## minus the coefficients, so flip the sign (positive: more cloud)
-        _coef = xr.Dataset()
-        for _v in CLOUD_VARS:
-            _coef[_v] = -src.ro.fit_alpha(_T, _cloud[_v], cycle=_cycle)
-        _coef_list.append(_coef)
+            ## remove it
+            cloud = cloud.groupby("time.month") - center
 
-    ## all windows, June-December mean, dims (year, param, latitude, longitude)
-    _coef = xr.concat(_coef_list, dim="year").sel(cycle=SEASON).mean("cycle")
+            ## the same window's T, dims (member, year, time)
+            T = data["T_3"].sel(year=[year])
+
+            ## coefficients at each grid point, dims (year, cycle, param,
+            ## latitude, longitude); fit_alpha returns minus the coefficients,
+            ## so flip the sign (positive: more cloud)
+            coef = xr.Dataset()
+            for v in CLOUD_VARS:
+                coef[v] = -src.ro.fit_alpha(T, cloud[v], cycle=cycle)
+            coef_list.append(coef)
+
+        ## all windows
+        coef = xr.concat(coef_list, dim="year")
+
+        return coef
+
+    ## read the cache, or compute and cache
+    _coef = src.data.load_or_compute(
+        src.data.get_cache_fp("cloud_feedback", "cloud_response_maps_coef.nc"),
+        _compute_coef,
+        recompute=RECOMPUTE,
+    )
+
+    ## June-December mean, dims (year, param, latitude, longitude)
+    _coef = _coef.sel(cycle=SEASON).mean("cycle")
 
     ## per kelvin, in %: beta_1 in % K^-1, beta_2 in % K^-2
     beta1 = 100 * _coef.sel(param="T1") / T_scale

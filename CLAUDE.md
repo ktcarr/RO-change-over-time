@@ -34,8 +34,12 @@ project can follow every script. `README.md` has the layout and the key scripts 
 
 ## Running (Casper)
 
-- Python: `envs/bin/python` (the conda environment inside the repo). `DATA_FP` and `SAVE_FP`
-  are set in `envs/conda-meta/state`; export them when calling `envs/bin/python` directly.
+- Python: `envs/bin/python` (the conda environment inside the repo). `DATA_FP`, `SAVE_FP` and
+  `CACHE_FP` are set in `envs/conda-meta/state`; export them when calling `envs/bin/python`
+  directly.
+- Caches: scripts save slow intermediate results under `CACHE_FP`
+  (`/glade/derecho/scratch/kcarr/cache/RO-change-over-time/<subdir>`, via
+  `src.data.get_cache_fp`); safe to delete, rebuilt on the next run (scratch is purged).
 - marimo scripts: `marimo edit <script>.py` interactively, or headless with
   `MPLBACKEND=Agg envs/bin/python <script>.py`, run from `scripts/cesm2`.
 - Run on the current Casper node by default. Submit PBS jobs (`qsub -A UHWM0049 -q casper`)

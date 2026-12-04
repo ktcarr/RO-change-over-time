@@ -308,3 +308,42 @@ def test_get_window_warming_linear_series():
     ## the years between the window centers
     np.testing.assert_allclose(warming[(2010, 1870)], 140.0)
     np.testing.assert_allclose(warming[(2080, 2010)], 70.0)
+
+
+def test_load_or_compute_caches(tmp_path, monkeypatch):
+    """
+    get_cache_fp puts the file under CACHE_FP/<subdir>; load_or_compute
+    computes once, reads the cache on the next call, and recomputes when asked.
+    Uses a temporary CACHE_FP and a small synthetic dataset; no data read.
+    """
+
+    ## a temporary cache directory
+    monkeypatch.setenv("CACHE_FP", str(tmp_path))
+    fp = src.data.get_cache_fp("test_subdir", "x.nc")
+    assert fp == tmp_path / "test_subdir" / "x.nc"
+
+    ## count the calls of the computation; each call returns the call count
+    calls = []
+
+    def compute():
+        """
+        Stand-in computation: records the call.
+
+        Returns:
+            - ds (xr.Dataset): variable "x" equal to the number of calls so far
+        """
+        calls.append(1)
+        return xr.Dataset(dict(x=("i", [float(len(calls))])))
+
+    ## first call computes and saves
+    ds1 = src.data.load_or_compute(fp, compute)
+    assert len(calls) == 1 and fp.is_file()
+
+    ## second call reads the cache (no new computation, same value)
+    ds2 = src.data.load_or_compute(fp, compute)
+    assert len(calls) == 1
+    xr.testing.assert_identical(ds1, ds2)
+
+    ## recompute overwrites the cache with the new result
+    ds3 = src.data.load_or_compute(fp, compute, recompute=True)
+    assert len(calls) == 2 and float(ds3["x"][0]) == 2.0
