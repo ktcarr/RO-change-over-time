@@ -18,7 +18,9 @@ def _(mo):
 
     Issue #3 (cloud feedback analysis). Maps for the two changes of the cloud
     feedback over Niño 3: (i) before 2010 (1870 → 2010) and (ii) after 2010
-    (2010 → 2080). One row per cloud level: low, mid, high and High\*. Columns:
+    (2010 → 2080). One row per cloud level: low, mid and high cloud for the
+    climatology; low, mid and High\* for the $\alpha^*$ maps (the parts that add
+    up to the local $\alpha_\text{cloud}$, with the residual). Columns:
     the 1870 window (color), then the changes 1870 → 2010 and 2010 → 2080 per K
     of tropical warming (color), each with the field of its starting window
     (1870, 2010) as open black contours.
@@ -37,11 +39,8 @@ def _(mo):
     - **High\***: high cloud minus the part that follows mid cloud,
       $C_\text{high} - b' C_\text{mid}$, with $b'$ the slope of high on mid cloud
       anomalies at each grid point, in each window and calendar month
-      (`alpha_cloud_local.py`). Its climatology here is
-      $\bar C_\text{high} - b' \bar C_\text{mid}$ for each calendar month, then
-      averaged over June-December: the mean high cloud minus the mean high cloud
-      that $b'$ would attribute to the mean mid cloud. $b'$ is a slope of
-      anomalies, so this is a bookkeeping quantity, not a cloud type.
+      (`alpha_cloud_local.py`). $b'$ is a slope of anomalies, so High\* is a
+      bookkeeping quantity, not a cloud type: it has no climatology map.
     - **$\alpha^*$** (yr$^{-1}$ and K$^{-1}$ yr$^{-1}$): each level's part of the
       local $\alpha_\text{cloud}$, from the local fits of `alpha_cloud_local.py`
       ("local" variant). At each grid point, in each window and calendar month,
@@ -50,10 +49,10 @@ def _(mo):
       each part $-k_i C_i$ is fitted on the Niño 3 $T$ like $\alpha_\text{cloud}$:
       $-(\alpha_1 T + \alpha_2 T^2 + \alpha_3 T^3)$. **Positive damps $T$.**
       June-December mean of the monthly coefficients.
-      - Low, mid and High\*: the model "linear, L M High\*" (mid cloud as is,
-        credited with the high cloud that follows it; as in `cloud_response.py`).
-      - High: the model "linear, L M H" (raw high cloud; there, mid cloud's part
-        differs, but low cloud's and the residual are the same).
+      The model is "linear, L M High\*" (mid cloud as is, credited with the
+      high cloud that follows it; as in `cloud_response.py`). Raw high cloud's
+      part (model "linear, L M H") is left out: it has the same small k as
+      High\*, and it doesn't add up with the low and mid parts shown here.
     - **Box**: Niño 3 (5°S-5°N, 150°W-90°W).
 
     **Inputs**: the caches `CACHE_FP/cloud_feedback/cloud_response_maps_clim.nc`
@@ -121,14 +120,17 @@ def _(np):
     ## forced mean SST over 30°S-30°N, all longitudes
     TROP_LAT = 30
 
-    ## rows: cloud levels, with their display names
+    ## display names of the rows (cloud levels)
     ROWS = dict(low="Low", mid="Mid", high="High", hstar="High*")
 
-    ## for each row of the alpha* maps: (model, part) in the local fits' cache
+    ## rows of the climatology maps: CAM's three cloud levels
+    CLIM_ROWS = ["low", "mid", "high"]
+
+    ## rows of the alpha* maps, with each one's (model, part) in the local fits'
+    ## cache: the parts of the mid-first model, which add up to alpha_cloud
     ALPHA_PARTS = dict(
         low=("lin_mid", "low"),
         mid=("lin_mid", "mid"),
-        high=("lin_lmh", "high"),
         hstar=("lin_mid", "high"),
     )
 
@@ -164,6 +166,7 @@ def _(np):
     return (
         ALPHA_PARTS,
         CHANGES,
+        CLIM_ROWS,
         LEVELS,
         LON_RANGE,
         MAX_LAT,
@@ -223,16 +226,14 @@ def _(src):
     ## month, latitude, longitude)
     clim = load_cache("cloud_response_maps_clim.nc", "cloud_response_maps.py")
 
-    ## local fits: alpha of each part, b' of High*, dims include (year, month,
-    ## model, latitude, longitude)
-    fits = load_cache("alpha_cloud_local.nc", "alpha_cloud_local.py")[
-        ["alpha_map", "b_map"]
-    ]
+    ## local fits: alpha of each part, dims include (year, month, model, part,
+    ## param, latitude, longitude)
+    fits = load_cache("alpha_cloud_local.nc", "alpha_cloud_local.py")[["alpha_map"]]
     return clim, fits
 
 
 @app.cell
-def _(ALPHA_PARTS, ROWS, SEASON, clim, fits, src, xr):
+def _(ALPHA_PARTS, CLIM_ROWS, SEASON, clim, fits, src, xr):
     ## T_scale (K): the fits' T was divided by it, so alpha_2 per kelvin is the
     ## fitted coefficient divided by T_scale
     _, T_scale = src.ro.load_ro_data(t_var="T_3")
@@ -240,24 +241,16 @@ def _(ALPHA_PARTS, ROWS, SEASON, clim, fits, src, xr):
     ## monthly climatology in %, dims (year, month, latitude, longitude)
     _clim = 100 * clim
 
-    ## b' of High* at each point (mid-first model), dims (year, month, latitude,
-    ## longitude)
-    _b = fits["b_map"].sel(model="lin_mid")
-
-    ## High*'s climatology: mean high minus b' times mean mid, month by month
-    _hstar = _clim["cldhgh"] - _b * _clim["cldmed"]
-
     ## each row's monthly climatology
     _by_row = dict(
         low=_clim["cldlow"],
         mid=_clim["cldmed"],
         high=_clim["cldhgh"],
-        hstar=_hstar,
     )
 
     ## June-December mean of each row, dims (year, latitude, longitude)
     clim_maps = xr.Dataset()
-    for _row in ROWS:
+    for _row in CLIM_ROWS:
         clim_maps[_row] = _by_row[_row].sel(month=SEASON).mean("month")
 
     ## each row's alpha*, June-December mean, per kelvin, dims (year, latitude,
@@ -276,7 +269,7 @@ def _(ALPHA_PARTS, ROWS, SEASON, clim, fits, src, xr):
     for _name, _maps in dict(
         clim=clim_maps, alpha1=alpha1_maps, alpha2=alpha2_maps
     ).items():
-        for _row in ROWS:
+        for _row in _maps.data_vars:
             ## min and max over the map, one value per window
             _x = _maps[_row]
             print(_name, _row, "min/max by window:")
@@ -354,8 +347,8 @@ def _(
         starting window as open black contours. Saves the figure (PDF and PNG).
 
         Args:
-            - maps (xr.Dataset): one variable per row (keys of ROWS), dims
-              (year, latitude, longitude)
+            - maps (xr.Dataset): one variable per row (keys of ROWS), in
+              plotting order, dims (year, latitude, longitude)
             - levels (dict): "ref" (filled levels of the reference column),
               "change" (filled levels of the change columns, per K of
               tropical warming, an odd number of bins), "contours" (levels of the open contours)
@@ -367,25 +360,29 @@ def _(
             - fig (matplotlib Figure): the figure
         """
 
+        ## rows: the maps' variables (cloud levels), in order
+        rows = list(maps.data_vars)
+
         ## columns: the reference window, then the changes
         n_col = 1 + len(CHANGES)
 
-        ## figure and maps centered on the Pacific
-        fig = plt.figure(figsize=(10, 7), layout="constrained")
+        ## figure and maps centered on the Pacific: about 1.4 inches per row
+        ## of maps, plus 1.4 inches for titles and colorbars
+        fig = plt.figure(figsize=(10, 1.4 + 1.4 * len(rows)), layout="constrained")
 
         ## little padding between rows and columns (inches)
         fig.get_layout_engine().set(h_pad=0.06, w_pad=0.02, hspace=0, wspace=0.01)
         axs = src.utils.subplots_with_proj(
             fig,
             proj=ccrs.PlateCarree(central_longitude=200),
-            nrows=len(ROWS),
+            nrows=len(rows),
             ncols=n_col,
         )
-        axs = axs.reshape(len(ROWS), n_col)
+        axs = axs.reshape(len(rows), n_col)
 
         ## loop over rows (cloud levels)
         mappables = [None] * n_col
-        for i, row in enumerate(ROWS):
+        for i, row in enumerate(rows):
             ## the reference field, dims (latitude, longitude)
             ref = maps[row].sel(year=REF_YEAR)
 
