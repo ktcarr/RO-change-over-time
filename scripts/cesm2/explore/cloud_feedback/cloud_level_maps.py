@@ -13,15 +13,15 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     # Cloud climatology and each level's part of $\alpha_\text{cloud}$: maps (CESM2)
 
     Issue #3 (cloud feedback analysis). Maps for the two changes of the cloud
     feedback over Niño 3: (i) before 2010 (1870 → 2010) and (ii) after 2010
     (2010 → 2080). One row per cloud level: low, mid, high and High\*. Columns:
-    the 1870 window (color), then the changes 2010 − 1870 and 2080 − 2010 per K
-    of tropical warming (color), with the 1870 field as open black contours.
+    the 1870 window (color), then the changes 1870 → 2010 and 2010 → 2080 per K
+    of tropical warming (color), each with the field of its starting window
+    (1870, 2010) as open black contours.
 
     - **Changes per K of tropical warming**: each change is divided by the
       change in the window mean (all months) of the forced SST averaged over
@@ -63,18 +63,15 @@ def _(mo):
 
     **Output** (under `SAVE_FP/cloud_feedback/figs`, PDF and PNG):
     `cloud_level_maps_clim`, `cloud_level_maps_alpha1`, `cloud_level_maps_alpha2`.
-    """
-    )
+    """)
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Imports
-    """
-    )
+    """)
     return
 
 
@@ -104,11 +101,9 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Settings
-    """
-    )
+    """)
     return
 
 
@@ -117,7 +112,7 @@ def _(np):
     ## calendar months averaged: June-December
     SEASON = [6, 7, 8, 9, 10, 11, 12]
 
-    ## reference window (color, and contours on the changes), and the changes:
+    ## reference window (the left column), and the changes:
     ## (later window, earlier window)
     REF_YEAR = 1870
     CHANGES = [(2010, 1870), (2080, 2010)]
@@ -147,22 +142,22 @@ def _(np):
 
     ## filled-contour levels of each figure, 7 bins each (an odd number for the
     ## diverging ones, so 0 is white): the 1870 column and the change columns
-    ## (per K of tropical warming); and the open contours of the 1870 field
+    ## (per K of tropical warming); and the open contours of the starting field
     ## drawn on the changes (0 left out)
     LEVELS = dict(
         clim=dict(
             ref=np.arange(0, 105, 15),
-            change=np.arange(-10.5, 11, 3),
+            change=np.linspace(-8.4, 8.4, 8),
             contours=np.array([20, 40, 60, 80]),
         ),
         alpha1=dict(
             ref=np.linspace(-2.1, 2.1, 8),
-            change=np.linspace(-0.7, 0.7, 8),
+            change=np.linspace(-0.56, 0.56, 8),
             contours=np.array([-1.5, -0.5, 0.5, 1.5]),
         ),
         alpha2=dict(
             ref=np.linspace(-0.35, 0.35, 8),
-            change=np.linspace(-0.14, 0.14, 8),
+            change=np.linspace(-0.105, 0.105, 8),
             contours=np.array([-0.15, -0.05, 0.05, 0.15]),
         ),
     )
@@ -183,14 +178,12 @@ def _(np):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Data
 
     Both inputs are other scripts' caches; if one is missing, this script stops
     and names the script that makes it.
-    """
-    )
+    """)
     return
 
 
@@ -309,16 +302,15 @@ def _(CHANGES, TROP_LAT, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Figures
 
     One row per cloud level; the Niño 3 box in each panel. Left: the 1870
     window. Middle and right: the changes 2010 − 1870 and 2080 − 2010 per K of
-    tropical warming, sharing one colorbar, with the 1870 field as open black
+    tropical warming, sharing one colorbar, with the starting window's field (1870
+    or 2010) as open black
     contours (negative values dashed).
-    """
-    )
+    """)
     return
 
 
@@ -358,8 +350,8 @@ def _(
     def plot_change_maps(maps, levels, ref_cmap, label, name):
         """
         Grid of tropical Pacific maps: one row per cloud level; columns: the
-        reference window, then each change, with the reference field as open
-        black contours on the changes. Saves the figure (PDF and PNG).
+        reference window, then each change, with the field of the change's
+        starting window as open black contours. Saves the figure (PDF and PNG).
 
         Args:
             - maps (xr.Dataset): one variable per row (keys of ROWS), dims
@@ -397,19 +389,22 @@ def _(
             ## the reference field, dims (latitude, longitude)
             ref = maps[row].sel(year=REF_YEAR)
 
-            ## columns: (title, field, levels, colormap, draw contours)
-            columns = [(str(REF_YEAR), ref, levels["ref"], ref_cmap, False)]
+            ## columns: (title, field, levels, colormap, field to contour or None)
+            columns = [(str(REF_YEAR), ref, levels["ref"], ref_cmap, None)]
             for j, (late, early) in enumerate(CHANGES):
-                ## change per K of tropical warming, titled with that warming
+                ## change per K of tropical warming
                 dT = WARMING[(late, early)]
                 diff = (maps[row].sel(year=late) - maps[row].sel(year=early)) / dT
+
+                ## contoured: the starting window's field (the baseline)
+                start = maps[row].sel(year=early)
                 columns.append(
                     (
-                        f"({late} − {early}) / {dT:.2f} K",
+                        f"{early} → {late}",
                         diff,
                         levels["change"],
                         "cmo.balance",
-                        True,
+                        start,
                     )
                 )
 
@@ -427,13 +422,15 @@ def _(
                 ax.set_aspect("auto")
                 mappables[j] = src.plot.plot_field_map(ax, field, levels=lev, cmap=cmap)
 
-                ## the reference field as open black contours (matplotlib dashes
-                ## the negative ones when the color is single)
-                if contours:
+                ## the starting window's field as open black contours
+                ## (matplotlib dashes the negative ones when the color is single)
+                if contours is None:
+                    pass
+                else:
                     ax.contour(
-                        ref.longitude,
-                        ref.latitude,
-                        ref,
+                        contours.longitude,
+                        contours.latitude,
+                        contours,
                         levels=levels["contours"],
                         colors="k",
                         linewidths=0.6,
