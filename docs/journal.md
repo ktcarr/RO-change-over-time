@@ -5,6 +5,66 @@ infrastructure changes. Drafted with the `research-journal` skill (`~/claude-con
 Dates in Hawaii time (HST). Figures are copies in `journal_figs/`, as they were on the entry's
 date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-over-time/issues).
 
+## Dec 4, 2026
+
+### Literature notes: aerosols, k_low and the pre-2010 mean state (draft, to refine)
+
+Context ([#3](https://github.com/ktcarr/RO-change-over-time/issues/3#issuecomment-7427059930)):
+low cloud's shortwave effect per % of cloud over Niño 3 (k_low, Jun–Dec) is flat until the
+1950 window (1.34–1.37 W m⁻² %⁻¹), rises to 1.50 by the 2010 window (1990–2029), then falls
+back to 1.37 by 2080. The change is in k, not in low cloud's response to T. Hypothesis:
+anthropogenic aerosols brighten the low clouds (more reflection per % of cover).
+
+**Our check: biomass burning.** CESM2-LE members 0–49 use the CMIP6 biomass-burning
+emissions, members 50–99 the smoothed ones (SMBB); they differ in 1990–2020
+([LENS2 page](https://www.cesm.ucar.edu/community-projects/lens2); our member order follows
+the sorted archive file names, `cmip6` before `smbb`). k_low fitted on each half rises
+identically (1.34 → 1.50); the halves differ by ≤ 0.009 W m⁻² %⁻¹, about the noise before
+1950. So the biomass-burning difference doesn't drive the rise; anthropogenic sulfate,
+shared by both halves, remains the candidate. (The SMBB runs also include an SO2/SO4
+emission bug fix.)
+
+**Aerosols and CESM2's low clouds** (abstract-level; to read in full):
+- CESM2's clouds are very susceptible to aerosol: Australian wildfire smoke brightened low
+  clouds in the southeast Pacific enough to cool Niño 3.4 for years
+  ([Fasullo et al. 2023](https://doi.org/10.1126/sciadv.adg1213)); in a marine cloud
+  brightening intercomparison, CESM2's clouds were much more susceptible than E3SMv2's or
+  UKESM1's ([Rasch et al. 2024](https://doi.org/10.5194/gmd-17-7963-2024)).
+- In GCMs, more aerosol raises liquid water path through rain suppression
+  ([Mülmenstädt et al. 2024](https://consensus.app/papers/details/w:c135509e-6a1e-473b-b4d3-6eba2ac77b91/)):
+  with the Twomey effect, both would raise k_low.
+- Timing: global aerosol forcing grows after ~1950 and peaks around the 1980s–2000s
+  ([Bauer et al. 2022](https://doi.org/10.1029/2022MS003070)), consistent with the k_low rise.
+  Under SSP3-7.0 it stays near present-day levels to 2100
+  ([Lund et al. 2019](https://doi.org/10.5194/acp-19-13827-2019)), so aerosols alone don't
+  explain k_low's fall after 2010 (another process, e.g. warming weakening aerosol–cloud
+  interactions, [Sun et al. 2026](https://consensus.app/papers/details/w:39b3831e-1c81-4705-a333-b59c208abe77/)).
+
+**Aerosols and the tropical Pacific mean state before ~2010** (could tie the mean-state
+change and the ENSO feedback change together):
+- Aerosols cool the tropical Pacific, more in the east, in CMIP6 large ensembles (1950–2014)
+  ([Maher et al. 2026](https://consensus.app/papers/details/w:1001e2ee-c742-418c-8e2c-2d33c2152946/)).
+- Single-forcing large ensembles: ozone and/or aerosols strengthen the zonal SST gradient
+  through stronger trades, model-dependent
+  ([Chung et al. 2024](https://consensus.app/papers/details/w:80b15ffc-80c3-4342-8c94-82fbb310d25b/));
+  both the global aerosol increase (1940–1980) and its west-to-east shift (1980–2020) give
+  a La Niña-like pattern ([Kang et al. 2021](https://consensus.app/papers/details/w:d16c5dec-21c8-4611-8e34-2191b9de5764/);
+  [Shi et al. 2022](https://consensus.app/papers/details/w:1795eed8-39cf-4301-a2e5-a4b6ba60b3df/), CESM1).
+- In CESM, an aerosol increase then decrease sustains La Niña-like conditions through a
+  low cloud–wind–evaporation–SST feedback in the southeast Pacific
+  ([Hwang et al. 2024](https://consensus.app/papers/details/w:2dab78dc-32df-4120-aa27-7cacc740002a/)).
+- Aerosols amplify ENSO variability in the historical period (CMIP6, through ocean
+  feedbacks and a weaker annual cycle) ([Ren et al. 2025](https://consensus.app/papers/details/w:4fa9ab10-6c3d-4f53-8cda-e2f098e954ea/)).
+- Not found: a paper attributing CESM2-LE's own pre-2010 tropical Pacific pattern change to
+  aerosols, or one linking aerosols to ENSO's cloud feedback. The tool for that is the
+  CESM2 single-forcing large ensemble (anthropogenic-aerosol-only runs, 1850–2050;
+  [Simpson et al. 2023](https://consensus.app/papers/details/w:a21c4f7a-a957-4e07-a0a3-75cd11fd9c80/)):
+  k_low and the mean SST pattern there would test both (future work).
+
+To add to Zotero (DOIs): 10.1029/2021GL097420 (Fasullo 2022), 10.1126/sciadv.abo2405
+(DeRepentigny 2022), 10.5194/acp-19-13827-2019 (Lund 2019), 10.5194/gmd-17-7963-2024
+(Rasch 2024); others above still to check.
+
 ## Dec 3, 2026
 
 ### Ideas:
