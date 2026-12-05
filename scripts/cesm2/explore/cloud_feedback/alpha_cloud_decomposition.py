@@ -27,12 +27,15 @@ def _(mo):
       the shortwave blocked per % of cloud) fixed
       within each window and month, and $r$ the residual (what the three fractions
       don't explain: e.g. cloud thickness, overlap between bands).
-    - **Mid\***: mid cloud enters as $C_\text{mid} - b\,C_\text{high}$, with $b$
-      the slope of mid on high cloud in each window and month (as in
-      `alpha_cloud_decomposition_high_first.py`), so that high cloud is credited
-      with the deep convective cloud the two bands share. This changes only the
-      credit between mid and high cloud: the fit, the residual, $R^2$ and low
-      cloud's part are the same as with $C_\text{mid}$.
+    - **High\***: high cloud enters as $C_\text{high} - b'\,C_\text{mid}$, with
+      $b'$ the slope of high on mid cloud in each window and month, so that mid
+      cloud is credited with the deep convective cloud the two bands share (mid
+      cloud fits the shortwave cloud effect better than high cloud:
+      `alpha_cloud_convective.py`). Earlier versions used Mid\*
+      ($C_\text{mid} - b\,C_\text{high}$, high cloud credited instead;
+      `alpha_cloud_decomposition_high_first.py`). This changes only the credit
+      between mid and high cloud: the fit, the residual, $R^2$ and low cloud's
+      part are the same as with $C_\text{mid}$, $C_\text{high}$ as they are.
     - **Contributions**: each part ($-k_i C_i$ for each level, and $r$) converted to
       the warming rate of a 50 m mixed layer and fitted on $T$ exactly as
       $\alpha_\text{cloud}$ is (`src.ro.fit_alpha`, cubic, each window and calendar
@@ -45,7 +48,7 @@ def _(mo):
       (amplifying).
     - **Fixed $k$**: the same contributions with $k_i$ held at its 1870 value (for
       each calendar month), so that only the cloud response $c_i$ changes over time
-      (Mid\* still uses each window's $b$).
+      (High\* still uses each window's $b'$).
       The gap between the two shows how much of a level's change comes from the
       shortwave blocked per % of its cloud changing.
     - **Units**: linear coefficients $\alpha_1$ in yr$^{-1}$, quadratic $\alpha_2$
@@ -124,8 +127,8 @@ def _(src):
     LABELS = dict(
         total=r"$\alpha_\text{cloud}$",
         cldlow="Low",
-        cldmed="Mid*",
-        cldhgh="High",
+        cldmed="Mid",
+        cldhgh="High*",
         resid="Residual",
         recon="Low + mid + high",
     )
@@ -215,11 +218,11 @@ def _(mo):
 
 @app.cell
 def _(REF_YEAR, obs, src):
-    ## Mid*: mid cloud minus the part that follows high cloud (%), in place of mid
-    ## (b: slope of mid on high cloud in each window and calendar month)
+    ## High*: high cloud minus the part that follows mid cloud (%), in place of
+    ## high (b': slope of high on mid cloud in each window and calendar month)
     _clouds = obs[src.data.CLOUD_VARNAMES].copy()
-    _clouds["cldmed"], _ = src.stats.remove_regression_by_month(
-        obs["cldmed"], obs["cldhgh"]
+    _clouds["cldhgh"], _ = src.stats.remove_regression_by_month(
+        obs["cldhgh"], obs["cldmed"]
     )
 
     ## predictors along one dim, dims (member, year, time, predictor)

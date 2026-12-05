@@ -33,13 +33,15 @@ def _(mo):
       flipped). Converted to kelvin: $c_1$ in % K$^{-1}$, $c_2$ in % K$^{-2}$.
     - **Season**: the June-December mean of the monthly coefficients, as in
       Figure 1.
-    - **Mid\***: mid cloud minus the part that follows high cloud,
-      $C_\text{mid} - b\,C_\text{high}$, with $b$ the least-squares slope (no
-      intercept, pooling members and years) of mid on high cloud in each window
-      and calendar month, in two versions: **local** $b$, fitted at each longitude
-      (mid cloud uncorrelated with the high cloud above it), and **Niño 3** $b$, the
-      one slope of the Niño 3 averages (as in `cloud_response.py` and the
-      decomposition) applied at every longitude.
+    - **High\***: high cloud minus the part that follows mid cloud,
+      $C_\text{high} - b'\,C_\text{mid}$, with $b'$ the least-squares slope (no
+      intercept, pooling members and years) of high on mid cloud in each window
+      and calendar month, in two versions: **local** $b'$, fitted at each
+      longitude (high cloud uncorrelated with the mid cloud below it), and
+      **Niño 3** $b'$, the one slope of the Niño 3 averages (as in
+      `cloud_response.py` and the decomposition) applied at every longitude. Mid
+      cloud enters as is: it is credited with the deep convective cloud the two
+      bands share.
     - **Signs**: $c_1 > 0$: more cloud over warm water; $c_2 > 0$: the cloud
       increase on warm anomalies is larger than the decrease on cold ones (or the
       cloud decrease on warm anomalies smaller than the increase on cold ones).
@@ -57,8 +59,8 @@ def _(mo):
     `consolidated/flux_anom_with_clearsky.nc` (`fsns`, `fsnsc`).
 
     **Output** (under `SAVE_FP/cloud_feedback/figs`, PDF and PNG):
-    `cloud_response_profiles` (low, Mid\*, high), `cloud_response_profiles_mid`
-    (mid and the two Mid\* versions), `cloud_response_profiles_cases`.
+    `cloud_response_profiles` (low, mid, High\*), `cloud_response_profiles_high`
+    (high and the two High\* versions), `cloud_response_profiles_cases`.
     """)
     return
 
@@ -89,7 +91,7 @@ def _():
     ## equatorial profiles (5°S-5°N average at each longitude)
     import src.indices
 
-    ## regressions by window and calendar month (Mid* with the Niño 3 slope)
+    ## regressions by window and calendar month (High* with the Niño 3 slope)
     import src.stats
 
     ## older general utilities (windows, EOF reconstruction, axis limits, lines)
@@ -132,16 +134,16 @@ def _(src):
     LABELS = dict(
         cldlow="Low cloud",
         cldmed="Mid cloud",
-        cldmed_local="Mid* cloud (local b)",
-        cldmed_nino3="Mid* cloud (Niño 3 b)",
         cldhgh="High cloud",
+        cldhgh_local="High* cloud (local b')",
+        cldhgh_nino3="High* cloud (Niño 3 b')",
     )
 
-    ## the three levels of the decomposition: low, Mid* (Niño 3 b) and high
-    CLOUD_COLS = ["cldlow", "cldmed_nino3", "cldhgh"]
+    ## the three levels of the decomposition: low, mid and High* (Niño 3 b')
+    CLOUD_COLS = ["cldlow", "cldmed", "cldhgh_nino3"]
 
-    ## mid cloud and its two Mid* versions, compared in a second figure
-    MID_COLS = ["cldmed", "cldmed_local", "cldmed_nino3"]
+    ## high cloud and its two High* versions, compared in a second figure
+    HIGH_COLS = ["cldhgh", "cldhgh_local", "cldhgh_nino3"]
 
     ## mixed-layer depth (m) for converting the cloud shortwave effect to a
     ## warming rate (alpha_cloud)
@@ -161,11 +163,11 @@ def _(src):
         CASE_YEAR,
         CLOUD_COLS,
         COLORS,
+        HIGH_COLS,
         H_ML,
         LABELS,
         LONS_EAST,
         LONS_PROFILE,
-        MID_COLS,
         N_SIGMA,
         REMOVE_MEDIAN,
         SEASON,
@@ -262,23 +264,23 @@ def _(mo):
 
 @app.cell
 def _(REMOVE_MEDIAN, cloud, src):
-    ## Mid*, local b: slope of mid on high cloud at each longitude, in each window
-    ## and calendar month (least squares without intercept, pooling members and
-    ## years: sum(x y) / sum(x^2), as src.stats.remove_regression_by_month),
+    ## High*, local b': slope of high on mid cloud at each longitude, in each
+    ## window and calendar month (least squares without intercept, pooling members
+    ## and years: sum(x y) / sum(x^2), as src.stats.remove_regression_by_month),
     ## dims (year, month, longitude)
     _xy = (
-        (cloud["cldmed"] * cloud["cldhgh"])
+        (cloud["cldhgh"] * cloud["cldmed"])
         .groupby("time.month")
         .sum(["member", "time"])
     )
-    _xx = (cloud["cldhgh"] ** 2).groupby("time.month").sum(["member", "time"])
+    _xx = (cloud["cldmed"] ** 2).groupby("time.month").sum(["member", "time"])
     b_local = _xy / _xx
 
-    ## remove b C_high from C_mid, with each sample's window and calendar month
-    _b_x = (cloud["cldhgh"].groupby("time.month") * b_local).drop_vars("month")
-    cloud_all = cloud.assign(cldmed_local=cloud["cldmed"] - _b_x)
+    ## remove b' C_mid from C_high, with each sample's window and calendar month
+    _b_x = (cloud["cldmed"].groupby("time.month") * b_local).drop_vars("month")
+    cloud_all = cloud.assign(cldhgh_local=cloud["cldhgh"] - _b_x)
 
-    ## Mid*, Niño 3 b: Niño 3 average mid and high cloud anomalies, windowed and
+    ## High*, Niño 3 b': Niño 3 average mid and high cloud anomalies, windowed and
     ## centered as above, dims (member, year, time)
     _n3 = src.data.load_region_avg("cldmed", region="3").to_dataset(name="cldmed")
     _n3["cldhgh"] = src.data.load_region_avg("cldhgh", region="3")
@@ -297,16 +299,16 @@ def _(REMOVE_MEDIAN, cloud, src):
     _n3 = (_n3.groupby("time.month") - _center).load()
 
     ## the Niño 3 slope, dims (year, month), applied at every longitude
-    _, b_nino3 = src.stats.remove_regression_by_month(_n3["cldmed"], _n3["cldhgh"])
-    _b_x = (cloud["cldhgh"].groupby("time.month") * b_nino3).drop_vars("month")
-    cloud_all["cldmed_nino3"] = cloud["cldmed"] - _b_x
+    _, b_nino3 = src.stats.remove_regression_by_month(_n3["cldhgh"], _n3["cldmed"])
+    _b_x = (cloud["cldmed"].groupby("time.month") * b_nino3).drop_vars("month")
+    cloud_all["cldhgh_nino3"] = cloud["cldhgh"] - _b_x
     return (cloud_all,)
 
 
 @app.cell
 def _(
     CLOUD_COLS,
-    MID_COLS,
+    HIGH_COLS,
     SEASON,
     T_scale,
     YEARS,
@@ -322,8 +324,8 @@ def _(
 
     ## every cloud column shown in either figure, each once
     _cols = []
-    for _v in CLOUD_COLS + MID_COLS:
-        ## skip columns already listed (Mid* with Niño 3 b is in both)
+    for _v in CLOUD_COLS + HIGH_COLS:
+        ## skip columns already listed (High* with Niño 3 b' is in both)
         if _v not in _cols:
             _cols.append(_v)
 
@@ -352,8 +354,8 @@ def _(mo):
 
     Top: linear coefficient $c_1$; bottom: quadratic coefficient $c_2$; one curve
     per window. Dashed lines: Niño 3's longitudes. First figure: the three levels
-    of the decomposition (low, Mid\* with the Niño 3 $b$, high). Second figure: mid
-    cloud and its two Mid\* versions.
+    of the decomposition (low, mid, High\* with the Niño 3 $b'$). Second figure:
+    high cloud and its two High\* versions.
     """)
     return
 
@@ -440,13 +442,13 @@ def _(CLOUD_COLS, plot_profiles, src):
 
 
 @app.cell
-def _(MID_COLS, plot_profiles, src):
-    ## mid cloud and its two Mid* versions
-    _fig = plot_profiles(MID_COLS, legend_col=1)
+def _(HIGH_COLS, plot_profiles, src):
+    ## high cloud and its two High* versions
+    _fig = plot_profiles(HIGH_COLS, legend_col=1)
 
     ## save PDF and PNG
     src.plot.save_fig(
-        _fig, "cloud_response_profiles_mid", subdir="cloud_feedback/figs", png=True
+        _fig, "cloud_response_profiles_high", subdir="cloud_feedback/figs", png=True
     )
     _fig
     return

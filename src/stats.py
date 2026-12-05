@@ -532,9 +532,10 @@ def remove_regression_by_month(y, x):
     """
     Remove from y the part that follows x linearly, in each window and calendar
     month (pooling members and times, no intercept): y_perp = y - b x, with b the
-    least-squares slope of y on x. Used for mid cloud minus the part that follows
-    high cloud (C_mid_perp = C_mid - b C_high), so that high cloud is credited
-    with the deep convective cloud the two bands share.
+    least-squares slope of y on x. Used for high cloud minus the part that follows
+    mid cloud (High* = C_high - b' C_mid), so that mid cloud is credited with the
+    deep convective cloud the two bands share (earlier, the other way round: Mid*
+    = C_mid - b C_high).
 
     Args:
         - y (xr.DataArray): the variable to remove x from, dims (member, year, time)

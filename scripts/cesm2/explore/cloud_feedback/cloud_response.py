@@ -27,12 +27,12 @@ def _(mo):
       level can lie under cloud at another and the three don't add up to the total
       cover), averaged over Niño 3 (5°S-5°N, 150°W-90°W), anomalies from the
       ensemble mean.
-    - **Mid\***: mid cloud enters as $C_\text{mid} - b\,C_\text{high}$, with $b$
-      the slope of mid on high cloud in each window and calendar month
+    - **High\***: high cloud enters as $C_\text{high} - b'\,C_\text{mid}$, with
+      $b'$ the slope of high on mid cloud in each window and calendar month
       (`src.stats.remove_regression_by_month`), as in
       `alpha_cloud_decomposition.py`, so that its response matches the
-      decomposition's mid-level part (high cloud is credited with the deep
-      convective cloud the two bands share).
+      decomposition's high-level part (mid cloud is credited with the deep
+      convective cloud the two bands share; mid cloud enters as is).
     - **Centering**: as for $T$ and the fluxes, each window's mean is removed from
       $C$ for each calendar month (over members and years).
     - **Fit**: in each window and calendar month, the cubic fit
@@ -95,7 +95,7 @@ def _():
     import src.plot
     import src.ro
 
-    ## regressions by window and calendar month (Mid*)
+    ## regressions by window and calendar month (High*)
     import src.stats
 
     ## older general utilities (windows, axis limits, vertical lines)
@@ -129,7 +129,7 @@ def _(src):
     QUANTILES = [0.1, 0.9]
 
     ## display names of the cloud fractions
-    LABELS = dict(cldlow="Low cloud", cldmed="Mid* cloud", cldhgh="High cloud")
+    LABELS = dict(cldlow="Low cloud", cldmed="Mid cloud", cldhgh="High* cloud")
 
     ## season averaged in the over-time figures: June-December, as in the change
     ## in cloud climatology
@@ -198,11 +198,11 @@ def _(REMOVE_MEDIAN, src, xr):
     ## remove it
     cloud = (cloud.groupby("time.month") - _center).load()
 
-    ## Mid*: mid cloud minus the part that follows high cloud (b: slope of mid on
-    ## high cloud in each window and calendar month), in place of mid cloud, as in
-    ## alpha_cloud_decomposition.py
-    cloud["cldmed"], _ = src.stats.remove_regression_by_month(
-        cloud["cldmed"], cloud["cldhgh"]
+    ## High*: high cloud minus the part that follows mid cloud (b': slope of high
+    ## on mid cloud in each window and calendar month), in place of high cloud, as
+    ## in alpha_cloud_decomposition.py
+    cloud["cldhgh"], _ = src.stats.remove_regression_by_month(
+        cloud["cldhgh"], cloud["cldmed"]
     )
     return (cloud,)
 
@@ -521,7 +521,7 @@ def _(
         response, June-December mean, as fractional changes since 1870.
 
         Args:
-            - v (str): cloud fraction ("cldlow", "cldmed" (Mid*) or "cldhgh")
+            - v (str): cloud fraction ("cldlow", "cldmed" or "cldhgh" (High*))
 
         Returns:
             - fig (matplotlib Figure): 2 rows (linear, quadratic coefficient) x 3
@@ -605,7 +605,7 @@ def _(plot_level, src):
 
 @app.cell
 def _(plot_level, src):
-    ## Mid* cloud
+    ## mid cloud
     _fig = plot_level("cldmed")
 
     ## save
@@ -618,7 +618,7 @@ def _(plot_level, src):
 
 @app.cell
 def _(plot_level, src):
-    ## high cloud
+    ## High* cloud
     _fig = plot_level("cldhgh")
 
     ## save

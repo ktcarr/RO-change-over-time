@@ -29,12 +29,13 @@ def _(mo):
     - **Points**: every member (100) and year of the 40-year window, in December
       only (as on the slide), so 4000 points per panel. Windows centered on 1870,
       2010 and 2080, as in the other cloud feedback figures.
-    - **Mid\***: mid cloud minus the part that follows high cloud,
-      $C_\text{mid} - b\,(C_\text{high} - \overline{C}_\text{high})$ (keeping mid
-      cloud's mean; overbar: the window's December mean), as in
-      `alpha_cloud_decomposition_high_first.py`; $b$ is the slope of mid on high
-      cloud anomalies (ensemble mean removed, centered on the window's December
-      mean), fitted in each window over all members and years.
+    - **High\***: high cloud minus the part that follows mid cloud,
+      $C_\text{high} - b'\,(C_\text{mid} - \overline{C}_\text{mid})$ (keeping
+      high cloud's mean; overbar: the window's December mean), as in
+      `alpha_cloud_decomposition.py`; $b'$ is the slope of high on mid cloud
+      anomalies (ensemble mean removed, centered on the window's December mean),
+      fitted in each window over all members and years. (Earlier versions showed
+      Mid\*, mid cloud minus the part that follows high cloud.)
     - **Best fit**: least-squares cubic $C = b_0 + b_1 T_3 + b_2 T_3^2 + b_3 T_3^3$
       for each panel, pooling members and years (the same polynomial order as the
       RO fits, with an intercept because $C$ is the total fraction).
@@ -94,10 +95,13 @@ def _(src):
     ## windows shown, one per row
     YEARS = [1870, 2010, 2080]
 
-    ## display names of the cloud fractions, one per column; Mid* is mid cloud
-    ## minus the part that follows high cloud
+    ## display names of the cloud fractions, one per column; High* is high cloud
+    ## minus the part that follows mid cloud
     LABELS = dict(
-        cldlow="Low cloud", cldmed="Mid cloud", cldhgh="High cloud", cldmed_star="Mid*"
+        cldlow="Low cloud",
+        cldmed="Mid cloud",
+        cldhgh="High cloud",
+        cldhgh_star="High*",
     )
 
     ## one color per window, dark (early) to light (late), from cmocean's thermal
@@ -121,7 +125,7 @@ def _(src, xr):
     ## total cloud fraction over Niño 3 (0-1), dims (member, time)
     cloud = xr.Dataset()
 
-    ## and the anomaly alone (ensemble mean removed), for the slope b of Mid*
+    ## and the anomaly alone (ensemble mean removed), for the slope b' of High*
     cloud_anom = xr.Dataset()
 
     ## EOF scores and patterns of the forced part and the anomalies
@@ -172,19 +176,20 @@ def _(MONTH, cloud, cloud_anom, src, xr):
     _mid = windowed["cldmed_anom"] - windowed["cldmed_anom"].mean(["member", "time"])
     _high = windowed["cldhgh_anom"] - windowed["cldhgh_anom"].mean(["member", "time"])
 
-    ## slope b of mid on high cloud in each window (no intercept), dims (year,)
-    b = (_mid * _high).sum(["member", "time"]) / (_high**2).sum(["member", "time"])
+    ## slope b' of high on mid cloud in each window (no intercept), dims (year,)
+    b = (_high * _mid).sum(["member", "time"]) / (_mid**2).sum(["member", "time"])
     print(
-        "b (December), 1870/2010/2080:", b.sel(year=[1870, 2010, 2080]).values.round(3)
+        "b' (December), 1870/2010/2080:",
+        b.sel(year=[1870, 2010, 2080]).values.round(3),
     )
 
-    ## high cloud's departure from its window mean (total fraction)
-    _high_dev = windowed["cldhgh"] - windowed["cldhgh"].mean(["member", "time"])
+    ## mid cloud's departure from its window mean (total fraction)
+    _mid_dev = windowed["cldmed"] - windowed["cldmed"].mean(["member", "time"])
 
-    ## Mid*: total mid cloud minus b times that departure, so it keeps mid cloud's
-    ## mean (the decomposition uses anomalies only, so the mean doesn't matter
-    ## there), dims (member, year, time)
-    windowed["cldmed_star"] = windowed["cldmed"] - b * _high_dev
+    ## High*: total high cloud minus b' times that departure, so it keeps high
+    ## cloud's mean (the decomposition uses anomalies only, so the mean doesn't
+    ## matter there), dims (member, year, time)
+    windowed["cldhgh_star"] = windowed["cldhgh"] - b * _mid_dev
     return (windowed,)
 
 
@@ -227,7 +232,7 @@ def _(mo):
     mo.md(r"""
     ## Figure
 
-    Rows: windows; columns: cloud levels, then Mid*. Dots: each member and year (December);
+    Rows: windows; columns: cloud levels, then High*. Dots: each member and year (December);
     line: the cubic fit, drawn over the range of $T_3$ in that window.
     """)
     return

@@ -13,8 +13,7 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     # Cloud shortwave effect against its reconstruction from the cloud fractions (CESM2)
 
     Issue #3 (cloud feedback analysis). How well the three cloud fractions reproduce
@@ -26,12 +25,13 @@ def _(mo):
       150°W-90°W), anomalies from the ensemble mean, centered on each window's mean
       for each calendar month (over members and years), as in the other cloud
       feedback scripts.
-    - **Reconstruction**: $Q^*_\text{lo} + Q^*_{\text{mid}^\perp} + Q^*_\text{hi}$,
-      with $Q^*_i = -k_i C_i$, $C_i$ the cloud fraction anomaly (%; mid cloud as
-      Mid\*, $C_\text{mid} - b\,C_\text{high}$), and $k_i$ (W m$^{-2}$ %$^{-1}$,
+    - **Reconstruction**: $Q^*_\text{lo} + Q^*_\text{mid} + Q^*_{\text{hi}^\perp}$,
+      with $Q^*_i = -k_i C_i$, $C_i$ the cloud fraction anomaly (%; high cloud as
+      High\*, $C_\text{high} - b'\,C_\text{mid}$), and $k_i$ (W m$^{-2}$ %$^{-1}$,
       positive) fitted in each window and calendar month, as in
-      `alpha_cloud_decomposition.py`. Using Mid\* or mid cloud as is gives the same
-      reconstruction (only the credit between mid and high cloud changes).
+      `alpha_cloud_decomposition.py`. Using High\*, Mid\* or the fractions as they
+      are gives the same reconstruction (only the credit between mid and high
+      cloud changes).
     - **Residual** $r = Q^* - $ reconstruction. Its mean is near zero by
       construction (least squares on centered data), so the checks are on how it
       depends on the size of the anomaly: binned by the reconstruction (is the
@@ -49,18 +49,15 @@ def _(mo):
     `swcre_reconstruction_scatter` ($Q^*$ against the reconstruction) and
     `swcre_reconstruction_residual` (the residual binned by the reconstruction and
     by $T$).
-    """
-    )
+    """)
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Imports
-    """
-    )
+    """)
     return
 
 
@@ -93,11 +90,9 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Settings
-    """
-    )
+    """)
     return
 
 
@@ -121,13 +116,11 @@ def _(np, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Load and prepare the data
 
     As in `alpha_cloud_decomposition.py`.
-    """
-    )
+    """)
     return
 
 
@@ -167,20 +160,18 @@ def _(REMOVE_MEDIAN, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Reconstruction and residual
-    """
-    )
+    """)
     return
 
 
 @app.cell
 def _(T_scale, data, obs, src, xr):
-    ## Mid*: mid cloud minus the part that follows high cloud (%), in place of mid
+    ## High*: high cloud minus the part that follows mid cloud (%), in place of high
     _clouds = obs[src.data.CLOUD_VARNAMES].copy()
-    _clouds["cldmed"], _ = src.stats.remove_regression_by_month(
-        obs["cldmed"], obs["cldhgh"]
+    _clouds["cldhgh"], _ = src.stats.remove_regression_by_month(
+        obs["cldhgh"], obs["cldmed"]
     )
 
     ## predictors along one dim, dims (member, year, time, predictor)
@@ -233,14 +224,12 @@ def _(YEARS, np, rec):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## Q* against the reconstruction
 
     One panel per window, all calendar months pooled: number of samples in each
     hexagon (log scale), and the 1:1 line.
-    """
-    )
+    """)
     return
 
 
@@ -280,7 +269,7 @@ def _(YEARS, matplotlib, plt, rec, src):
         _ax.set_aspect("equal")
 
     ## one x-label for all panels, y-label and colorbar (after all panels)
-    _fig.supxlabel(r"Low + mid* + high (W m$^{-2}$)", fontsize="medium")
+    _fig.supxlabel(r"Low + mid + high* (W m$^{-2}$)", fontsize="medium")
     _axs[0].set_ylabel(r"$Q^*$ (W m$^{-2}$)")
     _fig.colorbar(_hb, ax=_axs, label="Samples", shrink=0.8)
 
@@ -294,8 +283,7 @@ def _(YEARS, matplotlib, plt, rec, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(
-        r"""
+    mo.md(r"""
     ## The residual binned by the reconstruction and by T
 
     Mean residual $r$ (W m$^{-2}$) in each bin, all calendar months pooled, in three
@@ -304,8 +292,7 @@ def _(mo):
     fractions (e.g. too little shading reconstructed for large anomalies). Right: a
     curve means the residual depends on $T$, as its feedback $\alpha^*_r$ does
     (a U shape gives $\alpha^*_r$'s quadratic coefficient).
-    """
-    )
+    """)
     return
 
 
@@ -360,7 +347,7 @@ def _(
 
     ## binned variable and bins of each panel, with x-labels
     _panels = [
-        ("recon", BINS_RECON, r"Low + mid* + high (W m$^{-2}$)"),
+        ("recon", BINS_RECON, r"Low + mid + high* (W m$^{-2}$)"),
         ("T", BINS_T, r"$T$ (K)"),
     ]
 

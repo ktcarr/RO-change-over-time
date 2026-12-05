@@ -401,6 +401,77 @@ def test_remove_regression_by_month():
         np.testing.assert_allclose(prod, 0, atol=1e-10)
 
 
+def test_mid_first_and_high_first_same_fit():
+    """
+    Removing high cloud's shared part from mid cloud (Mid* = M - b H) or mid
+    cloud's from high cloud (High* = H - b' M) changes only the credit between
+    the two: with predictors (L, Mid*, H) or (L, M, High*), low cloud's k, R^2 and
+    the fitted values are the same, and the mid + high parts add up the same.
+    """
+
+    ## L, M, H with M and H correlated, and a noisy response
+    X, y = make_predictor_data(rho=0.8, noise=1.0)
+
+    ## low cloud independent of the others; mid and high correlated (rho = 0.8)
+    L = X.sel(predictor="c", drop=True)
+    M = X.sel(predictor="a", drop=True)
+    H = X.sel(predictor="b", drop=True)
+
+    ## the two attributions
+    mid_star, _ = src.stats.remove_regression_by_month(M, H)
+    high_star, _ = src.stats.remove_regression_by_month(H, M)
+
+    ## predictors for each, dims (member, year, time, predictor)
+    names = ["low", "mid", "high"]
+
+    ## high first (L, Mid*, H) and mid first (L, M, High*)
+    X_hf = xr.concat([L, mid_star, H], dim=xr.DataArray(names, dims="predictor"))
+    X_mf = xr.concat([L, M, high_star], dim=xr.DataArray(names, dims="predictor"))
+
+    ## predictor dim last, as regress_by_month expects
+    X_hf = X_hf.transpose("member", "year", "time", "predictor")
+    X_mf = X_mf.transpose("member", "year", "time", "predictor")
+
+    ## the two fits
+    coef_hf, r2_hf = src.stats.regress_by_month(X_hf, y)
+    coef_mf, r2_mf = src.stats.regress_by_month(X_mf, y)
+
+    ## same R^2 and the same low-cloud coefficient
+    np.testing.assert_allclose(r2_hf, r2_mf, atol=1e-12)
+    np.testing.assert_allclose(
+        coef_hf.sel(predictor="low"), coef_mf.sel(predictor="low"), atol=1e-12
+    )
+
+    ## the mid + high parts, k_mid C_mid + k_high C_high, are the same
+    for month in [1, 7]:
+        ## this month's samples, and its coefficients, dims (year, predictor)
+        is_month = y.time.dt.month == month
+        k_hf = coef_hf.sel(month=month)
+        k_mf = coef_mf.sel(month=month)
+
+        ## mid + high parts of the two fits, dims (member, year, time)
+        part_hf = k_hf.sel(predictor="mid") * mid_star + k_hf.sel(predictor="high") * H
+        part_mf = k_mf.sel(predictor="mid") * M + k_mf.sel(predictor="high") * high_star
+
+        ## equal on this month's samples
+        np.testing.assert_allclose(
+            part_hf.sel(time=is_month), part_mf.sel(time=is_month), atol=1e-10
+        )
+
+    ## the fractions as they are, (L, M, H)
+    X_raw = xr.concat([L, M, H], dim=xr.DataArray(names, dims="predictor"))
+    X_raw = X_raw.transpose("member", "year", "time", "predictor")
+    coef_raw, _ = src.stats.regress_by_month(X_raw, y)
+
+    ## the credit moves: the level kept as is keeps its raw k only when the other
+    ## level is the one adjusted (high first: k_mid* = k_mid; mid first: k_high* =
+    ## k_high), while the level that takes the shared part picks up the other's k
+    for level, coef in [("mid", coef_hf), ("high", coef_mf)]:
+        np.testing.assert_allclose(
+            coef.sel(predictor=level), coef_raw.sel(predictor=level), atol=1e-10
+        )
+
+
 def test_get_vif_by_month():
     """VIF is ~1 for independent predictors and 1 / (1 - R^2) in general."""
 
