@@ -722,3 +722,60 @@ def get_vif_samples(X, sample_dim="s", predictor_dim="predictor"):
     )
 
     return vif
+
+
+def get_common_mode(M, H, dims):
+    """
+    Split two fields into their common mode and the remainder: the first and
+    second principal components of their correlation matrix. Used for mid and
+    high cloud, whose covarying part C should follow deep convection (deep
+    convective cloud fills both layers), while the remainder D holds high cloud
+    without mid cloud beneath (e.g. cirrus) against mid cloud without high cloud
+    above (e.g. congestus, altostratus).
+
+    With each field scaled by its standard deviation over dims, the principal
+    components of two variables are always the scaled sum and difference:
+    C = (M/σ_M + H/σ_H)/√2, D = (H/σ_H - M/σ_M)/√2. C and D are uncorrelated
+    over dims, and C explains a fraction (1 + r)/2 of the scaled variance, r the
+    correlation of M and H. Pass every dim the weights should be fixed over (e.g.
+    the windows as well as the samples), so C means the same thing over time.
+
+    Args:
+        - M (xr.DataArray): first field (e.g. mid cloud anomaly, %)
+        - H (xr.DataArray): second field, same dims as M (e.g. high cloud)
+        - dims (list of str): dims the standard deviations and the correlation
+          are computed over; the other dims (e.g. latitude, longitude) get their
+          own weights
+
+    Returns:
+        - C (xr.DataArray): common mode, in units of standard deviation, same
+          dims as M
+        - D (xr.DataArray): remainder, positive where H exceeds M (scaled), same
+          dims as M
+        - stats (xr.Dataset): "sigma_M", "sigma_H" (units of M, H), "corr" (r)
+          and "frac_C" ((1 + r)/2), over the other dims
+    """
+
+    ## standard deviations over dims (about the mean over dims)
+    sigma_M = M.std(dims)
+    sigma_H = H.std(dims)
+
+    ## each field scaled to unit standard deviation
+    M_s = M / sigma_M
+    H_s = H / sigma_H
+
+    ## correlation of the two fields over dims
+    corr = xr.corr(M, H, dim=dims)
+
+    ## first principal component: the scaled sum (common mode)
+    C = (M_s + H_s) / np.sqrt(2)
+
+    ## second principal component: the scaled difference (remainder)
+    D = (H_s - M_s) / np.sqrt(2)
+
+    ## the weights and how much of the scaled variance the common mode explains
+    stats = xr.Dataset(
+        dict(sigma_M=sigma_M, sigma_H=sigma_H, corr=corr, frac_C=(1 + corr) / 2)
+    )
+
+    return C, D, stats

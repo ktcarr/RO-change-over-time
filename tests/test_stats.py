@@ -577,3 +577,74 @@ def test_get_vif_samples_constant_predictor():
     ## NaN at that point only
     assert vif.sel(latitude=1.0, longitude=200.0).isnull().all()
     assert vif.drop_sel(longitude=200.0).notnull().all()
+
+
+def make_common_mode_data(seed=0):
+    """
+    Synthetic mid and high cloud at two points: a shared signal z plus independent
+    noise of the same variance, scaled differently at each point.
+
+    Args:
+        - seed (int): random seed
+
+    Returns:
+        - M (xr.DataArray): first field, dims (s, x)
+        - H (xr.DataArray): second field, dims (s, x)
+    """
+
+    ## random numbers: shared signal and two independent noises, dims (s, x)
+    rng = np.random.default_rng(seed)
+    z = rng.standard_normal((2000, 2))
+
+    ## noises of the same variance as the signal, so r = 1/2
+    e_m = rng.standard_normal((2000, 2))
+    e_h = rng.standard_normal((2000, 2))
+
+    ## different scales at the two points, so the weights must differ per point
+    scale_M = np.array([2.0, 5.0])
+    scale_H = np.array([0.5, 1.0])
+
+    ## as labelled arrays
+    dims = ["s", "x"]
+    M = xr.DataArray(scale_M * (z + e_m), dims=dims, coords=dict(x=[0, 1]))
+    H = xr.DataArray(scale_H * (z + e_h), dims=dims, coords=dict(x=[0, 1]))
+
+    return M, H
+
+
+def test_get_common_mode():
+    """
+    get_common_mode: C and D are the scaled sum and difference, uncorrelated, each
+    of unit variance; frac_C is (1 + r)/2; weights are computed at each point.
+    """
+
+    ## synthetic data and the split
+    M, H = make_common_mode_data()
+    C, D, stats = src.stats.get_common_mode(M, H, dims=["s"])
+
+    ## standard deviations at each point, as numpy computes them
+    np.testing.assert_allclose(stats["sigma_M"], M.values.std(axis=0))
+    np.testing.assert_allclose(stats["sigma_H"], H.values.std(axis=0))
+
+    ## C is the scaled sum
+    C_expected = (M / M.std("s") + H / H.std("s")) / np.sqrt(2)
+    np.testing.assert_allclose(C, C_expected)
+
+    ## C and D are uncorrelated at each point (exact for the scaled sum and
+    ## difference of two unit-variance series)
+    for x in [0, 1]:
+        r_CD = np.corrcoef(C.sel(x=x), D.sel(x=x))[0, 1]
+        np.testing.assert_allclose(r_CD, 0, atol=1e-12)
+
+    ## the correlation, and C's share of the scaled variance
+    for x in [0, 1]:
+        r = np.corrcoef(M.sel(x=x), H.sel(x=x))[0, 1]
+        np.testing.assert_allclose(stats["corr"].sel(x=x), r)
+
+        ## variance of each mode, and C's share of the total
+        var_C = float(C.sel(x=x).var())
+        var_D = float(D.sel(x=x).var())
+        np.testing.assert_allclose(var_C / (var_C + var_D), (1 + r) / 2)
+
+    ## shared signal and noise of equal variance: r is about 1/2
+    np.testing.assert_allclose(stats["corr"], 0.5, atol=0.05)

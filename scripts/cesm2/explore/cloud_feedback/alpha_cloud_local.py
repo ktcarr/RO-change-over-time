@@ -110,7 +110,7 @@ def _():
 
     ## plotting style used for the paper figures
     sns.set(rc={"axes.facecolor": "white", "axes.grid": False}, palette="colorblind")
-    return ccrs, np, plt, src, xr
+    return np, plt, src, xr
 
 
 @app.cell(hide_code=True)
@@ -955,22 +955,15 @@ def _(
     NINO3_LONS,
     WARMING,
     YEARS,
-    ccrs,
-    plt,
     src,
 ):
     def plot_map_rows(rows, name, row_height=1.2):
         """
-        Grid of tropical Pacific maps: one row per field, one column per window,
-        then one per change (per K of tropical warming); two colorbars per row
-        (windows, changes). Saves the figure (PDF and PNG).
+        This script's map grid: src.plot.plot_map_rows with its windows,
+        changes, tropical warming, Niño 3 box and map extent.
 
         Args:
-            - rows (list of dict): one per row, with keys "label" (str, row
-              label and colorbar unit), "data" (xr.DataArray, dims (year,
-              latitude, longitude)), "levels" (np.ndarray, windows),
-              "change_levels" (np.ndarray, changes, an odd number of bins),
-              "cmap" (str, windows' colormap)
+            - rows (list of dict): one per row (see src.plot.plot_map_rows)
             - name (str): figure file name
             - row_height (float): height of one row (inches)
 
@@ -978,85 +971,19 @@ def _(
             - fig (matplotlib Figure): the figure
         """
 
-        ## columns: the windows, then the changes
-        n_win = len(YEARS)
-        n_col = n_win + len(CHANGES)
-
-        ## figure and maps centered on the Pacific
-        fig = plt.figure(
-            figsize=(14, row_height * len(rows) + 0.6), layout="constrained"
+        ## the shared map grid, with this script's settings
+        fig = src.plot.plot_map_rows(
+            rows,
+            name,
+            YEARS,
+            CHANGES,
+            WARMING,
+            box_lons=NINO3_LONS,
+            box_lats=NINO3_LATS,
+            max_lat=MAX_LAT,
+            lon_range=LON_RANGE,
+            row_height=row_height,
         )
-        axs = src.utils.subplots_with_proj(
-            fig,
-            proj=ccrs.PlateCarree(central_longitude=200),
-            nrows=len(rows),
-            ncols=n_col,
-        )
-        axs = axs.reshape(len(rows), n_col)
-
-        ## loop over rows (fields)
-        for i, row in enumerate(rows):
-
-            ## each window, then each change per K
-            fields = []
-            for y in YEARS:
-                fields.append(
-                    (str(y), row["data"].sel(year=y), row["levels"], row["cmap"])
-                )
-            for late, early in CHANGES:
-                ## change per K of tropical warming, titled with the warming
-                dT = WARMING[(late, early)]
-                diff = (row["data"].sel(year=late) - row["data"].sel(year=early)) / dT
-
-                ## title with the warming it is divided by
-                title = f"({late} − {early}) / {dT:.2f} K"
-                fields.append((title, diff, row["change_levels"], "cmo.balance"))
-
-            ## the maps of this row
-            cps = []
-            for j, (title, field, levels, cmap) in enumerate(fields):
-                ax = axs[i, j]
-
-                ## coastlines, filled contours, Niño 3 box
-                src.utils.plot_setup_pac(ax, max_lat=MAX_LAT, lon_range=LON_RANGE)
-                cps.append(src.plot.plot_field_map(ax, field, levels=levels, cmap=cmap))
-                src.utils.plot_box(ax, lons=NINO3_LONS, lats=NINO3_LATS, c="k", lw=0.8)
-
-                ## column titles on the top row
-                if i == 0:
-                    ax.set_title(title, fontsize=10)
-
-            ## colorbars: windows (diverging ticks if centered on 0), changes
-            if row["cmap"] == "cmo.balance":
-                ticks = src.plot.symmetric_ticks(row["levels"])
-            else:
-                ticks = None
-            fig.colorbar(cps[0], ax=axs[i, :n_win], ticks=ticks, shrink=0.9)
-            fig.colorbar(
-                cps[n_win],
-                ax=axs[i, n_win:],
-                ticks=src.plot.symmetric_ticks(row["change_levels"]),
-                shrink=0.9,
-            )
-
-            ## row label left of the first column
-            axs[i, 0].text(
-                -0.42,
-                0.5,
-                row["label"],
-                rotation=90,
-                va="center",
-                ha="center",
-                fontsize=9,
-                transform=axs[i, 0].transAxes,
-            )
-
-        ## latitude labels on the left; longitude labels on the bottom row
-        src.plot.add_lat_labels(axs)
-        src.plot.add_lon_labels(axs[-1])
-
-        ## save PDF and PNG
-        src.plot.save_fig(fig, name, subdir="cloud_feedback/figs", png=True)
 
         return fig
 

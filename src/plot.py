@@ -624,3 +624,122 @@ def add_cyclic_month(data):
     values, months = cartopy.util.add_cyclic_point(data, data.month, axis=0)
 
     return values, months
+
+
+def plot_map_rows(
+    rows,
+    name,
+    years,
+    changes,
+    warming,
+    box_lons=(210, 270),
+    box_lats=(-5, 5),
+    max_lat=29,
+    lon_range=(101, 299),
+    row_height=1.2,
+    subdir="cloud_feedback/figs",
+):
+    """
+    Grid of tropical Pacific maps: one row per field, one column per window,
+    then one per change (per K of tropical warming); two colorbars per row
+    (windows, changes). Saves the figure (PDF and PNG).
+
+    Args:
+        - rows (list of dict): one per row, with keys "label" (str, row label
+          and colorbar unit), "data" (xr.DataArray, dims (year, latitude,
+          longitude)), "levels" (np.ndarray, windows), "change_levels"
+          (np.ndarray, changes, an odd number of bins), "cmap" (str, windows'
+          colormap)
+        - name (str): figure file name
+        - years (list of int): windows, one column each
+        - changes (list of tuple): (later window, earlier window), one column
+          each
+        - warming (dict): tropical warming (K) for each change, keyed like
+          changes (src.data.get_window_warming)
+        - box_lons, box_lats (tuple): box drawn on every map (default Niño 3)
+        - max_lat (float): latitude extent (degrees, both hemispheres)
+        - lon_range (tuple): longitude extent (degrees east)
+        - row_height (float): height of one row (inches)
+        - subdir (str): folder under SAVE_FP for the figure
+
+    Returns:
+        - fig (matplotlib Figure): the figure
+    """
+
+    ## columns: the windows, then the changes
+    n_win = len(years)
+    n_col = n_win + len(changes)
+
+    ## figure and maps centered on the Pacific
+    fig = plt.figure(figsize=(14, row_height * len(rows) + 0.6), layout="constrained")
+    axs = src.utils.subplots_with_proj(
+        fig,
+        proj=ccrs.PlateCarree(central_longitude=200),
+        nrows=len(rows),
+        ncols=n_col,
+    )
+    axs = axs.reshape(len(rows), n_col)
+
+    ## loop over rows (fields)
+    for i, row in enumerate(rows):
+
+        ## each window, then each change per K
+        fields = []
+        for y in years:
+            fields.append((str(y), row["data"].sel(year=y), row["levels"], row["cmap"]))
+        for late, early in changes:
+            ## change per K of tropical warming
+            dT = warming[(late, early)]
+            diff = (row["data"].sel(year=late) - row["data"].sel(year=early)) / dT
+
+            ## title with the warming it is divided by
+            title = f"({late} − {early}) / {dT:.2f} K"
+            fields.append((title, diff, row["change_levels"], "cmo.balance"))
+
+        ## the maps of this row
+        cps = []
+        for j, (title, field, levels, cmap) in enumerate(fields):
+            ax = axs[i, j]
+
+            ## coastlines, filled contours, box
+            src.utils.plot_setup_pac(ax, max_lat=max_lat, lon_range=lon_range)
+            cps.append(plot_field_map(ax, field, levels=levels, cmap=cmap))
+            src.utils.plot_box(ax, lons=box_lons, lats=box_lats, c="k", lw=0.8)
+
+            ## column titles on the top row
+            if i == 0:
+                ax.set_title(title, fontsize=10)
+
+        ## colorbars: windows (diverging ticks if centered on 0), changes
+        if row["cmap"] == "cmo.balance":
+            ticks = symmetric_ticks(row["levels"])
+        else:
+            ticks = None
+        fig.colorbar(cps[0], ax=axs[i, :n_win], ticks=ticks, shrink=0.9)
+        fig.colorbar(
+            cps[n_win],
+            ax=axs[i, n_win:],
+            ticks=symmetric_ticks(row["change_levels"]),
+            shrink=0.9,
+        )
+
+        ## row label left of the first column
+        axs[i, 0].text(
+            -0.42,
+            0.5,
+            row["label"],
+            rotation=90,
+            va="center",
+            ha="center",
+            fontsize=9,
+            transform=axs[i, 0].transAxes,
+        )
+
+    ## latitude labels on the left; longitude labels on the bottom row
+    add_lat_labels(axs)
+    add_lon_labels(axs[-1])
+
+    ## save PDF and PNG
+    save_fig(fig, name, subdir=subdir, png=True)
+
+    return fig
