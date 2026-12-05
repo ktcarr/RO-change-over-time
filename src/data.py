@@ -359,23 +359,25 @@ def load_eofs(varnames):
     return forced, anom
 
 
-def load_region_avg(varname, region="34"):
+def load_region_avg(varname, region="34", total=False):
     """
-    CESM2 anomaly (ensemble mean removed) averaged over a Niño region,
-    reconstructed from the consolidated (EOF-compressed) fields.
+    CESM2 anomaly (ensemble mean removed) or total field averaged over a Niño
+    region, reconstructed from the consolidated (EOF-compressed) fields.
 
     Args:
         - varname (str): a variable in consolidated/anom.nc (e.g. "sst", "nhf"),
           a flux component (FLUX_VARNAMES), or a cloud fraction
           (CLOUD_VARNAMES); fluxes keep CESM's sign conventions (see load_F)
         - region (str): "3" (Niño 3), "34" (Niño 3.4), or "4" (Niño 4)
+        - total (bool): if False, the anomaly; if True, the total (ensemble
+          mean plus anomaly), as in load_window_field
 
     Returns:
         - x (xr.DataArray): region average, dims (member, time)
     """
 
-    ## EOF scores and patterns of the anomalies
-    _, anom = load_eofs([varname])
+    ## EOF scores and patterns of the ensemble mean and the anomalies
+    forced, anom = load_eofs([varname])
 
     ## function that averages a field over the region
     if region == "3":
@@ -387,14 +389,25 @@ def load_region_avg(varname, region="34"):
     else:
         raise ValueError(f"region must be '3', '34', or '4', not {region!r}")
 
-    ## region average, from the EOF scores
+    ## region average of the anomaly, from the EOF scores, dims (member, time)
     x = src.utils.reconstruct_wrapper(anom[[varname, f"{varname}_comp"]], fn=region_fn)
     x = x[varname]
+
+    ## the ensemble mean's region average (dims (time,)), if wanted
+    if total:
+        x_forced = src.utils.reconstruct_wrapper(
+            forced[[varname, f"{varname}_comp"]], fn=region_fn
+        )[varname]
+    else:
+        x_forced = 0.0
+
+    ## total or anomaly
+    x = x + x_forced
 
     return x
 
 
-def load_F(varname="nhf", region="34"):
+def load_F(varname="nhf", region="34", total=False):
     """
     Surface heat flux anomaly (ensemble mean removed) averaged over a Niño
     region, positive into the ocean.
@@ -407,15 +420,19 @@ def load_F(varname="nhf", region="34"):
           effect, fsns - fsnsc: the shortwave the clouds add, negative when they
           block sunlight)
         - region (str): "3", "34", or "4" (see load_region_avg)
+        - total (bool): if False, the anomaly; if True, the total (ensemble mean
+          plus anomaly; see load_region_avg)
 
     Returns:
-        - F (xr.DataArray): anomalies, W m^-2, dims (member, time)
+        - F (xr.DataArray): anomalies (or totals), W m^-2, dims (member, time)
     """
 
     ## the cloud effect is not stored: it is the all-sky minus the clear-sky
     ## shortwave (both positive into the ocean)
     if varname == "swcre":
-        F = load_F("fsns", region=region) - load_F("fsnsc", region=region)
+        F = load_F("fsns", region=region, total=total) - load_F(
+            "fsnsc", region=region, total=total
+        )
 
     else:
         ## sign that makes the flux positive into the ocean: CESM's FSNS and
@@ -429,7 +446,7 @@ def load_F(varname="nhf", region="34"):
             raise ValueError(f"unknown flux varname: {varname}")
 
         ## flux anomaly averaged over the region, positive into the ocean
-        F = sign * load_region_avg(varname, region=region)
+        F = sign * load_region_avg(varname, region=region, total=total)
 
     return F
 

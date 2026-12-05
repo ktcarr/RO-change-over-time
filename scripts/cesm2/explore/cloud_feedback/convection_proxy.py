@@ -497,7 +497,33 @@ def _(REMOVE_MEDIAN, SEASON, src, xr):
 
     ## correlation of mid and high cloud in each window
     n3_corr_MH = xr.corr(n3["M"], n3["H"], dim=["member", "time"])
-    return n3, n3_corr, n3_corr_MH, n3_stats
+
+    ## totals (ensemble mean plus anomaly) for the scatters, which then have one
+    ## floor at zero instead of one per calendar month: same units as above
+    _tot = xr.Dataset()
+    _tot["P"] = (
+        src.data.load_region_avg("pr", region="3", total=True)
+        * src.constants.SEC_PER_DAY
+    )
+    _tot["S"] = src.data.load_F("swcre", region="3", total=True)
+
+    ## cloud fractions (0-1) in %
+    for _v, _name in [("L", "cldlow"), ("M", "cldmed"), ("H", "cldhgh")]:
+        _tot[_v] = 100 * src.data.load_region_avg(_name, region="3", total=True)
+
+    ## the same windows and June-December samples as the anomalies
+    _tot = src.utils.get_windowed(
+        _tot, window_size=src.ro.WINDOW_SIZE, stride=src.ro.STRIDE
+    )
+    _tot = _tot.sel(year=slice(None, src.ro.LAST_YEAR)).load()
+    n3_tot = _tot.sel(time=_tot.time.dt.month.isin(SEASON))
+
+    ## C of the totals, with the anomalies' weights (std units; its zero is
+    ## where both clouds are zero)
+    n3_tot["C"] = (
+        n3_tot["M"] / n3_stats["sigma_M"] + n3_tot["H"] / n3_stats["sigma_H"]
+    ) / 2**0.5
+    return n3, n3_corr, n3_corr_MH, n3_stats, n3_tot
 
 
 @app.cell(hide_code=True)
@@ -734,17 +760,25 @@ def _(mo):
     mo.md(r"""
     ## Niño 3: precipitation against each cloud variable
 
-    Niño 3 precipitation anomaly against the Niño 3 high and mid cloud
-    anomalies (%) and $C$ (standard deviations), June-December samples of each
-    window, colored by $T$ (K); title: the correlation.
+    Niño 3 total precipitation (ensemble mean plus anomaly) against the Niño 3
+    total high and mid cloud (%) and $C$ of the totals (standard deviations,
+    the anomalies' weights), June-December samples of each window, colored by
+    the $T$ anomaly (K); title: the correlation of the plotted totals (it
+    includes the seasonal cycle, unlike the correlations of the anomalies
+    above). Totals have one lower bound (zero) for all calendar months;
+    anomalies centered on each month's mean had one per month.
     """)
     return
 
 
 @app.cell
-def _(T_scale, YEARS, data, n3, np, plt, src):
+def _(T_scale, YEARS, data, n3_tot, np, plt, src):
     ## columns: high, mid, C; rows: windows
-    _cols = [("H", "high cloud (%)"), ("M", "mid cloud (%)"), ("C", "C (std)")]
+    _cols = [
+        ("H", "high cloud total (%)"),
+        ("M", "mid cloud total (%)"),
+        ("C", "C total (std)"),
+    ]
     _fig, _axs = plt.subplots(
         len(YEARS),
         len(_cols),
@@ -754,7 +788,7 @@ def _(T_scale, YEARS, data, n3, np, plt, src):
     )
 
     ## T (K) on the same samples as the Niño 3 series
-    _T = (data["T_3"] * T_scale).sel(time=n3.time)
+    _T = (data["T_3"] * T_scale).sel(time=n3_tot.time)
 
     ## one panel per window and cloud variable
     for _i, _year in enumerate(YEARS):
@@ -762,11 +796,11 @@ def _(T_scale, YEARS, data, n3, np, plt, src):
             _ax = _axs[_i, _j]
 
             ## the window's samples, flattened
-            _x = n3[_v].sel(year=_year).values.ravel()
-            _y = n3["P"].sel(year=_year).values.ravel()
+            _x = n3_tot[_v].sel(year=_year).values.ravel()
+            _y = n3_tot["P"].sel(year=_year).values.ravel()
 
             ## T on the same samples, in the same order
-            _c = _T.sel(year=_year).transpose(*n3[_v].sel(year=_year).dims)
+            _c = _T.sel(year=_year).transpose(*n3_tot[_v].sel(year=_year).dims)
             _c = _c.values.ravel()
 
             ## scatter colored by T, rasterized (28,000 points)
@@ -789,7 +823,7 @@ def _(T_scale, YEARS, data, n3, np, plt, src):
             if _i == len(YEARS) - 1:
                 _ax.set_xlabel(_xlabel)
             if _j == 0:
-                _ax.set_ylabel("P (mm day$^{-1}$)")
+                _ax.set_ylabel("P total (mm day$^{-1}$)")
 
     ## one colorbar for T
     _fig.colorbar(_sc, ax=_axs, label="T (K)", shrink=0.6)
@@ -807,22 +841,23 @@ def _(mo):
     mo.md(r"""
     ## Niño 3: shortwave cloud effect against each cloud variable
 
-    The same samples and coloring as the precipitation scatter, with the Niño 3
-    surface shortwave cloud effect $S$ (W m$^{-2}$, negative where more cloud
-    shades the surface) in place of $P$, and low cloud added (the level that
-    matters most for shortwave); title: the correlation.
+    The same samples, totals and coloring as the precipitation scatter, with
+    the Niño 3 total surface shortwave cloud effect $S$ (W m$^{-2}$, negative
+    where more cloud shades the surface) in place of $P$, and low cloud added
+    (the level that matters most for shortwave); title: the correlation of the
+    plotted totals.
     """)
     return
 
 
 @app.cell
-def _(T_scale, YEARS, data, n3, np, plt, src):
+def _(T_scale, YEARS, data, n3_tot, np, plt, src):
     ## columns: low, mid, high, C; rows: windows
     _cols = [
-        ("L", "low cloud (%)"),
-        ("M", "mid cloud (%)"),
-        ("H", "high cloud (%)"),
-        ("C", "C (std)"),
+        ("L", "low cloud total (%)"),
+        ("M", "mid cloud total (%)"),
+        ("H", "high cloud total (%)"),
+        ("C", "C total (std)"),
     ]
     _fig, _axs = plt.subplots(
         len(YEARS),
@@ -833,7 +868,7 @@ def _(T_scale, YEARS, data, n3, np, plt, src):
     )
 
     ## T (K) on the same samples as the Niño 3 series
-    _T = (data["T_3"] * T_scale).sel(time=n3.time)
+    _T = (data["T_3"] * T_scale).sel(time=n3_tot.time)
 
     ## one panel per window and cloud variable
     for _i, _year in enumerate(YEARS):
@@ -841,11 +876,11 @@ def _(T_scale, YEARS, data, n3, np, plt, src):
             _ax = _axs[_i, _j]
 
             ## the window's samples, flattened
-            _x = n3[_v].sel(year=_year).values.ravel()
-            _y = n3["S"].sel(year=_year).values.ravel()
+            _x = n3_tot[_v].sel(year=_year).values.ravel()
+            _y = n3_tot["S"].sel(year=_year).values.ravel()
 
             ## T on the same samples, in the same order
-            _c = _T.sel(year=_year).transpose(*n3[_v].sel(year=_year).dims)
+            _c = _T.sel(year=_year).transpose(*n3_tot[_v].sel(year=_year).dims)
             _c = _c.values.ravel()
 
             ## scatter colored by T, rasterized (28,000 points)
@@ -868,7 +903,7 @@ def _(T_scale, YEARS, data, n3, np, plt, src):
             if _i == len(YEARS) - 1:
                 _ax.set_xlabel(_xlabel)
             if _j == 0:
-                _ax.set_ylabel("S (W m$^{-2}$)")
+                _ax.set_ylabel("S total (W m$^{-2}$)")
 
     ## one colorbar for T
     _fig.colorbar(_sc, ax=_axs, label="T (K)", shrink=0.6)

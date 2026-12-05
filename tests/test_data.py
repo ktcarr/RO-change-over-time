@@ -142,13 +142,14 @@ def test_load_F_clearsky_and_cloud_signs(monkeypatch):
     fake = dict(fsns=200.0, fsnsc=250.0)
 
     ## the stand-in replaces the EOF reconstruction
-    def fake_region_avg(varname, region="34"):
+    def fake_region_avg(varname, region="34", total=False):
         """
         Stand-in for src.data.load_region_avg: a constant flux.
 
         Args:
             - varname (str): "fsns" or "fsnsc"
             - region (str): ignored
+            - total (bool): ignored
 
         Returns:
             - x (xr.DataArray): the flux (W/m^2), dims (time,), length 1
@@ -276,6 +277,31 @@ def test_load_window_field_total_adds_forced():
             forced_window.values,
             atol=1e-12,
         )
+
+
+def test_load_region_avg_total_matches_window_field():
+    """
+    load_region_avg(total=True) is the anomaly plus the forced Niño 3 series:
+    in the 1870 window, it equals the Niño 3 average of load_window_field's
+    total field. Low cloud, 2 members; it checks how the forced part is added
+    and labelled, not other variables or regions. Needs DATA_FP (Casper, the
+    repo's envs).
+    """
+
+    ## Niño 3 average of the total gridded field, dims (year, member, time)
+    members = [0, 1]
+    field = src.data.load_window_field(["cldlow"], 1870, total=True, members=members)
+    nino3_field = src.utils.get_nino3(field["cldlow"])
+
+    ## total Niño 3 series of the whole record, then the same window
+    series = src.data.load_region_avg("cldlow", region="3", total=True)
+    windowed = src.utils.get_windowed(
+        series.sel(member=members), window_size=480, stride=120
+    )
+    expected = windowed.sel(year=[1870]).transpose("year", "member", "time")
+
+    ## same values (up to rounding) and the same labels
+    xr.testing.assert_allclose(nino3_field.load(), expected.load(), atol=1e-12)
 
 
 def test_load_window_field_rejects_short_window():
