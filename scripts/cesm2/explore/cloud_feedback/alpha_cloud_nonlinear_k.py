@@ -14,13 +14,16 @@ def _():
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    # $\alpha_\text{cloud}$ split with a nonlinear $k$ and no mid cloud (CESM2)
+    # $\alpha_\text{cloud}$ split with a nonlinear $k$ (CESM2)
 
     Issue #3 (cloud feedback analysis). Mid cloud is mostly explained by high
     cloud, and convexly (`mid_high_scatter.py`, `mid_nonlinear_removed.py`).
     Instead of removing high cloud from mid cloud, here mid cloud is dropped as
     a predictor and the cloud shortwave effect is regressed on a nonlinear
     function of low and high cloud only: the nonlinearity moves into $k$.
+    Since mid cloud tracks the shortwave better than high cloud (Decision, Dec
+    4, 2026, issue #3), a second quadratic model uses low and mid cloud, with the
+    high cloud mid cloud doesn't explain (High\*) as a linear extra.
 
     - **Anomalies** over Niño 3: cloud fractions $L$, $M$, $H$ (%), and swcre as a
       non-dimensional warming rate (yr$^{-1}$), each centered on its window's mean
@@ -29,13 +32,20 @@ def _(mo):
       in each window and calendar month, pooling members and years
       (`src.stats.regress_by_month`); every predictor is centered on its window
       and month's mean, so no intercept is needed:
-        - **linear, Mid\***: $L$, Mid\* ($M - bH$), $H$, as in `cloud_response.py`;
+        - **linear, L M High\***: $L$, $M$, High\* ($H - b'M$, $b'$ the slope of
+          high on mid cloud in each window and calendar month), as in
+          `cloud_response.py` (the same fit as the earlier $L$, Mid\*, $H$; only the
+          credit moves to mid cloud);
         - **linear, no mid**: $L$, $H$;
         - **quadratic, no mid**: $L, L^2, H, H^2$ and $LH$, so each layer's
           $k$ ($-\partial Q^* / \partial C$) is linear in $L$ and $H$;
-    - **Parts** of $-$swcre: low cloud, all terms in $L$ alone; mid cloud (Mid\*,
-      first model only); high cloud, all terms in $H$ alone; overlap, the $LH$
-      term (quadratic model only); residual, swcre minus the parts. Each part, as a
+        - **quadratic L, M + High\***: $L, L^2, M, M^2$ and $LM$, plus High\*
+          linear: mid cloud in place of high cloud (it tracks the shortwave
+          better, `alpha_cloud_convective.py`), and the high cloud left over.
+    - **Parts** of $-$swcre: low cloud, all terms in $L$ alone; mid cloud, all
+      terms in $M$ alone; high cloud, all terms in $H$ (or High\*) alone; overlap,
+      the $LH$ or $LM$ term (quadratic models only); residual, swcre minus the
+      parts. Each part, as a
       warming rate, is fitted on $T$ like $\alpha_\text{cloud}$
       (`src.ro.fit_alpha`); the parts add up to $\alpha_\text{cloud}$. Ensemble
       fits only.
@@ -79,7 +89,7 @@ def _():
     import src.plot
     import src.ro
 
-    ## regressions by window and calendar month (k, Mid*)
+    ## regressions by window and calendar month (k, High*)
     import src.stats
 
     ## older general utilities (windows, axis limits, vertical lines)
@@ -122,18 +132,19 @@ def _():
 
     ## the models: names and line colors
     MODELS = dict(
-        lin_mid="linear, Mid*",
+        lin_mid="linear, L M High*",
         lin_nomid="linear, no mid",
         quad="quadratic, no mid",
+        quad_m="quadratic L, M + High*",
     )
-    MODEL_COLORS = dict(lin_mid="k", lin_nomid="C0", quad="C1")
+    MODEL_COLORS = dict(lin_mid="k", lin_nomid="C0", quad="C1", quad_m="C2")
 
     ## the parts of alpha_cloud: names
     PARTS = dict(
         low="Low cloud",
-        mid="Mid* cloud",
-        high="High cloud",
-        overlap="Overlap (LH)",
+        mid="Mid cloud",
+        high="High (or High*) cloud",
+        overlap="Overlap (LH or LM)",
         resid="Residual",
     )
     return (
@@ -230,16 +241,16 @@ def _(cloud, src):
     ## shorthand for the three fractions (%), dims (member, year, time)
     _L, _M, _H = cloud["cldlow"], cloud["cldmed"], cloud["cldhgh"]
 
-    ## Mid*: mid minus its slope on high cloud times high cloud, as in
-    ## cloud_response.py
-    _mid_star, _ = src.stats.remove_regression_by_month(_M, _H)
+    ## High*: high minus its slope on mid cloud times mid cloud (b' for each
+    ## window and calendar month), as in cloud_response.py; centered like H and M
+    _high_star, _ = src.stats.remove_regression_by_month(_H, _M)
 
     ## each model's predictors: name -> (centered predictor, part it belongs to)
     predictors = dict()
 
-    ## linear with Mid*, as in cloud_response.py
+    ## linear with mid and High*, as in cloud_response.py
     predictors["lin_mid"] = dict(
-        L=(_L, "low"), Mstar=(_mid_star, "mid"), H=(_H, "high")
+        L=(_L, "low"), M=(_M, "mid"), Hstar=(_high_star, "high")
     )
 
     ## linear without mid cloud
@@ -254,6 +265,18 @@ def _(cloud, src):
         predictors["quad"][f"L{_j}"] = (center(_L**_j), "low")
         predictors["quad"][f"H{_j}"] = (center(_H**_j), "high")
     predictors["quad"]["LH"] = (center(_L * _H), "overlap")
+
+    ## quadratic in L and M, plus the LM interaction, and High* linear (k linear
+    ## in L and M)
+    predictors["quad_m"] = dict()
+    for _j in [1, 2]:
+        ## powers of each fraction, centered, as above
+        predictors["quad_m"][f"L{_j}"] = (center(_L**_j), "low")
+        predictors["quad_m"][f"M{_j}"] = (center(_M**_j), "mid")
+    predictors["quad_m"]["LM"] = (center(_L * _M), "overlap")
+
+    ## the high cloud not explained (linearly) by mid cloud
+    predictors["quad_m"]["Hstar"] = (_high_star, "high")
     return (predictors,)
 
 
@@ -507,7 +530,7 @@ def _(H_ML, MODELS, T_scale, YEARS, matplotlib, plt, recon, src, swcre):
     _fig, _axs = plt.subplots(
         len(MODELS),
         len(YEARS),
-        figsize=(7.5, 6.6),
+        figsize=(7.5, 8.6),
         sharex=True,
         sharey=True,
         layout="constrained",

@@ -41,9 +41,13 @@ def _(mo):
         - **quadratic, no mid**: $L$, $L^2$, $H$, $H^2$, $LH$ (section 10's
           working model);
         - **linear, L M H**: $L$, $M$, $H$ (section 4);
-        - **linear, L Mid\* H**: $L$, Mid\* $= M - bH$, $H$ (section 5), with $b$
-          the slope of $M$ on $H$ at the same point (or over Niño 3, for the
-          Niño 3 variant).
+        - **linear, L M High\***: $L$, $M$, High\* $= H - b'M$ (section 5), with
+          $b'$ the slope of $H$ on $M$ at the same point (or over Niño 3, for the
+          Niño 3 variant); the same fit as the earlier $L$, Mid\* $= M - bH$, $H$,
+          with mid cloud credited with the shading the two share;
+        - **quadratic L, M + High\***: $L$, $L^2$, $M$, $M^2$, $LM$, and High\*
+          linear (with the same $b'$): mid cloud in place of high cloud, since it
+          tracks the shortwave better (Decision, Dec 4, 2026, issue #3).
     - **Variants**, for where the coefficients $k$ are fitted:
         - **Niño 3**: on the Niño 3 averages, as in `cloud_feedback.md`
           (reproduces sections 5 and 10);
@@ -51,7 +55,8 @@ def _(mo):
           the samples of all of them (each point's own predictors);
         - **local**: one set of $k$ at each grid point.
     - **Parts** of $Q^*$ at each point: low cloud (terms in $L$ alone), mid cloud
-      ($M$ or Mid\*), high cloud (terms in $H$ alone), overlap ($LH$) and the
+      (terms in $M$ alone), high cloud (terms in $H$ or High\* alone), overlap
+      ($LH$ or $LM$) and the
       residual ($Q^*$ minus the sum of the others). Each part, averaged over
       Niño 3 (cos-latitude weights, as `src.utils.get_nino3`), is fitted on $T$
       like $\alpha_\text{cloud}$: the cubic fit of `src.ro.fit_alpha`, with
@@ -153,8 +158,9 @@ def _():
     ## the models and variants: names
     MODELS = dict(
         quad="quadratic, no mid",
+        quad_m="quadratic L, M + High*",
         lin_lmh="linear, L M H",
-        lin_mid="linear, L Mid* H",
+        lin_mid="linear, L M High*",
     )
     VARIANTS = dict(nino3="Niño 3", pooled="pooled", local="local")
 
@@ -164,10 +170,10 @@ def _():
         low="Low cloud",
         mid="Mid cloud",
         high="High cloud",
-        overlap="Overlap (LH)",
+        overlap="Overlap (LH or LM)",
         resid="Residual",
     )
-    PREDICTORS = ["L", "L2", "M", "Mstar", "H", "H2", "LH"]
+    PREDICTORS = ["L", "L2", "M", "M2", "H", "H2", "Hstar", "LH", "LM"]
 
     ## map changes are divided by the tropical warming between the windows: the
     ## forced mean SST over 30°S-30°N, all longitudes (as cloud_response_maps.py)
@@ -224,18 +230,28 @@ def _(NINO3_LATS, NINO3_LONS, PARTS, PREDICTORS, src):
         Args:
             - L, M, H (xr.DataArray): centered low, mid, high cloud (%), dims
               (s, ...) (e.g. a grid, or none for Niño 3 averages)
-            - model (str): "quad", "lin_lmh" or "lin_mid"
+            - model (str): "quad", "quad_m", "lin_lmh" or "lin_mid"
 
         Returns:
             - predictors (dict): name -> (xr.DataArray of the same dims as L,
               part name)
-            - b (xr.DataArray or None): for "lin_mid", the slope of M on H
-              (no intercept) at each point, dims (...); None otherwise
+            - b (xr.DataArray or None): for "lin_mid" and "quad_m", b', the
+              slope of H on M (no intercept) at each point, dims (...); None
+              otherwise
         """
 
-        ## the predictors of each model; b only for lin_mid
+        ## High* = H - b'M for the models that use it: b', the slope of H on M
+        ## at each point (no intercept: both centered)
+        if model in ["lin_mid", "quad_m"]:
+            b, _ = src.stats.regress_samples(M.expand_dims(predictor=["M"]), H)
+            b = b.sel(predictor="M", drop=True)
+            high_star = H - b * M
+        else:
+            b = None
+            high_star = None
+
+        ## the predictors of each model
         predictors = dict()
-        b = None
         if model == "quad":
             ## L, L^2, H, H^2, LH; powers and the product are centered again
             ## (powers of centered anomalies have a nonzero mean)
@@ -247,6 +263,19 @@ def _(NINO3_LATS, NINO3_LONS, PARTS, PREDICTORS, src):
             predictors["H2"] = (center_samples(H**2), "high")
             predictors["LH"] = (center_samples(L * H), "overlap")
 
+        elif model == "quad_m":
+            ## L, L^2, M, M^2, LM, centered again as above
+            predictors["L"] = (L, "low")
+            predictors["L2"] = (center_samples(L**2), "low")
+
+            ## mid cloud and its square, then the product
+            predictors["M"] = (M, "mid")
+            predictors["M2"] = (center_samples(M**2), "mid")
+            predictors["LM"] = (center_samples(L * M), "overlap")
+
+            ## the high cloud mid cloud doesn't explain, linear
+            predictors["Hstar"] = (high_star, "high")
+
         elif model == "lin_lmh":
             ## the three fractions
             predictors["L"] = (L, "low")
@@ -254,14 +283,10 @@ def _(NINO3_LATS, NINO3_LONS, PARTS, PREDICTORS, src):
             predictors["H"] = (H, "high")
 
         elif model == "lin_mid":
-            ## slope of M on H at each point (no intercept: both centered)
-            b, _ = src.stats.regress_samples(H.expand_dims(predictor=["H"]), M)
-            b = b.sel(predictor="H", drop=True)
-
-            ## Mid*: mid cloud minus its high-cloud part
+            ## low and mid cloud, and High*: high cloud minus its mid-cloud part
             predictors["L"] = (L, "low")
-            predictors["Mstar"] = (M - b * H, "mid")
-            predictors["H"] = (H, "high")
+            predictors["M"] = (M, "mid")
+            predictors["Hstar"] = (high_star, "high")
 
         else:
             raise ValueError(f"unknown model: {model}")
@@ -372,7 +397,7 @@ def _(
 
         Returns:
             - out (xr.Dataset): maps of the local variant (alpha of Q* and of
-              each part, R^2, k, VIF of L M H, b of Mid*) and Niño 3 results of
+              each part, R^2, k, VIF of L M H, b' of High*) and Niño 3 results of
               every variant (alpha of the averaged parts, R^2, k); see the
               variable names
         """
@@ -417,7 +442,7 @@ def _(
             res["r2_map"].append(r2)
             res["k_map"].append(k)
 
-            ## local b of Mid* (NaN map for the other models)
+            ## local b' of High* (NaN map for the other models)
             if b is None:
                 res["b_map"].append(xr.full_like(r2, np.nan))
             else:
@@ -442,7 +467,7 @@ def _(
             r2_fit["local"] = nino3_avg(r2)
             k_n3["local"] = nino3_avg(k)
 
-            ## pooled: one fit for all Niño 3 points (local Mid* slope b)
+            ## pooled: one fit for all Niño 3 points (local High* slope b')
             _pred_box = dict()
             for _n, (_x, _part) in pred.items():
                 _pred_box[_n] = (_x.sel(box), _part)
@@ -712,7 +737,7 @@ def _(CHANGES, MODELS, PARTS, VARIANTS, fits, np, plt, season_mean, src):
     _fig, _axs = plt.subplots(
         2 * len(MODELS),
         len(_titles),
-        figsize=(11, 10),
+        figsize=(11, 13),
         sharey="row",
         layout="constrained",
     )
@@ -767,12 +792,14 @@ def _(CHANGES, MODELS, PARTS, VARIANTS, fits, np, plt, season_mean, src):
                 else:
                     _ax.set_xticklabels([])
 
-                ## column titles on the top row
-                if _row == 0:
-                    _ax.set_title(_titles[_p])
-
             ## row label: model and coefficient
             _axs[_row, 0].set_ylabel(MODELS[_model] + "\n" + _coefs[_param], fontsize=9)
+
+    ## column titles on each column's first visible panel (the top model may
+    ## lack a part)
+    for _c, _p in enumerate(_titles):
+        _visible = [_ax for _ax in _axs[:, _c] if _ax.get_visible()]
+        _visible[0].set_title(_titles[_p])
 
     ## legend (variants) in the residual panel of the first row
     _axs[0, -1].legend(fontsize=8)
@@ -807,7 +834,7 @@ def _(MODELS, VARIANTS, YEARS, fits, np, plt, season_mean, src):
 
     ## one panel per model
     _fig, _axs = plt.subplots(
-        1, len(MODELS), figsize=(8, 2.6), sharey=True, layout="constrained"
+        1, len(MODELS), figsize=(10.5, 2.6), sharey=True, layout="constrained"
     )
     for _i, _model in enumerate(MODELS):
         _ax = _axs[_i]
@@ -849,8 +876,8 @@ def _(mo):
     2010 and 2080 windows, then the changes 1870 → 2010 and 2010 → 2080
     divided by the tropical warming between the windows (forced 30°S-30°N mean
     SST, as `cloud_response_maps.py`). June-December means. The linear L M H
-    and L Mid\* H models span the same predictors at each point (Mid\* is
-    $M - bH$ with that point's $b$), so their $R^2$, residual and low-cloud
+    and L M High\* models span the same predictors at each point (High\* is
+    $H - b'M$ with that point's $b'$), so their $R^2$, residual and low-cloud
     part are identical; only the split between mid and high cloud differs.
     $k$ in W m$^{-2}$ %$^{-1}$ (squares and the product: W m$^{-2}$ %$^{-2}$);
     $\alpha$ of each point's $Q^*$ fitted on the Niño 3 $T$.
@@ -970,15 +997,15 @@ def _(maps, np, plot_map_rows):
 
 @app.cell
 def _(maps, np, plot_map_rows):
-    ## linear models: k of each cloud level (L M H), and of Mid* and high
-    ## cloud with Mid*
+    ## linear models: k of each cloud level (L M H), and of mid cloud and High*
+    ## with High*
     _rows = []
     for _key, _label in [
         ("k_lin_lmh_L", r"$k_L$ (L M H)"),
         ("k_lin_lmh_M", r"$k_M$ (L M H)"),
         ("k_lin_lmh_H", r"$k_H$ (L M H)"),
-        ("k_lin_mid_Mstar", r"$k_{Mid*}$ (L Mid* H)"),
-        ("k_lin_mid_H", r"$k_H$ (L Mid* H)"),
+        ("k_lin_mid_M", r"$k_M$ (L M High*)"),
+        ("k_lin_mid_Hstar", r"$k_{High*}$ (L M High*)"),
     ]:
         _rows.append(
             dict(
@@ -1019,12 +1046,45 @@ def _(maps, np, plot_map_rows):
 
 @app.cell
 def _(maps, np, plot_map_rows):
+    ## quadratic L, M model: linear and curvature coefficients, and High*'s k
+    _rows = []
+    for _key, _label, _lev, _chg in [
+        ("k_quad_m_L", r"$k_L$", 5.5, 0.55),
+        ("k_quad_m_L2", r"$k_{LL}$", 0.11, 0.022),
+        ("k_quad_m_M", r"$k_M$", 2.2, 0.22),
+        ("k_quad_m_M2", r"$k_{MM}$", 0.055, 0.011),
+        ("k_quad_m_LM", r"$k_{LM}$", 0.055, 0.011),
+        ("k_quad_m_Hstar", r"$k_{High*}$", 2.2, 0.22),
+    ]:
+        ## same colorbar style as the quadratic L, H map
+        _rows.append(
+            dict(
+                label=_label,
+                data=maps[_key],
+                levels=np.linspace(-_lev, _lev, 12),
+                change_levels=np.linspace(-_chg, _chg, 12),
+                cmap="cmo.balance",
+            )
+        )
+    plot_map_rows(_rows, "alpha_cloud_local_maps_quad_m")
+    return
+
+
+@app.cell
+def _(maps, np, plot_map_rows):
     ## fraction of Q* explained, the largest VIF, and the residual's asymmetry
     plot_map_rows(
         [
             dict(
                 label=r"$R^2$ (quadratic)",
                 data=maps["r2_quad"],
+                levels=np.linspace(0.5, 1, 11),
+                change_levels=np.linspace(-0.11, 0.11, 12),
+                cmap="cmo.amp",
+            ),
+            dict(
+                label=r"$R^2$ (quad. L, M)",
+                data=maps["r2_quad_m"],
                 levels=np.linspace(0.5, 1, 11),
                 change_levels=np.linspace(-0.11, 0.11, 12),
                 cmap="cmo.amp",
@@ -1046,6 +1106,13 @@ def _(maps, np, plot_map_rows):
             dict(
                 label="residual $\\alpha_2$ (quadratic)\n(K$^{-1}$ yr$^{-1}$)",
                 data=maps["resid_alpha2_quad"],
+                levels=np.linspace(-0.11, 0.11, 12),
+                change_levels=np.linspace(-0.055, 0.055, 12),
+                cmap="cmo.balance",
+            ),
+            dict(
+                label="residual $\\alpha_2$ (quad. L, M)\n(K$^{-1}$ yr$^{-1}$)",
+                data=maps["resid_alpha2_quad_m"],
                 levels=np.linspace(-0.11, 0.11, 12),
                 change_levels=np.linspace(-0.055, 0.055, 12),
                 cmap="cmo.balance",
