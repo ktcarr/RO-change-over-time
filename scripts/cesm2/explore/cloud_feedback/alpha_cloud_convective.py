@@ -180,8 +180,13 @@ def _():
     ## map extent: the whole domain of the consolidated data
     LON_RANGE = (101, 299)
     MAX_LAT = 29
+
+    ## change maps' color range: this fraction (per K of tropical warming) of
+    ## the row's window range, the same in every row, so rows compare
+    CHANGE_FRAC = 0.2
     return (
         CHANGES,
+        CHANGE_FRAC,
         CLOUD_VARS,
         EXTRA,
         H_ML,
@@ -1002,6 +1007,8 @@ def _(mo):
     tropical warming between the windows. June-December means. $k$ in W m$^{-2}$
     per % (or per standard deviation for $C$, $D$; squares and products: per
     unit squared); residual $\alpha_2$ in K$^{-1}$ yr$^{-1}$.
+    The change maps' color range is `CHANGE_FRAC` (per K) times the windows'
+    outer level, so it is the same fraction of the windows' range in every row.
     """)
     return
 
@@ -1022,6 +1029,7 @@ def _(CHANGES, TROP_LAT, src):
 @app.cell
 def _(
     CHANGES,
+    CHANGE_FRAC,
     LON_RANGE,
     MAX_LAT,
     NINO3_LATS,
@@ -1030,9 +1038,8 @@ def _(
     YEARS,
     np,
     src,
-    xr,
 ):
-    def plot_map_rows(rows, name, row_height=1.2):
+    def plot_map_rows(rows, name, row_height=0.85):
         """
         This script's map grid: src.plot.plot_map_rows with its windows,
         changes, tropical warming, Niño 3 box and map extent.
@@ -1065,9 +1072,9 @@ def _(
     def auto_levels(x, q=0.98):
         """
         Diverging contour levels from a field's spread: 11 bins (zero white)
-        over plus or minus about the q-quantile of |x|. The levels are odd
-        multiples of h = a / 11, with h rounded to 1 significant digit, so
-        the colorbar ticks (3h, 7h, 11h) are round numbers.
+        over plus or minus the q-quantile of |x|, rounded to the nearest
+        "nice" number: 1, 1.5, 2, 2.5, 3, 4, ..., 10 times a power of 10
+        (e.g. 0.77 -> 0.8, 8.8 -> 9, 15 -> 15).
 
         Args:
             - x (xr.DataArray): field (any dims)
@@ -1080,37 +1087,54 @@ def _(
         ## outer level from the field's spread
         a = float(np.nanquantile(np.abs(x.values), q))
 
-        ## half bin width h rounded to 1 significant digit; outer level 11 h
-        h = float(f"{a / 11:.1g}")
-        a = 11 * h
+        ## its power of 10 and mantissa (1 <= m < 10)
+        p = 10 ** np.floor(np.log10(a))
+        m = a / p
+
+        ## nearest nice mantissa (3 significant digits, for clean labels)
+        nice = np.array([1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9, 10])
+        a = float(f"{nice[np.argmin(np.abs(nice - m))] * p:.3g}")
 
         ## 11 bins
         levels = np.linspace(-a, a, 12)
 
         return levels
 
-    def change_field(x):
+    def map_row(label, x, levels, cmap="cmo.balance"):
         """
-        The changes of a map per K of tropical warming, stacked, for setting
-        the change levels.
+        One row of the map grid. The change maps' range is CHANGE_FRAC (per K)
+        times the windows' outer level, so it is the same fraction of the
+        windows' range in every row; colorbars labelled at their ends only.
 
         Args:
+            - label (str): row label
             - x (xr.DataArray): map, dims (year, latitude, longitude)
+            - levels (np.ndarray): the windows' contour levels
+            - cmap (str): the windows' colormap
 
         Returns:
-            - d (xr.DataArray): dims (change, latitude, longitude)
+            - row (dict): for plot_map_rows
         """
 
-        ## each change, per K
-        d_list = []
-        for late, early in CHANGES:
-            d = (x.sel(year=late) - x.sel(year=early)) / WARMING[(late, early)]
-            d_list.append(d)
-        d = xr.concat(d_list, dim="change")
+        ## change range: a fixed fraction of the windows' outer level (3
+        ## significant digits, so the tick labels are clean)
+        a = max(abs(levels[0]), abs(levels[-1]))
+        c = float(f"{CHANGE_FRAC * a:.3g}")
 
-        return d
+        ## the row, with ticks at the colorbar ends
+        row = dict(
+            label=label,
+            data=x,
+            levels=levels,
+            change_levels=np.linspace(-c, c, 12),
+            cmap=cmap,
+            ticks=[levels[0], levels[-1]],
+            change_ticks=[-c, c],
+        )
 
-    return auto_levels, change_field, plot_map_rows
+        return row
+
+    return auto_levels, map_row, plot_map_rows
 
 
 @app.cell
@@ -1135,7 +1159,7 @@ def _(K_TO_WM2, MODELS, fits, np, season_mean):
 
 
 @app.cell
-def _(auto_levels, change_field, maps, plot_map_rows, predictor_label):
+def _(auto_levels, map_row, maps, plot_map_rows, predictor_label):
     def k_rows(model, slots):
         """
         Map rows of one model's coefficients, with levels from their spread.
@@ -1152,15 +1176,9 @@ def _(auto_levels, change_field, maps, plot_map_rows, predictor_label):
         rows = []
         for slot in slots:
             x = maps[f"k_{model}_{slot}"]
-            rows.append(
-                dict(
-                    label="$k$ " + predictor_label(model, slot),
-                    data=x,
-                    levels=auto_levels(x),
-                    change_levels=auto_levels(change_field(x)),
-                    cmap="cmo.balance",
-                )
-            )
+            label = "$k$ " + predictor_label(model, slot)
+            ## wide range (99.5th percentile of |k|), so few points saturate
+            rows.append(map_row(label, x, auto_levels(x, q=0.995)))
 
         return rows
 
@@ -1179,38 +1197,24 @@ def _(auto_levels, change_field, maps, plot_map_rows, predictor_label):
 
 
 @app.cell
-def _(MODELS, auto_levels, change_field, maps, np, plot_map_rows):
+def _(MODELS, auto_levels, map_row, maps, np, plot_map_rows):
     ## R^2 and residual alpha_2 of the three quadratic models of interest
     _models = ["quad_LH", "quad_LC_D", "quad_LM_H"]
     _rows = []
     for _m in _models:
+        _label = r"$R^2$" + "\n" + MODELS[_m]
         _rows.append(
-            dict(
-                label=r"$R^2$" + "\n" + MODELS[_m],
-                data=maps[f"r2_{_m}"],
-                levels=np.linspace(0, 1, 11),
-                change_levels=np.linspace(-0.11, 0.11, 12),
-                cmap="cmo.amp",
-            )
+            map_row(_label, maps[f"r2_{_m}"], np.linspace(0, 1, 11), "cmo.amp")
         )
 
     ## residual alpha_2: shared levels from the reference model (quad L, H),
     ## so the three rows compare directly
-    _ref = maps["resid_alpha2_quad_LH"]
-    _levels = auto_levels(_ref)
-    _change_levels = auto_levels(change_field(_ref))
+    _levels = auto_levels(maps["resid_alpha2_quad_LH"])
 
     ## one row per model
     for _m in _models:
-        _rows.append(
-            dict(
-                label="resid. " + r"$\alpha_2$" + "\n" + MODELS[_m],
-                data=maps[f"resid_alpha2_{_m}"],
-                levels=_levels,
-                change_levels=_change_levels,
-                cmap="cmo.balance",
-            )
-        )
+        _label = "resid. " + r"$\alpha_2$" + "\n" + MODELS[_m]
+        _rows.append(map_row(_label, maps[f"resid_alpha2_{_m}"], _levels))
 
     ## the map grid
     plot_map_rows(_rows, "alpha_cloud_convective_maps_r2")

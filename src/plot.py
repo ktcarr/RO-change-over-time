@@ -649,7 +649,8 @@ def plot_map_rows(
           and colorbar unit), "data" (xr.DataArray, dims (year, latitude,
           longitude)), "levels" (np.ndarray, windows), "change_levels"
           (np.ndarray, changes, an odd number of bins), "cmap" (str, windows'
-          colormap)
+          colormap); optional "ticks" and "change_ticks" (list of float,
+          colorbar ticks; default every other level, mirrored about zero)
         - name (str): figure file name
         - years (list of int): windows, one column each
         - changes (list of tuple): (later window, earlier window), one column
@@ -710,18 +711,24 @@ def plot_map_rows(
             if i == 0:
                 ax.set_title(title, fontsize=10)
 
-        ## colorbars: windows (diverging ticks if centered on 0), changes
-        if row["cmap"] == "cmo.balance":
+        ## windows' colorbar ticks: the row's own, else diverging ticks if
+        ## centered on 0
+        if "ticks" in row:
+            ticks = row["ticks"]
+        elif row["cmap"] == "cmo.balance":
             ticks = symmetric_ticks(row["levels"])
         else:
             ticks = None
+
+        ## changes' colorbar ticks: the row's own, else diverging ticks
+        if "change_ticks" in row:
+            change_ticks = row["change_ticks"]
+        else:
+            change_ticks = symmetric_ticks(row["change_levels"])
+
+        ## colorbars: windows, changes
         fig.colorbar(cps[0], ax=axs[i, :n_win], ticks=ticks, shrink=0.9)
-        fig.colorbar(
-            cps[n_win],
-            ax=axs[i, n_win:],
-            ticks=symmetric_ticks(row["change_levels"]),
-            shrink=0.9,
-        )
+        fig.colorbar(cps[n_win], ax=axs[i, n_win:], ticks=change_ticks, shrink=0.9)
 
         ## row label left of the first column
         axs[i, 0].text(
