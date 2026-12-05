@@ -779,3 +779,147 @@ def get_common_mode(M, H, dims):
     )
 
     return C, D, stats
+
+
+def center_samples(x, sample_dim="s"):
+    """
+    Remove the mean over the samples (e.g. the members and years of one window
+    and calendar month), separately for every value of the other dims (e.g. at
+    each grid point).
+
+    Args:
+        - x (xr.DataArray): dims (sample_dim, ...)
+        - sample_dim (str): dim of the samples
+
+    Returns:
+        - x_c (xr.DataArray): x minus its mean over sample_dim, same dims
+    """
+
+    ## mean over the samples, removed
+    x_c = x - x.mean(sample_dim)
+
+    return x_c
+
+
+def get_cubic_pinv(T, sample_dim="s", params=("T1", "T2", "T3")):
+    """
+    Pseudo-inverse of the predictors T, T^2, T^3 of the cubic fit without
+    intercept (as src.ro.fit_alpha), for one set of samples (e.g. one window and
+    calendar month). Applied to any x on the same samples, it gives x's cubic
+    fit coefficients, at every point at once (the predictors are the same).
+
+    Args:
+        - T (xr.DataArray): T on the samples, dims (sample_dim,)
+        - sample_dim (str): dim of the samples
+        - params (tuple of str): labels of the coefficients (src.ro.R_PARAMS;
+          not imported, since src.ro imports this module)
+
+    Returns:
+        - P (xr.DataArray): dims (param, sample_dim); xr.dot(P, x,
+          dim=sample_dim) gives the coefficients of x
+    """
+
+    ## predictors T, T^2, T^3, dims (sample, param)
+    powers = []
+    for i in range(1, len(params) + 1):
+        powers.append(T.values**i)
+    X = np.stack(powers, axis=-1)
+
+    ## pseudo-inverse, dims (param, sample), labelled like T
+    P = xr.DataArray(
+        np.linalg.pinv(X),
+        coords={"param": list(params), sample_dim: T[sample_dim].values},
+        dims=["param", sample_dim],
+    )
+
+    return P
+
+
+def split_parts(
+    predictors,
+    y,
+    part_names,
+    predictor_names,
+    pooled=False,
+    sample_dim="s",
+    grid_dims=("latitude", "longitude"),
+):
+    """
+    Regress -y on a model's predictors (least squares without intercept, data
+    centered over the samples) and split y into parts: each part is the sum of
+    its predictors' terms, y = -sum_j k_j X_j + residual. Used for the cloud
+    shortwave effect Q* and cloud fraction predictors, where k > 0 means
+    shortwave blocked per unit of cloud.
+
+    Args:
+        - predictors (dict): name -> (xr.DataArray, part name); the arrays have
+          y's dims, (sample_dim, ...) (e.g. a grid, or none for region averages)
+        - y (xr.DataArray): response, centered over sample_dim, dims
+          (sample_dim, ...)
+        - part_names (list of str): every part label of the output, in order;
+          "resid" (y minus the other parts) is added if missing; a label no
+          predictor has gets NaN
+        - predictor_names (list of str): every predictor label of the output
+          (e.g. those of all models compared), NaN where this model has none
+        - pooled (bool): if True, one set of coefficients for all points (the
+          samples of every grid point pooled); if False, one set per point
+        - sample_dim (str): dim of the samples
+        - grid_dims (tuple of str): dims pooled with the samples if pooled
+
+    Returns:
+        - parts (xr.DataArray): y's parts, dims (part, sample_dim, ...), part as
+          part_names; they add up to y
+        - k (xr.DataArray): coefficients (units of y per unit of predictor),
+          dims (..., predictor) without the grid dims if pooled; predictor as
+          predictor_names
+        - r2 (xr.DataArray): fraction of y's sum of squares the regression
+          explains, dims (...) (none if pooled)
+    """
+
+    ## the predictors' arrays, in the dict's order
+    names = list(predictors)
+    X_list = []
+    for name in names:
+        X_list.append(predictors[name][0])
+
+    ## stacked, dims (predictor, sample, ...), labelled by name
+    X = xr.concat(X_list, dim="predictor").assign_coords(predictor=names)
+
+    ## regression of -y: on all points' samples at once, or point by point
+    if pooled:
+        ## pool each point's samples into one sample dim "sp"
+        X_s = X.stack(sp=[sample_dim, *grid_dims])
+        y_s = y.stack(sp=[sample_dim, *grid_dims])
+
+        ## one regression over all of them
+        k, r2 = regress_samples(X_s, -y_s, sample_dim="sp")
+    else:
+        ## one regression per point
+        k, r2 = regress_samples(X, -y, sample_dim=sample_dim)
+
+    ## each predictor's term k_j X_j (y = minus the sum of the terms)
+    terms = -(X * k)
+
+    ## sum the terms of each part
+    parts = xr.Dataset()
+    for name in names:
+        part = predictors[name][1]
+        if part in parts:
+            parts[part] = parts[part] + terms.sel(predictor=name, drop=True)
+        else:
+            parts[part] = terms.sel(predictor=name, drop=True)
+
+    ## residual: y minus the sum of the parts
+    recon = parts.to_dataarray(dim="part").sum("part")
+    parts["resid"] = y - recon
+
+    ## the residual label, if the caller's list lacks it
+    labels = list(part_names)
+    if "resid" not in labels:
+        labels.append("resid")
+
+    ## every part and predictor label, NaN where the model has none
+    parts = parts.to_dataarray(dim="part").reindex(part=labels)
+    k = k.reindex(predictor=list(predictor_names))
+
+    return parts, k, r2

@@ -213,23 +213,9 @@ def _(mo):
 
 
 @app.cell
-def _(NINO3_LATS, NINO3_LONS, PARTS, PREDICTORS, np, src, xr):
-    def center_samples(x):
-        """
-        Remove the mean over the samples (members and years of one window and
-        calendar month), separately at each point.
-
-        Args:
-            - x (xr.DataArray): dims (s, ...)
-
-        Returns:
-            - x_c (xr.DataArray): x minus its mean over s, same dims
-        """
-
-        ## mean over the samples
-        x_c = x - x.mean("s")
-
-        return x_c
+def _(NINO3_LATS, NINO3_LONS, PARTS, PREDICTORS, src):
+    ## remove the mean over the samples at each point (src.stats)
+    center_samples = src.stats.center_samples
 
     def get_predictors(L, M, H, model):
         """
@@ -284,7 +270,8 @@ def _(NINO3_LATS, NINO3_LONS, PARTS, PREDICTORS, np, src, xr):
 
     def split_parts(predictors, Q, pooled):
         """
-        Regress -Q* on a model's predictors and split Q* into parts.
+        Regress -Q* on a model's predictors and split Q* into parts
+        (src.stats.split_parts with this script's part and predictor labels).
 
         Args:
             - predictors (dict): from get_predictors
@@ -303,77 +290,15 @@ def _(NINO3_LATS, NINO3_LONS, PARTS, PREDICTORS, np, src, xr):
               (...) (none if pooled)
         """
 
-        ## predictors stacked, dims (predictor, s, ...)
-        names = list(predictors)
-        X_list = []
-        for name in names:
-            X_list.append(predictors[name][0])
-
-        ## labelled by predictor name
-        X = xr.concat(X_list, dim="predictor").assign_coords(predictor=names)
-
-        ## regression of -Q*: on all points' samples at once, or point by point
-        if pooled:
-            ## pool each point's samples into one sample dim "sp"
-            grid_dims = ["latitude", "longitude"]
-            X_s = X.stack(sp=["s", *grid_dims])
-            Q_s = Q.stack(sp=["s", *grid_dims])
-
-            ## one regression over all of them
-            k, r2 = src.stats.regress_samples(X_s, -Q_s, sample_dim="sp")
-        else:
-            ## one regression per point
-            k, r2 = src.stats.regress_samples(X, -Q)
-
-        ## each predictor's term k_j X_j (Q* = minus the sum of the terms)
-        terms = -(X * k)
-
-        ## sum the terms of each part
-        parts = xr.Dataset()
-        for name in names:
-            part = predictors[name][1]
-            if part in parts:
-                parts[part] = parts[part] + terms.sel(predictor=name, drop=True)
-            else:
-                parts[part] = terms.sel(predictor=name, drop=True)
-
-        ## residual: Q* minus the sum of the parts
-        recon = parts.to_dataarray(dim="part").sum("part")
-        parts["resid"] = Q - recon
-
-        ## every part and predictor label, NaN where the model has none
-        parts = parts.to_dataarray(dim="part").reindex(part=list(PARTS))
-        k = k.reindex(predictor=PREDICTORS)
+        ## the shared regression and split, with this script's labels
+        parts, k, r2 = src.stats.split_parts(
+            predictors, Q, list(PARTS), PREDICTORS, pooled=pooled
+        )
 
         return parts, k, r2
 
-    def get_cubic_pinv(T_m):
-        """
-        Pseudo-inverse of the cubic fit's predictors T, T^2, T^3, as in
-        src.ro.fit_alpha, for one window and calendar month.
-
-        Args:
-            - T_m (xr.DataArray): non-dimensional T, dims (s,)
-
-        Returns:
-            - P (xr.DataArray): dims (param, s), param as src.ro.R_PARAMS; P x
-              gives the cubic fit's coefficients of any x on the samples s
-        """
-
-        ## predictors T, T^2, T^3, dims (s, param)
-        powers = []
-        for i in range(1, 4):
-            powers.append(T_m.values**i)
-        X = np.stack(powers, axis=-1)
-
-        ## pseudo-inverse, dims (param, s), labelled like T_m
-        P = xr.DataArray(
-            np.linalg.pinv(X),
-            coords=dict(param=src.ro.R_PARAMS, s=T_m.s.values),
-            dims=["param", "s"],
-        )
-
-        return P
+    ## pseudo-inverse of the cubic fit on T (src.stats; params as src.ro.R_PARAMS)
+    get_cubic_pinv = src.stats.get_cubic_pinv
 
     def nino3_avg(x):
         """

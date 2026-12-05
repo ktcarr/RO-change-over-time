@@ -648,3 +648,97 @@ def test_get_common_mode():
 
     ## shared signal and noise of equal variance: r is about 1/2
     np.testing.assert_allclose(stats["corr"], 0.5, atol=0.05)
+
+
+def test_center_samples():
+    """The centered field has zero mean over the samples at every point."""
+
+    ## synthetic response with a nonzero mean
+    _, y, _ = make_point_data(noise=1.0)
+    y = y + 5.0
+
+    ## centered: zero mean at each point, the same anomalies
+    y_c = src.stats.center_samples(y)
+    np.testing.assert_allclose(y_c.mean("s"), 0.0, atol=1e-12)
+    np.testing.assert_allclose(y_c - y, -y.mean("s").broadcast_like(y))
+
+
+def test_get_cubic_pinv_recovers_cubic():
+    """
+    The pseudo-inverse recovers the coefficients of an exact cubic without
+    intercept, and matches numpy's least squares on a noisy one.
+    """
+
+    ## T on 500 samples
+    rng = np.random.default_rng(1)
+    T = xr.DataArray(rng.standard_normal(500), dims="s", coords=dict(s=np.arange(500)))
+
+    ## pseudo-inverse and an exact cubic
+    P = src.stats.get_cubic_pinv(T)
+    y = 2.0 * T - 0.5 * T**2 + 0.1 * T**3
+
+    ## its coefficients are recovered
+    coef = xr.dot(P, y, dim="s")
+    np.testing.assert_allclose(coef.sel(param=["T1", "T2", "T3"]), [2.0, -0.5, 0.1])
+
+    ## noisy cubic, and numpy's least squares on the same predictors
+    y_noisy = y + rng.standard_normal(500)
+    X = np.stack([T.values, T.values**2, T.values**3], axis=-1)
+
+    ## same coefficients
+    expected = np.linalg.lstsq(X, y_noisy.values, rcond=None)[0]
+    np.testing.assert_allclose(xr.dot(P, y_noisy, dim="s"), expected)
+
+
+def test_split_parts_adds_up_and_recovers_k():
+    """
+    split_parts: the parts add up to y; with no noise, each point's k equals
+    minus the true coefficient (it regresses -y), the residual is zero, and a
+    part made of two predictors is the sum of their terms; labels the model
+    lacks are NaN. The pooled variant: one k for all points (here exact only for
+    the coefficients that don't vary with longitude).
+    """
+
+    ## exact data: y = k_a a - b + 0.5 c, k_a varying with longitude
+    X, y, k_a = make_point_data(noise=0.0)
+
+    ## predictors: "a" alone in part "one", "b" and "c" together in part "two"
+    predictors = dict(
+        a=(X.sel(predictor="a", drop=True), "one"),
+        b=(X.sel(predictor="b", drop=True), "two"),
+        c=(X.sel(predictor="c", drop=True), "two"),
+    )
+    parts, k, r2 = src.stats.split_parts(
+        predictors, y, ["one", "two", "three"], ["a", "b", "c", "d"]
+    )
+
+    ## the parts add up to y (NaN part skipped), residual zero, R^2 one
+    np.testing.assert_allclose(parts.sum("part", skipna=True), y, atol=1e-10)
+    np.testing.assert_allclose(parts.sel(part="resid"), 0.0, atol=1e-10)
+    np.testing.assert_allclose(r2, 1.0, atol=1e-12)
+
+    ## k of -y: minus the true coefficients
+    np.testing.assert_allclose(
+        k.sel(predictor="a"), -k_a.broadcast_like(k.sel(predictor="a"))
+    )
+    np.testing.assert_allclose(k.sel(predictor="b"), 1.0, atol=1e-10)
+
+    ## labels the model lacks are NaN
+    assert bool(k.sel(predictor="d").isnull().all())
+    assert bool(parts.sel(part="three").isnull().all())
+
+    ## part "two" is the sum of the b and c terms
+    expected_two = -(
+        k.sel(predictor="b") * predictors["b"][0]
+        + k.sel(predictor="c") * predictors["c"][0]
+    )
+    ## in the parts' dim order
+    expected_two = expected_two.transpose(*parts.sel(part="two").dims)
+    np.testing.assert_allclose(parts.sel(part="two"), expected_two, atol=1e-10)
+
+    ## pooled: one k, no grid dims; the parts still add up to y
+    parts_p, k_p, _ = src.stats.split_parts(
+        predictors, y, ["one", "two"], ["a", "b", "c"], pooled=True
+    )
+    assert k_p.dims == ("predictor",)
+    np.testing.assert_allclose(parts_p.sum("part"), y, atol=1e-10)
