@@ -123,6 +123,9 @@ def _(src):
     ## years marked on the time axis, and the year marked with a line
     XTICKS = [1870, 2010, 2080]
     XLINES = [2010]
+
+    ## calendar months of the June-December mean (the RO's growth season)
+    SEASON = [6, 7, 8, 9, 10, 11, 12]
     return (
         CASES,
         COLORS,
@@ -132,6 +135,7 @@ def _(src):
         N_SIGMA,
         QUANTILES,
         REMOVE_MEDIAN,
+        SEASON,
         XLINES,
         XTICKS,
         YEARS,
@@ -351,6 +355,90 @@ def _(
     src.plot.save_fig(
         _fig,
         "sw_clearsky_cloud_over_time_coefs",
+        subdir="cloud_feedback/figs",
+        png=True,
+    )
+    _fig
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Over time: coefficients, June-December mean
+
+    As above, with each coefficient averaged over the June-December fits instead of
+    all 12 calendar months (the season in which ENSO grows).
+    """)
+    return
+
+
+@app.cell
+def _(
+    FLUX_TYPES,
+    LABELS,
+    QUANTILES,
+    SEASON,
+    T_scale,
+    XLINES,
+    XTICKS,
+    alpha,
+    alpha_member,
+    plt,
+    src,
+):
+    ## rows: linear and quadratic coefficients, with their row labels
+    _params = dict(
+        T1=r"Lin. $\alpha$ (yr$^{-1}$)", T2=r"Quad. $\alpha$ (K$^{-1}$ yr$^{-1}$)"
+    )
+
+    ## factors to dimensional units: alpha_2 multiplies T / T_scale, so dividing by
+    ## T_scale (K) makes it per kelvin
+    _factors = dict(T1=1.0, T2=1.0 / T_scale)
+
+    ## one row per coefficient, one column per flux
+    _fig, _axs = plt.subplots(2, 3, figsize=(7.5, 4.5), layout="constrained")
+    for _i, _param in enumerate(_params):
+        for _j, _flux_type in enumerate(FLUX_TYPES):
+            _ax = _axs[_i, _j]
+
+            ## June-December mean of the monthly coefficient, dims (year,)
+            _alpha = alpha[_flux_type].sel(param=_param, cycle=SEASON)
+            _x = _factors[_param] * _alpha.mean("cycle")
+            _ax.plot(_x.year, _x, c="k")
+
+            ## spread over single-member fits of the same, dims (member, year)
+            _alpha_member = alpha_member[_flux_type].sel(param=_param, cycle=SEASON)
+            src.plot.plot_member_range(
+                _ax, _factors[_param] * _alpha_member.mean("cycle"), "k", QUANTILES
+            )
+
+            ## zero line
+            _ax.axhline(0, ls="--", c="k", lw=0.8)
+
+            ## column titles on the top row
+            if _i == 0:
+                _ax.set_title(LABELS[_flux_type])
+
+            ## y-tick labels only on the left column (each row shares its y-axis)
+            if _j > 0:
+                _ax.tick_params(labelleft=False)
+
+        ## same y-limits within a row (the two coefficients have different units)
+        src.utils.set_lims(_axs[_i])
+
+        ## row label
+        _axs[_i, 0].set_ylabel(_params[_param])
+
+    ## year ticks and the 2010 line; no year labels on the top row
+    src.utils.add_vticks(_axs.ravel(), xticks=XTICKS, xlines=XLINES)
+    for _ax in _axs[0]:
+        _ax.tick_params(labelbottom=False)
+
+    ## save
+    src.plot.save_fig(
+        _fig,
+        "sw_clearsky_cloud_over_time_coefs_jun-dec",
         subdir="cloud_feedback/figs",
         png=True,
     )
