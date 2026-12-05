@@ -241,7 +241,7 @@ def plot_field_map(ax, data, levels, cmap="cmo.balance", extend="both"):
     return cp
 
 
-def add_lat_labels(axs, ylocs=(-20, 0, 20)):
+def add_lat_labels(axs, ylocs=(-20, 0, 20), fontsize=None):
     """
     Label latitudes on the left of a column of maps.
 
@@ -249,6 +249,8 @@ def add_lat_labels(axs, ylocs=(-20, 0, 20)):
         - axs (np.ndarray of GeoAxes): maps, shape (nrows, ncols); only the first
           column is labeled
         - ylocs (tuple of float): latitudes to label
+        - fontsize (float or None): label size (points); None: matplotlib's
+          default
 
     Returns:
         - None
@@ -270,16 +272,24 @@ def add_lat_labels(axs, ylocs=(-20, 0, 20)):
         gl.right_labels = False
         gl.bottom_labels = False
 
+        ## label size, if given
+        if fontsize is None:
+            pass
+        else:
+            gl.ylabel_style = dict(size=fontsize)
+
     return
 
 
-def add_lon_labels(axs, xlocs=(150, -170, -120, -80)):
+def add_lon_labels(axs, xlocs=(150, -170, -120, -80), fontsize=None):
     """
     Label longitudes below a row of maps.
 
     Args:
         - axs (np.ndarray of GeoAxes): maps in a row (1-D)
         - xlocs (tuple of float): longitudes to label (degrees east, -180 to 180)
+        - fontsize (float or None): label size (points); None: matplotlib's
+          default
 
     Returns:
         - None
@@ -300,6 +310,12 @@ def add_lon_labels(axs, xlocs=(150, -170, -120, -80)):
         gl.top_labels = False
         gl.left_labels = False
         gl.right_labels = False
+
+        ## label size, if given
+        if fontsize is None:
+            pass
+        else:
+            gl.xlabel_style = dict(size=fontsize)
 
     return
 
