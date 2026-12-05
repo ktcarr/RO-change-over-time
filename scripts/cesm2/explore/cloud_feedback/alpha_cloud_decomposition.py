@@ -13,7 +13,8 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     # α_cloud split into low, mid and high cloud contributions (CESM2)
 
     Issue #3 (cloud feedback analysis). The cloud part of ENSO's shortwave feedback
@@ -62,15 +63,18 @@ def _(mo):
     `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_over_time_levels.pdf`,
     `SAVE_FP/cloud_feedback/figs/alpha_cloud_decomposition_by_month.pdf` (and
     `.png`).
-    """)
+    """
+    )
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Imports
-    """)
+    """
+    )
     return
 
 
@@ -102,9 +106,11 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Settings
-    """)
+    """
+    )
     return
 
 
@@ -152,11 +158,15 @@ def _(src):
     ## years marked on the time axis, and the year marked with a line
     XTICKS = [1870, 2010, 2080]
     XLINES = [2010]
+
+    ## quantiles of the spread over single-member fits (as in sw_clearsky_cloud.py)
+    QUANTILES = [0.1, 0.9]
     return (
         COLORS,
         H_ML,
         LABELS,
         PARTS_BY_MONTH,
+        QUANTILES,
         REF_YEAR,
         REMOVE_MEDIAN,
         SEASONS,
@@ -168,9 +178,11 @@ def _(src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Load and prepare the data
-    """)
+    """
+    )
     return
 
 
@@ -210,9 +222,11 @@ def _(REMOVE_MEDIAN, src, xr):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Regression and the parts of swcre
-    """)
+    """
+    )
     return
 
 
@@ -261,13 +275,15 @@ def _(REF_YEAR, obs, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Fit each part on T
 
     As for $\alpha_\text{cloud}$: the warming rate of the mixed layer,
     non-dimensional (divided by $T_\text{scale}$), fitted with `fit_alpha` (positive
     damps $T$). The sum of the parts should equal the total to rounding error.
-    """)
+    """
+    )
     return
 
 
@@ -276,7 +292,7 @@ def _(H_ML, T_scale, data, np, parts, parts_ref, src, xr):
     ## label the 12 fits by calendar month (1-12)
     cycle = xr.DataArray(np.arange(1, 13), dims="cycle")
 
-    def fit_part(F):
+    def fit_part(F, by_member=False):
         """
         Feedback coefficients of one part of the cloud shortwave effect, as for
         alpha_cloud.
@@ -284,17 +300,24 @@ def _(H_ML, T_scale, data, np, parts, parts_ref, src, xr):
         Args:
             - F (xr.DataArray): flux (W m^-2, positive into the ocean), dims
               (member, year, time)
+            - by_member (bool): if True, fit each member alone (40 years per
+              window) instead of pooling the members
 
         Returns:
             - alpha (xr.DataArray): alpha_1 (yr^-1), alpha_2 (K^-1 yr^-1), alpha_3
-              (K^-2 yr^-1), dims (year, cycle, param)
+              (K^-2 yr^-1), dims (year, cycle, param), with a leading member dim
+              if by_member
         """
 
         ## non-dimensional warming rate of the mixed layer, as in load_ro_flux_data
         Q = src.data.flux_to_tendency(F, H=H_ML) / T_scale
 
-        ## cubic fit on non-dimensional T (minus the coefficients)
-        alpha = src.ro.fit_alpha(data["T_3"], Q, cycle=cycle)
+        ## cubic fit on non-dimensional T (minus the coefficients), pooled or per
+        ## member
+        if by_member:
+            alpha = src.ro.fit_alpha_by_member(data["T_3"], Q.load(), cycle=cycle)
+        else:
+            alpha = src.ro.fit_alpha(data["T_3"], Q, cycle=cycle)
 
         ## per kelvin: divide the n-th power's coefficient by T_scale^(n-1)
         scale = xr.DataArray(
@@ -319,12 +342,13 @@ def _(H_ML, T_scale, data, np, parts, parts_ref, src, xr):
     ## check: reconstruction plus residual is the total
     _err = abs(alpha["recon"] + alpha["resid"] - alpha["total"]).max()
     print("max |reconstruction + residual - total|:", float(_err))
-    return alpha, alpha_ref
+    return alpha, alpha_ref, fit_part
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     ## Over time
 
     Two figures: the total, the reconstruction (low + mid + high) and the residual;
@@ -332,7 +356,8 @@ def _(mo):
     averaged over the calendar months of each season (columns), as the **change
     since the 1870 window**. Solid: the parts; dashed: with $k$ held at 1870 (which
     start from the same value, so also from 0).
-    """)
+    """
+    )
     return
 
 
@@ -340,6 +365,7 @@ def _(mo):
 def _(
     COLORS,
     LABELS,
+    QUANTILES,
     REF_YEAR,
     SEASONS,
     XLINES,
@@ -349,7 +375,7 @@ def _(
     plt,
     src,
 ):
-    def plot_change(names, names_ref):
+    def plot_change(names, names_ref, alpha_member=None):
         """
         Change since the reference window of some parts of alpha_cloud, over time,
         for each season.
@@ -358,6 +384,10 @@ def _(
             - names (list of str): parts to draw solid (keys of alpha)
             - names_ref (list of str): parts to also draw dashed, with k held at
               the reference window (keys of alpha_ref)
+            - alpha_member (xr.Dataset or None): fits to each member alone of
+              some parts, dims (member, year, cycle, param); each is drawn as
+              thin dashed quantile lines (QUANTILES) in its part's color, minus
+              the ensemble fit's reference value. None: no member ranges
 
         Returns:
             - fig (matplotlib Figure): 2 rows (linear, quadratic) x 1 column per
@@ -409,6 +439,22 @@ def _(
                 for name in names_ref:
                     dx = get_change(alpha_ref[name], param, months)
                     ax.plot(dx.year, dx, c=COLORS[name], ls="--", lw=1)
+
+                ## spread over single-member fits, minus the ensemble fit's value
+                ## in the reference window, so it is centered like the solid line
+                if alpha_member is None:
+                    pass
+                else:
+                    for name in alpha_member:
+                        ## the ensemble fit's seasonal mean in the reference window
+                        x_ref = alpha[name].sel(param=param, cycle=months)
+                        x_ref = x_ref.mean("cycle").sel(year=REF_YEAR)
+
+                        ## each member's seasonal mean, dims (member, year), minus it
+                        x_member = alpha_member[name].sel(param=param, cycle=months)
+                        src.plot.plot_member_range(
+                            ax, x_member.mean("cycle") - x_ref, COLORS[name], QUANTILES
+                        )
 
                 ## zero line; season as the column title
                 ax.axhline(0, ls="-", c="gray", lw=0.5, zorder=0.1)
@@ -480,12 +526,53 @@ def _(plot_change, src):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
+    ## Over time, with the spread over members
+
+    The first figure again, without the fixed-$k$ curve, and with the spread of
+    $\alpha_\text{cloud}$ over single-member fits (thin dashed: 10th-90th
+    percentiles of the same fit to each member alone, 40 years per window, minus
+    the ensemble fit's 1870 value). This compares the residual with the sampling
+    noise of a single 40-year record.
+    """
+    )
+    return
+
+
+@app.cell
+def _(fit_part, parts, xr):
+    ## alpha_cloud fitted to each member alone, dims (member, year, cycle, param)
+    alpha_member = xr.Dataset(dict(total=fit_part(parts["total"], by_member=True)))
+    return (alpha_member,)
+
+
+@app.cell
+def _(alpha_member, plot_change, src):
+    ## total, reconstruction and residual, with alpha_cloud's member spread
+    _fig = plot_change(["total", "recon", "resid"], [], alpha_member=alpha_member)
+
+    ## save PDF and PNG
+    src.plot.save_fig(
+        _fig,
+        "alpha_cloud_decomposition_over_time_members",
+        subdir="cloud_feedback/figs",
+        png=True,
+    )
+    _fig
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(
+        r"""
     ## By calendar month
 
     Linear (top) and quadratic (bottom) coefficients by calendar month, in three
     windows (columns).
-    """)
+    """
+    )
     return
 
 
