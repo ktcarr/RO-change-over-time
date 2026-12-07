@@ -658,6 +658,10 @@ def get_mld(kind="constant", H_mean=50, ref_year=1870):
         if kind == "seasonal":
             ## the reference cycle, repeated every year of the record
             H = H_clim.sel(month=H_forced["time"].dt.month).drop_vars("month")
+
+            ## keep only the time coordinate: the reference window's scalar
+            ## "year" would clash when the fluxes are cut into windows
+            H = H.drop_vars([c for c in H.coords if c != "time"])
             H = scale * H
 
         elif kind == "time":
