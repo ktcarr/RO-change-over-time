@@ -149,16 +149,16 @@ def get_model(taus=1, ac_order=3, is_forward=False):
     return model
 
 
-def load_ro_data(t_var="T_3", remove_median=True, h_by_month=True):
+def load_ro_data(t_var="T_3", remove_median=True, h_by_month=True, h_by_window=False):
     """
     Windowed, non-dimensional T and h_hat for fitting the RO.
 
     Steps (as in explore/RO-change-over-time_NL.py): load the indices (ensemble mean
     removed); fill the one missing h value (January 1850, one member) with 0;
     divide T by the standard deviation of T_3 and h by that of h_w; cut into
-    windows; remove h's linear dependence on T (pooling all windows, and
-    separately for each calendar month, or not); and remove each window's median
-    (or mean) for each calendar month.
+    windows; remove h's linear dependence on T (pooling all windows or
+    separately for each window, and separately for each calendar month or not);
+    and remove each window's median (or mean) for each calendar month.
 
     Args:
         - t_var (str): SST index for T, from Th_anom.nc ("T_3", "T_34", ...)
@@ -167,6 +167,9 @@ def load_ro_data(t_var="T_3", remove_median=True, h_by_month=True):
           state); if False, remove the mean
         - h_by_month (bool): if True, regress h on T separately for each calendar
           month (12 coefficients); if False, use one coefficient for all months
+        - h_by_window (bool): if True, regress h on T separately for each window
+          (pooling members and times), so the coefficient can follow changes in
+          ENSO's structure; if False, pool all windows (one fit for the record)
 
     Returns:
         - data (xr.Dataset): t_var and "h_hat", dims (member, year, time),
@@ -193,16 +196,22 @@ def load_ro_data(t_var="T_3", remove_median=True, h_by_month=True):
     data = src.utils.get_windowed(data, window_size=WINDOW_SIZE, stride=STRIDE)
     data = data.sel(year=slice(None, LAST_YEAR))
 
+    ## dimensions pooled in the regression of h on T: leaving "year" out gives
+    ## one coefficient per window (the regression broadcasts over it)
+    if h_by_window:
+        reg_dims = ["time", "member"]
+    else:
+        reg_dims = ["time", "member", "year"]
+
     ## h without its linear dependence on T: one regression per calendar month,
-    ## or one for all months, pooling members, times and windows
-    all_dims = ["time", "member", "year"]
+    ## or one for all months
     if h_by_month:
         data["h_hat"] = src.utils.remove_sst_dependence_v2(
-            Th=data, h_var="h", T_var=t_var, dims=all_dims
+            Th=data, h_var="h", T_var=t_var, dims=reg_dims
         )
     else:
         data["h_hat"] = src.utils.remove_sst_dependence_core(
-            h=data["h"], T=data[t_var], dims=all_dims
+            h=data["h"], T=data[t_var], dims=reg_dims
         )
 
     ## each window's median or mean for each calendar month (over members, times)

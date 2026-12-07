@@ -9,6 +9,9 @@ Settings:
       for each calendar month (src.ro.load_ro_data, load_ro_flux_data)
     - h_by_month (bool): regress h on T for each calendar month (True) or once
       for all months (False) to get h_hat (src.ro.load_ro_data)
+    - h_by_window (bool): fit the regression of h on T separately in each
+      window (True), or once pooling all windows (False); ENSO's spatial
+      structure, and with it the h-T coupling, changes over time
     - fit_constant (bool): fit a constant in each equation (fit_matrix)
     - flat_constant (bool): no seasonal cycle on the constant
     - flat_nonlinear (bool): no seasonal cycle on the nonlinear terms
@@ -61,6 +64,7 @@ PUBLISHED = dict(
     alpha_split=False,
     mld="constant",
     sw_penetration=False,
+    h_by_window=False,
 )
 
 
@@ -83,6 +87,7 @@ BASE = dict(
     alpha_split=False,
     mld="constant",
     sw_penetration=False,
+    h_by_window=False,
 )
 
 
@@ -156,6 +161,13 @@ CASES = dict(
     ## flat constant can't balance month by month; does a seasonal one fix the
     ## late-century phase of skewness by calendar month?
     ac1_cseas=dict(ROUND2, ac_order=1, flat_constant=False),
+    ## h_hat fitted in each window (Dec 7, 2026; #12): as ac1, with the
+    ## regression of h on T in each window (one coefficient, or one per
+    ## calendar month). Pooled over all windows, its coefficient (0.48) misses
+    ## the late rise (0.56 by 2080), and one coefficient for all months leaves
+    ## about half of T in autumn h_hat (coefficient 0.8-1.0 in Sep-Nov)
+    ac1_hwin=dict(ROUND2, ac_order=1, h_by_window=True),
+    ac1_hwin_month=dict(ROUND2, ac_order=1, h_by_window=True, h_by_month=True),
 )
 
 
@@ -180,4 +192,5 @@ GROUPS = dict(
         "ac1_mld_time_pen",
     ],
     cseas=["ac1", "ac1_cseas"],
+    hwin=["ac1", "ac1_hwin", "ac1_hwin_month"],
 )

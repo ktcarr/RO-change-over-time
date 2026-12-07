@@ -75,7 +75,10 @@ with open(f"{out_dir}/config.json", "w") as f:
 
 ## CESM2 data, centered and with h_hat as in this case
 data, T_scale = src.ro.load_ro_data(
-    t_var="T_3", remove_median=case["remove_median"], h_by_month=case["h_by_month"]
+    t_var="T_3",
+    remove_median=case["remove_median"],
+    h_by_month=case["h_by_month"],
+    h_by_window=case["h_by_window"],
 )
 
 ## save the data, with T_scale to convert T back to K
