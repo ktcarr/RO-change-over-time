@@ -212,6 +212,34 @@ Range of the effects in 2080 across the six cases:
   skewness, about half or less of the late drop comes from the fluxes, and little of it
   from shortwave.
 
+### Do the effects add up to the control's change?
+
+![decomposition, warm and cold](../../results/ro_sensitivity/robustness_decomp.png)
+
+![decomposition, variance and skewness](../../results/ro_sensitivity/robustness_decomp_var_skew.png)
+
+*As in the paper's RO-experiments figure: the effects of the noise, R, F1, and F2 and ε
+(each control minus experiment), their sum, and the control's change since 1870. Top
+figure: warm and cold contributions (K²); bottom: total variance (K²) and skewness. One
+line per case (ac1_alphaT left out: these experiments are the same as ac1's). Values read
+off the figures.*
+
+- **The sum matches the control's change** for warm, cold and the variance in every
+  case, until about 2060; by 2080 the variance's sum is about 0.2 K² below the control's
+  change. So the interactions between the parts are small, as in the paper.
+- **Why the variance peaks later (about 2020–2030) than R's effect (about 2000–2010):**
+  after 2010 the effects of the noise and F1 keep growing (+0.2 to +0.5 K² by 2080) and
+  hold the variance up while R's effect falls.
+- **Warm follows R. Cold rises through R until 2010; after that R's effect on cold falls
+  and the noise and F1 (+0.1 to +0.3 K² each) keep La Niña growing.** F1's effect on
+  cold is largest in ac1 (+0.28 K²), part of its La Niña overshoot.
+- **F2 and ε matter little** (|Δ| ≲ 0.1 K²).
+- **Skewness is almost all R:** R's effect is −0.31 to −0.35 of the sum's −0.32 to −0.39;
+  the noise, F1, and F2 and ε each change it by less than about 0.05. The control's
+  change is larger (−0.43 to −0.49), so about 0.1 of the late drop comes from
+  interactions between the parts. All cases agree, the published one only falling later
+  (after about 2020).
+
 ## Robust and not robust
 
 **Robust** (same sign and timing in all six cases):
