@@ -286,130 +286,6 @@ def get_lag_corrs(x, year):
     return corrs
 
 
-def get_skew(x, T_scale):
-    """
-    Skewness of DJF T for each member (or copy) in each window.
-
-    Args:
-        - x (xr.Dataset): CESM2 data or RO simulations with T_3
-        - T_scale (float): standard deviation of T_3 (K)
-
-    Returns:
-        - skew (xr.DataArray): skewness, dims (member, year)
-    """
-
-    ## DJF means in K, then their skewness over time
-    T_djf = T_scale * src.data.get_djf(x["T_3"])
-    skew = xr.apply_ufunc(
-        scipy.stats.skew, T_djf, input_core_dims=[["time"]], kwargs={"axis": -1}
-    )
-
-    return skew
-
-
-def plot_effects(effects, rows):
-    """
-    Each experiment's effect over time (one column per experiment), one row per
-    statistic, one line per case.
-
-    Args:
-        - effects (dict of dict of xr.Dataset): effects (from get_effects), by
-          case tag, then experiment
-        - rows (dict): statistic (variable of the effects) -> y-axis label
-
-    Returns:
-        - fig (matplotlib Figure)
-    """
-
-    ## rows: statistics; columns: experiments; one y-axis per row
-    fig, axs = plt.subplots(
-        len(rows),
-        len(EXPERIMENTS),
-        figsize=(16, 4.5),
-        sharex=True,
-        sharey="row",
-        layout="constrained",
-    )
-    for j, (name, label) in enumerate(EXPERIMENTS.items()):
-        for i, stat in enumerate(rows):
-            ax = axs[i, j]
-
-            ## one line per case
-            for tag, (case_label, color) in CASES.items():
-                e = effects[tag][name][stat]
-                ax.plot(e["year"], e, c=color, label=case_label)
-
-            ## zero line and 2010 marker
-            ax.axhline(0, c="gray", lw=0.5)
-            ax.axvline(2010, c="gray", lw=0.5, ls=":")
-
-        ## titles
-        axs[0, j].set_title(f"effect of {label}", fontsize=10)
-
-    ## row labels and one legend
-    for i, ylabel in enumerate(rows.values()):
-        axs[i, 0].set_ylabel(ylabel)
-    fig.legend(
-        *axs[0, 0].get_legend_handles_labels(), loc="outside lower center", ncols=6
-    )
-
-    return fig
-
-
-def get_effects(case_dir, sims_ctrl, T_scale):
-    """
-    Effects of the experiments on the warm, cold and total contributions to
-    the variance, and on the skewness of DJF T.
-
-    Args:
-        - case_dir (str): the case's cache folder
-        - sims_ctrl (xr.Dataset): the control's simulations
-        - T_scale (float): standard deviation of T_3 (K)
-
-    Returns:
-        - effects (dict of xr.Dataset): by experiment (EXPERIMENTS and
-          EXTRA_EXPERIMENTS), "warm", "cold", "total" (K^2) and "skew",
-          control minus experiment, mean over the copies that diverged in
-          neither, dims (year,); and "ctrl": the control's change since the
-          first window (mean over the copies that didn't diverge)
-    """
-
-    ## the control's contributions, skewness and diverged copies, dims
-    ## (member, year)
-    contrib_ctrl = src.ro.get_contributions(sims_ctrl, T_scale)
-    contrib_ctrl["skew"] = get_skew(sims_ctrl, T_scale)
-    diverged_ctrl = src.ro.get_diverged(sims_ctrl)
-
-    ## each experiment: control minus experiment, mean over the copies that
-    ## diverged in neither
-    effects = {}
-    for name in list(EXPERIMENTS) + EXTRA_EXPERIMENTS:
-        ## the experiment's contributions and skewness
-        sims = xr.open_dataset(f"{case_dir}/sims_{name}.nc")
-        contrib = src.ro.get_contributions(sims, T_scale)
-        contrib["skew"] = get_skew(sims, T_scale)
-
-        ## the difference, averaged without copies diverged in either run
-        diverged = diverged_ctrl | src.ro.get_diverged(sims)
-        effect = src.ro.mean_over_copies(contrib_ctrl - contrib, diverged)
-        effects[name] = effect[["warm", "cold", "total", "skew"]]
-
-        ## report any diverged copies
-        n_diverged = int(diverged.sum())
-        if n_diverged > 0:
-            print(f"  {name}: left out {n_diverged} diverged (copy, window) pairs")
-        else:
-            pass
-
-    ## the control's change since the first window, for comparison with the
-    ## sum of the effects
-    ctrl = src.ro.mean_over_copies(contrib_ctrl, diverged_ctrl)
-    ctrl = ctrl[["warm", "cold", "total", "skew"]]
-    effects["ctrl"] = ctrl - ctrl.isel(year=0)
-
-    return effects
-
-
 def plot_decomp(effects, rows):
     """
     The effects of the parts of the RO (DECOMP_PARTS), their sum, and the
@@ -598,18 +474,12 @@ def compute_summary(x, T_scale, case_dir=None):
     if case_dir is None:
         pass
     else:
-        ## effects by experiment (and the control's change, "ctrl")
-        effects = get_effects(case_dir, x, T_scale)
-        names = list(effects)
-        for stat in ["warm", "cold", "total", "skew"]:
-            ## stack the experiments along a new dimension
-            rows = []
-            for name in names:
-                rows.append(effects[name][stat])
-
-            ## labeled by experiment name
-            stacked = xr.concat(rows, dim="experiment")
-            summary[f"effect_{stat}"] = stacked.assign_coords(experiment=names)
+        ## effects by experiment (and the control's change, "ctrl"), stacked
+        ## along an "experiment" dimension
+        effects = src.ro.get_effects(
+            case_dir, x, T_scale, list(EXPERIMENTS) + EXTRA_EXPERIMENTS
+        )
+        summary = summary.merge(src.ro.effects_to_dataset(effects))
 
     return summary
 
@@ -652,12 +522,7 @@ def unpack_summary(summary):
 
     ## effects by experiment, if the summary has them
     if "experiment" in summary.dims:
-        effects = {}
-        for name in summary["experiment"].values:
-            effect = xr.Dataset()
-            for stat in ["warm", "cold", "total", "skew"]:
-                effect[stat] = summary[f"effect_{stat}"].sel(experiment=name)
-            effects[str(name)] = effect.drop_vars("experiment")
+        effects = src.ro.effects_from_dataset(summary)
     else:
         effects = None
 
@@ -782,9 +647,13 @@ src.plot.save_fig(fig, "robustness_control_change", subdir="ro_sensitivity", png
 
 ## figure 2: effects over time, on the warm and cold contributions; then on the
 ## total variance and the skewness (which vary less between settings)
-fig = plot_effects(effects, dict(warm="on warm (K$^2$)", cold="on cold (K$^2$)"))
+fig = src.plot.plot_effects_over_time(
+    effects, CASES, EXPERIMENTS, dict(warm="on warm (K$^2$)", cold="on cold (K$^2$)")
+)
 src.plot.save_fig(fig, "robustness_effects", subdir="ro_sensitivity", png=True)
-fig = plot_effects(effects, dict(total="on variance (K$^2$)", skew="on skewness"))
+fig = src.plot.plot_effects_over_time(
+    effects, CASES, EXPERIMENTS, dict(total="on variance (K$^2$)", skew="on skewness")
+)
 src.plot.save_fig(fig, "robustness_effects_var_skew", subdir="ro_sensitivity", png=True)
 
 ## figure 2b: the paper's decomposition (noise, R, F1, F2 and eps, their sum,

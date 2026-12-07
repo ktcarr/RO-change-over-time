@@ -17,6 +17,7 @@ Pacific thermocline index h_w.
 import warnings
 
 import numpy as np
+import scipy.stats
 import xarray as xr
 
 ## the RO model (Sen Zhao's XRO, modified), and its noise estimate, from ~/ro_tools
@@ -572,6 +573,146 @@ def mean_over_copies(x, diverged):
     x_mean = x.where(~diverged).mean("member")
 
     return x_mean
+
+
+## the statistics of an experiment's effect (get_effects): warm, cold and total
+## contributions to the variance of DJF T (K^2), and the skewness of DJF T
+EFFECT_STATS = ["warm", "cold", "total", "skew"]
+
+
+def get_djf_skew(x, T_scale, t_var="T_3"):
+    """
+    Skewness of DJF T for each member (or simulated copy) in each window, from
+    its 39 full DJF seasons. The moment estimator (scipy.stats.skew) is biased
+    toward zero at this sample size, by about 15% (docs/reports/ro_robustness.md).
+
+    Args:
+        - x (xr.Dataset): CESM2 data or RO simulations with t_var, dims
+          (member, year, time) in any order
+        - T_scale (float): standard deviation of T (K)
+        - t_var (str): name of the T variable
+
+    Returns:
+        - skew (xr.DataArray): skewness, dims (member, year)
+    """
+
+    ## DJF means in K, dims (member, year, time)
+    T_djf = T_scale * src.data.get_djf(x[t_var])
+
+    ## their skewness over time
+    skew = xr.apply_ufunc(
+        scipy.stats.skew, T_djf, input_core_dims=[["time"]], kwargs={"axis": -1}
+    )
+
+    return skew
+
+
+def get_effects(case_dir, sims_ctrl, T_scale, experiments):
+    """
+    Effects of a case's experiments (each fixes part of the RO at its first
+    window's value, simulate_case.py) on the warm, cold and total contributions
+    to the variance of DJF T and on its skewness, over time.
+
+    Args:
+        - case_dir (str): the case's folder, with sims_<experiment>.nc
+        - sims_ctrl (xr.Dataset): the control's simulations
+        - T_scale (float): standard deviation of T_3 (K)
+        - experiments (list of str): experiment names
+
+    Returns:
+        - effects (dict of xr.Dataset): by experiment, EFFECT_STATS (K^2, and
+          skewness), control minus experiment, mean over the copies that
+          diverged in neither, dims (year,); and "ctrl": the control's change
+          since the first window (mean over the copies that didn't diverge)
+    """
+
+    ## the control's contributions, skewness and diverged copies, dims
+    ## (member, year)
+    contrib_ctrl = get_contributions(sims_ctrl, T_scale)
+    contrib_ctrl["skew"] = get_djf_skew(sims_ctrl, T_scale)
+    diverged_ctrl = get_diverged(sims_ctrl)
+
+    ## each experiment: control minus experiment, mean over the copies that
+    ## diverged in neither
+    effects = {}
+    for name in experiments:
+        ## the experiment's contributions and skewness
+        sims = xr.open_dataset(f"{case_dir}/sims_{name}.nc")
+        contrib = get_contributions(sims, T_scale)
+        contrib["skew"] = get_djf_skew(sims, T_scale)
+
+        ## the difference, averaged without copies diverged in either run
+        diverged = diverged_ctrl | get_diverged(sims)
+        effect = mean_over_copies(contrib_ctrl - contrib, diverged)
+        effects[name] = effect[EFFECT_STATS]
+
+        ## report any diverged copies
+        n_diverged = int(diverged.sum())
+        if n_diverged > 0:
+            print(f"  {name}: left out {n_diverged} diverged (copy, window) pairs")
+        else:
+            pass
+
+    ## the control's change since the first window, for comparison with the
+    ## sum of the effects
+    ctrl = mean_over_copies(contrib_ctrl, diverged_ctrl)
+    ctrl = ctrl[EFFECT_STATS]
+    effects["ctrl"] = ctrl - ctrl.isel(year=0)
+
+    return effects
+
+
+def effects_to_dataset(effects):
+    """
+    Stack effects (from get_effects) into one dataset, e.g. to cache them.
+
+    Args:
+        - effects (dict of xr.Dataset): by experiment (and "ctrl"), EFFECT_STATS
+          with dims (year,)
+
+    Returns:
+        - ds (xr.Dataset): "effect_<stat>" for each of EFFECT_STATS, dims
+          (experiment, year)
+    """
+
+    ## one variable per statistic, the experiments along a new dimension
+    names = list(effects)
+    ds = xr.Dataset()
+    for stat in EFFECT_STATS:
+        rows = []
+        for name in names:
+            rows.append(effects[name][stat])
+
+        ## labeled by experiment name
+        stacked = xr.concat(rows, dim="experiment")
+        ds[f"effect_{stat}"] = stacked.assign_coords(experiment=names)
+
+    return ds
+
+
+def effects_from_dataset(ds):
+    """
+    The inverse of effects_to_dataset.
+
+    Args:
+        - ds (xr.Dataset): "effect_<stat>" variables, dims (experiment, year)
+
+    Returns:
+        - effects (dict of xr.Dataset): by experiment, EFFECT_STATS, dims
+          (year,)
+    """
+
+    ## one dataset per experiment
+    effects = {}
+    for name in ds["experiment"].values:
+        effect = xr.Dataset()
+        for stat in EFFECT_STATS:
+            effect[stat] = ds[f"effect_{stat}"].sel(experiment=name)
+
+        ## without the leftover scalar experiment coordinate
+        effects[str(name)] = effect.drop_vars("experiment")
+
+    return effects
 
 
 def simulate_over_time(model, fits, X0, sim_kwargs=SIM_KWARGS):

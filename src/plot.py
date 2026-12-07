@@ -766,3 +766,65 @@ def plot_map_rows(
     save_fig(fig, name, subdir=subdir, png=True)
 
     return fig
+
+
+def plot_effects_over_time(effects, cases, experiments, rows, figsize=None):
+    """
+    Each experiment's effect over time (one column per experiment), one row per
+    statistic, one line per case (e.g. the RO sensitivity cases).
+
+    Args:
+        - effects (dict of dict of xr.Dataset): by case tag, then experiment,
+          datasets with the statistics of rows, dims (year,) (from
+          src.ro.get_effects)
+        - cases (dict): case tag -> (label, color)
+        - experiments (dict): experiment name -> label (in a column's title)
+        - rows (dict): statistic -> y-axis label
+        - figsize (tuple or None): figure size; None for 2 inches per column
+
+    Returns:
+        - fig (matplotlib Figure)
+    """
+
+    ## default size: 2 inches per column
+    if figsize is None:
+        figsize = (2 * len(experiments), 4.5)
+    else:
+        pass
+
+    ## rows: statistics; columns: experiments; one y-axis per row
+    fig, axs = plt.subplots(
+        len(rows),
+        len(experiments),
+        figsize=figsize,
+        sharex=True,
+        sharey="row",
+        layout="constrained",
+        squeeze=False,
+    )
+    for j, (name, label) in enumerate(experiments.items()):
+        for i, stat in enumerate(rows):
+            ax = axs[i, j]
+
+            ## one line per case
+            for tag, (case_label, color) in cases.items():
+                e = effects[tag][name][stat]
+                ax.plot(e["year"], e, c=color, label=case_label)
+
+            ## zero line and 2010 marker
+            ax.axhline(0, c="gray", lw=0.5)
+            ax.axvline(2010, c="gray", lw=0.5, ls=":")
+
+        ## titles
+        axs[0, j].set_title(f"effect of {label}", fontsize=10)
+
+    ## row labels and one legend
+    for i, ylabel in enumerate(rows.values()):
+        axs[i, 0].set_ylabel(ylabel)
+    fig.legend(
+        *axs[0, 0].get_legend_handles_labels(),
+        loc="outside lower center",
+        ncols=min(len(cases), 6),
+    )
+
+    return fig

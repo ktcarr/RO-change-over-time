@@ -28,10 +28,18 @@ Figure (2 x 3):
       (control minus experiment, mean over the 500 simulated copies that
       diverged in neither, K^2; as in diagnostics.py)
 
-Reads the caches of simulate_case.py. Outputs, in SAVE_FP/ro_sensitivity/:
-mld.png/.pdf and tables_mld.txt
+Figures of the effects over time (src.plot.plot_effects_over_time; one column
+per experiment, one line per case): on the warm and cold contributions
+(mld_effects), and on the total variance and the skewness of DJF T
+(mld_effects_var_skew). The control runs are the same in all cases (H enters
+only alpha), so only these effects differ.
 
-Usage (from scripts/cesm2, with DATA_FP and SAVE_FP set):
+Reads the caches of simulate_case.py; the effects over time are cached in
+CACHE_FP/ro_sensitivity/mld/<tag>.nc (set RECOMPUTE = True after new
+simulations). Outputs, in SAVE_FP/ro_sensitivity/: mld.png/.pdf,
+mld_effects.png/.pdf, mld_effects_var_skew.png/.pdf and tables_mld.txt
+
+Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set):
     python ro_sensitivity/mld.py
 """
 
@@ -41,6 +49,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
 
+import src.data
 import src.plot
 import src.ro
 import src.utils
@@ -48,6 +57,10 @@ import src.utils
 
 ## where the cases' caches are
 OUT_DIR = f"{os.environ['SAVE_FP']}/ro_sensitivity"
+
+## where this script's effects are cached, and whether to recompute them
+CACHE_SUBDIR = "ro_sensitivity/mld"
+RECOMPUTE = False
 
 ## the cases: (tag, kind of H for src.ro.get_mld, label)
 CASES = dict(
@@ -70,10 +83,10 @@ COLORS = dict(
 ## the experiments whose effects are shown, with labels
 EXPERIMENTS = dict(
     Ro="$R_o$",
-    alpha_nhf="net",
-    alpha_fsns="SW",
-    alpha_lhflx="LH",
-    alpha_flns="LW",
+    alpha_nhf=r"$\alpha$ net",
+    alpha_fsns=r"$\alpha$ SW",
+    alpha_lhflx=r"$\alpha$ LH",
+    alpha_flns=r"$\alpha$ LW",
 )
 
 ## the reference window (and that of H's scaling), the window of the effects,
@@ -81,38 +94,6 @@ EXPERIMENTS = dict(
 REF_YEAR = 1870
 YEAR = 2080
 H_ML = 50
-
-
-def get_effect(case_dir, sim_name, contrib_ctrl, diverged_ctrl, T_scale):
-    """
-    Effect of one experiment on the warm and cold contributions in YEAR (as in
-    alpha_split.py).
-
-    Args:
-        - case_dir (str): the case's cache folder
-        - sim_name (str): experiment name (file sims_<sim_name>.nc)
-        - contrib_ctrl (xr.Dataset): the control's contributions (from
-          src.ro.get_contributions), dims (member, year)
-        - diverged_ctrl (xr.DataArray): the control's diverged copies (from
-          src.ro.get_diverged), dims (member, year)
-        - T_scale (float): standard deviation of T_3 (K)
-
-    Returns:
-        - effect (xr.Dataset): "warm", "cold" (K^2), control minus experiment,
-          mean over the copies that diverged in neither
-    """
-
-    ## the experiment's simulations and contributions
-    sims = xr.open_dataset(f"{case_dir}/sims_{sim_name}.nc")
-    contrib = src.ro.get_contributions(sims, T_scale)
-
-    ## control minus experiment in YEAR, mean over copies that diverged in
-    ## neither run
-    diverged = diverged_ctrl | src.ro.get_diverged(sims)
-    effect = src.ro.mean_over_copies(contrib_ctrl - contrib, diverged)
-    effect = effect.sel(year=YEAR)
-
-    return effect[["warm", "cold"]]
 
 
 def get_H_cycle(kind, year):
@@ -148,26 +129,32 @@ def get_H_cycle(kind, year):
 alphas = {}
 H_cycles = {}
 effects = {}
+effects_year = {}
 for key, (tag, kind, _) in CASES.items():
     ## the case's cache: T scale, alpha, and the control's contributions
     case_dir = f"{OUT_DIR}/{tag}"
     T_scale = xr.open_dataset(f"{case_dir}/data.nc").attrs["T_scale"]
     alphas[key] = xr.open_dataset(f"{case_dir}/alpha.nc")
     ctrl = xr.open_dataset(f"{case_dir}/sims_ctrl.nc")
-    contrib_ctrl = src.ro.get_contributions(ctrl, T_scale)
-    diverged_ctrl = src.ro.get_diverged(ctrl)
 
     ## H's seasonal cycle at the start and end of the record
     H_cycles[key] = {}
     for year in [REF_YEAR, YEAR]:
         H_cycles[key][year] = get_H_cycle(kind, year)
 
-    ## each experiment's effect in YEAR
-    effects[key] = {}
+    ## each experiment's effect over time (cached), and in YEAR
+    fp = src.data.get_cache_fp(CACHE_SUBDIR, f"{tag}.nc")
+    effects_ds = src.data.load_or_compute(
+        fp,
+        lambda: src.ro.effects_to_dataset(
+            src.ro.get_effects(case_dir, ctrl, T_scale, list(EXPERIMENTS))
+        ),
+        recompute=RECOMPUTE,
+    )
+    effects[key] = src.ro.effects_from_dataset(effects_ds)
+    effects_year[key] = {}
     for name in EXPERIMENTS:
-        effects[key][name] = get_effect(
-            case_dir, name, contrib_ctrl, diverged_ctrl, T_scale
-        )
+        effects_year[key][name] = effects[key][name].sel(year=YEAR)
 
 ## table: effects (warm / cold), one row per case
 lines = [
@@ -183,7 +170,7 @@ for key, (_, _, case_label) in CASES.items():
     ## one row: each experiment's warm / cold effect
     row = f"{case_label:28s}"
     for name in EXPERIMENTS:
-        e = effects[key][name]
+        e = effects_year[key][name]
         row += f"  {float(e['warm']):5.2f}/{float(e['cold']):5.2f}"
     lines.append(row)
 
@@ -247,14 +234,42 @@ for ax, contribution in zip(axs[1, 1:], ["warm", "cold"]):
     for k, (key, (_, _, case_label)) in enumerate(CASES.items()):
         values = []
         for name in EXPERIMENTS:
-            values.append(float(effects[key][name][contribution]))
+            values.append(float(effects_year[key][name][contribution]))
         ## bars side by side, centered on each experiment
         offset = (k - (len(CASES) - 1) / 2) * width
         ax.bar(x + offset, values, width, color=colors[key])
     ax.axhline(0, c="k", lw=0.5)
     ax.set_xticks(x, list(EXPERIMENTS.values()))
     ax.set_title(f"effect on {contribution} contribution, {YEAR} (K$^2$)", fontsize=9)
-axs[1, 2].sharey(axs[1, 1])
+
+## the same y-range in both effect panels (sharey after plotting would keep
+## only one panel's range and clip the other's bars)
+ylims = [axs[1, 1].get_ylim(), axs[1, 2].get_ylim()]
+ylim = (min(ylims[0][0], ylims[1][0]), max(ylims[0][1], ylims[1][1]))
+axs[1, 1].set_ylim(ylim)
+axs[1, 2].set_ylim(ylim)
 
 ## save PDF and PNG
 src.plot.save_fig(fig, "mld", subdir="ro_sensitivity", png=True)
+
+## the effects over time, one line per case: on warm and cold, then on the
+## total variance and the skewness
+cases_plot = {}
+for key, (tag, _, case_label) in CASES.items():
+    cases_plot[key] = (case_label, COLORS[key])
+fig = src.plot.plot_effects_over_time(
+    effects,
+    cases_plot,
+    EXPERIMENTS,
+    dict(warm="on warm (K$^2$)", cold="on cold (K$^2$)"),
+    figsize=(11, 4.5),
+)
+src.plot.save_fig(fig, "mld_effects", subdir="ro_sensitivity", png=True)
+fig = src.plot.plot_effects_over_time(
+    effects,
+    cases_plot,
+    EXPERIMENTS,
+    dict(total="on variance (K$^2$)", skew="on skewness"),
+    figsize=(11, 4.5),
+)
+src.plot.save_fig(fig, "mld_effects_var_skew", subdir="ro_sensitivity", png=True)
