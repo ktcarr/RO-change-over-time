@@ -5,7 +5,8 @@
 ## Submit from the repo root:
 ##     qsub -o $SAVE_FP/ro_sensitivity/ scripts/cesm2/ro_sensitivity/run_cases.pbs
 ## or a subset, e.g. the first case only:  qsub -J 0-0:1 ...
-## (the default, -J 6-15, is round 2; -J 0-5 is round 1; -J 16-17 is round 3)
+## (the default, -J 6-15, is round 2; -J 0-5 is round 1; -J 16-17 is round 3;
+## -J 18-19 the mixed-layer depth)
 ## or only the simulations (no round trip):  qsub -v STEPS=simulate ...
 #PBS -N ro_sensitivity
 #PBS -A UHWM0049
@@ -19,7 +20,8 @@
 TAGS=(published mean_noconst nlseas_hmonth nlseas_hconst nlflat_hmonth nlflat_hconst
       ac3 ac2 ac1 ac3_neg ac2_neg ac1_neg
       fwd_ac3 fwd_ac1 fwd_ac3_neg fwd_ac1_neg
-      ac1_split ac1_alphaT)
+      ac1_split ac1_alphaT
+      ac1_mld_seas ac1_mld_time)
 TAG=${TAGS[$PBS_ARRAY_INDEX]}
 
 ## the repo's environment and data paths (as in envs/conda-meta/state)

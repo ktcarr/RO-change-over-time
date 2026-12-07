@@ -460,7 +460,8 @@ def load_Q(H=50, varname="nhf", region="34"):
     mixed layer of depth H. All fluxes are positive into the ocean.
 
     Args:
-        - H (float): mixed-layer depth (m)
+        - H (float or xr.DataArray): mixed-layer depth (m); a constant, or a
+          series with dims (time,) on the fluxes' time axis (see load_mld)
         - varname (str): "nhf", "fsns", "flns", "lhflx", "fsnsc", or "swcre" (see
           load_F)
         - region (str): "3", "34", or "4" (see load_region_avg)
@@ -487,7 +488,8 @@ def flux_to_tendency(F, H=50):
 
     Args:
         - F (xr.DataArray or float): heat flux (W m^-2)
-        - H (float): mixed-layer depth (m)
+        - H (float or xr.DataArray): mixed-layer depth (m); a DataArray must
+          share F's time coordinate (xarray aligns them)
 
     Returns:
         - Q (xr.DataArray or float): temperature tendency (K/yr)
@@ -498,6 +500,42 @@ def flux_to_tendency(F, H=50):
     Q = F * src.constants.SEC_PER_YR / (rho_cp * H)
 
     return Q
+
+
+def load_mld(region="3"):
+    """
+    CESM2's ensemble-mean mixed-layer depth averaged over a Niño region, by
+    month: the forced seasonal cycle and its change under warming (no
+    member-to-member variability).
+
+    From the consolidated (EOF-compressed) field "mld" (CMIP6 mlotst, the
+    depth where density exceeds its surface value by 0.03 kg m^-3).
+
+    Args:
+        - region (str): "3" (Niño 3), "34" (Niño 3.4), or "4" (Niño 4)
+
+    Returns:
+        - H (xr.DataArray): mixed-layer depth (m), dims (time,)
+    """
+
+    ## EOF scores and patterns of the ensemble mean (the anomalies aren't used)
+    forced, _ = load_eofs(["mld"])
+
+    ## function that averages a field over the region
+    if region == "3":
+        region_fn = src.utils.get_nino3
+    elif region == "34":
+        region_fn = src.utils.get_nino34
+    elif region == "4":
+        region_fn = src.utils.get_nino4
+    else:
+        raise ValueError(f"region must be '3', '34', or '4', not {region!r}")
+
+    ## region average, reconstructed from the EOF scores, dims (time,)
+    H = src.utils.reconstruct_wrapper(forced[["mld", "mld_comp"]], fn=region_fn)
+    H = H["mld"]
+
+    return H
 
 
 def load_T34_windowed(index="sst", window_size=480, stride=60):

@@ -31,6 +31,12 @@ Settings:
     - alpha_split (bool): also run experiments that remove the change in only
       some of each flux's alpha coefficients: alpha_1 alone, alpha_2 alone, and
       (when alpha has an h term) the T coefficients alpha_1-alpha_3 without h
+    - mld (str): mixed-layer depth that turns the fluxes into warming rates
+      for alpha (src.ro.get_mld): "constant" (50 m), "seasonal" (CESM2's
+      ensemble-mean Niño 3 seasonal cycle in 1850-1889) or "time" (that
+      depth in every month of the record, so it also shoals under warming);
+      both scaled to a 50 m mean in 1850-1889. Only alpha changes: the RO's
+      fit and control simulations don't use the flux
 """
 
 ## the settings of the paper drafts so far: lag 1, median removed, no constant,
@@ -50,6 +56,7 @@ PUBLISHED = dict(
     nonpositive_T3=False,
     alpha_xro=False,
     alpha_split=False,
+    mld="constant",
 )
 
 
@@ -70,6 +77,7 @@ BASE = dict(
     nonpositive_T3=False,
     alpha_xro=False,
     alpha_split=False,
+    mld="constant",
 )
 
 
@@ -86,6 +94,12 @@ FORWARD = dict(ROUND2, taus=1, is_forward=True)
 ## experiments split by coefficient: does alpha's h term, or the instrument,
 ## change which coefficient weakens El Nino or La Nina?
 ROUND3 = dict(ROUND2, ac_order=1, alpha_split=True)
+
+## mixed-layer depth (Dec 7, 2026): round 3's XRO-fit case with the fluxes
+## divided by a seasonal, or seasonal and shoaling, mixed-layer depth instead
+## of a constant 50 m: does the attribution to alpha depend on it?
+MLD_SEASONAL = dict(ROUND3, mld="seasonal")
+MLD_TIME = dict(ROUND3, mld="time")
 
 
 ## all cases, by tag; the four "nl*_h*" cases are the 2x2 still to decide:
@@ -121,6 +135,9 @@ CASES = dict(
     ## lag 0 (harmonics, as in round 1)
     ac1_split=ROUND3,
     ac1_alphaT=dict(ROUND3, alpha_xro=False),
+    ## mixed-layer depth: seasonal, and seasonal and time-dependent
+    ac1_mld_seas=MLD_SEASONAL,
+    ac1_mld_time=MLD_TIME,
 )
 
 
@@ -137,4 +154,5 @@ GROUPS = dict(
     round2=["nlseas_hconst", "ac3", "ac2", "ac1", "ac3_neg", "ac2_neg", "ac1_neg"],
     round2_fwd=["ac3", "ac1", "fwd_ac3", "fwd_ac1", "fwd_ac3_neg", "fwd_ac1_neg"],
     round3=["ac1", "ac1_split", "ac1_alphaT"],
+    mld=["ac1_split", "ac1_mld_seas", "ac1_mld_time"],
 )

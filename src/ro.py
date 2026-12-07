@@ -558,6 +558,63 @@ FLUX_TYPES = ["nhf", "fsns", "lhflx", "flns"]
 R_PARAMS = ["T1", "T2", "T3"]
 
 
+def get_mld(kind="constant", H_mean=50, ref_year=1870):
+    """
+    Mixed-layer depth H that converts the surface heat fluxes to warming rates
+    (load_ro_flux_data): constant, or following CESM2's ensemble-mean Niño 3
+    mixed layer (src.data.load_mld). The varying forms are scaled so their mean
+    over the ref_year window is H_mean, so they differ from the constant only
+    in their shape, not in their overall depth (CESM2's own mean, ~37 m in
+    1850-1889, would scale every alpha up by about a third).
+
+    Args:
+        - kind (str): "constant": H_mean everywhere; "seasonal": the ref_year
+          window's seasonal cycle, repeated every year; "time": the forced
+          series itself, which also shoals under warming
+        - H_mean (float): mean depth (m), over the ref_year window
+        - ref_year (int): the window (year label of the windows,
+          src.utils.get_windowed) whose seasonal cycle and mean are used
+
+    Returns:
+        - H (float or xr.DataArray): depth (m); a float for "constant", else
+          dims (time,) on the fluxes' time axis
+    """
+
+    if kind == "constant":
+        ## no data needed
+        H = H_mean
+
+    else:
+        ## ensemble-mean Niño 3 mixed-layer depth (m), dims (time,)
+        H_forced = src.data.load_mld(region="3")
+
+        ## the reference window, cut as the fits' windows are, dims (time,)
+        H_windowed = src.utils.get_windowed(
+            H_forced, window_size=WINDOW_SIZE, stride=STRIDE
+        )
+        H_ref = H_windowed.sel(year=ref_year)
+
+        ## its mean seasonal cycle, dims (month,)
+        H_clim = H_ref.groupby("time.month").mean()
+
+        ## scale factor so the reference window averages H_mean
+        scale = H_mean / float(H_clim.mean())
+
+        if kind == "seasonal":
+            ## the reference cycle, repeated every year of the record
+            H = H_clim.sel(month=H_forced["time"].dt.month).drop_vars("month")
+            H = scale * H
+
+        elif kind == "time":
+            ## the forced series (seasonal cycle and its trend)
+            H = scale * H_forced
+
+        else:
+            raise ValueError(f"kind must be constant, seasonal or time, not {kind!r}")
+
+    return H
+
+
 def load_ro_flux_data(T_scale, flux_types=FLUX_TYPES, H=50, remove_median=True):
     """
     Windowed, non-dimensional surface heat fluxes over Niño 3, prepared the same
@@ -571,7 +628,8 @@ def load_ro_flux_data(T_scale, flux_types=FLUX_TYPES, H=50, remove_median=True):
     Args:
         - T_scale (float): standard deviation of T_3 (K) (from load_ro_data)
         - flux_types (list of str): fluxes to load (see src.data.load_Q)
-        - H (float): mixed-layer depth (m)
+        - H (float or xr.DataArray): mixed-layer depth (m), constant or dims
+          (time,) (see get_mld)
         - remove_median (bool): remove each window's median (True) or mean
           (False) for each calendar month, as in load_ro_data
 

@@ -39,8 +39,8 @@ import src.ro
 import cases
 
 
-## the experiments' reference window and mixed-layer depth, as in the
-## RO-experiments fig scripts
+## the experiments' reference window and mixed-layer depth (m; the mean depth
+## if the case's mld varies), as in the RO-experiments fig scripts
 REF_YEAR = 1870
 H_ML = 50
 
@@ -104,9 +104,13 @@ fits = src.ro.fit_over_time(
 fits.to_netcdf(f"{out_dir}/fits.nc")
 print("fitted", flush=True)
 
+## mixed-layer depth that turns the fluxes into warming rates (m): constant,
+## or CESM2's Niño 3 seasonal cycle (and its trend), with mean H_ML in REF_YEAR
+H = src.ro.get_mld(case["mld"], H_mean=H_ML, ref_year=REF_YEAR)
+
 ## heat flux feedbacks, from fluxes centered the same way as T
 Q = src.ro.load_ro_flux_data(
-    T_scale, flux_types=src.ro.FLUX_TYPES, H=H_ML, remove_median=case["remove_median"]
+    T_scale, flux_types=src.ro.FLUX_TYPES, H=H, remove_median=case["remove_median"]
 )
 ## with XRO's own fit (R's predictors and instruments), with the same form as
 ## R (harmonics, flat nonlinear terms if R's are), or one fit per calendar
