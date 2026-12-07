@@ -43,7 +43,8 @@ Outputs, in SAVE_FP/ro_sensitivity/:
       over copies of each copy's skewness)
     - robustness_decomp.png/pdf, robustness_decomp_var_skew.png/pdf: as in the
       paper's RO-experiments figure, the effects of the noise, R, F1, and F2
-      and eps, their sum, and the control's change since 1870, on warm and cold
+      and eps, their sum, and the sum minus the control's change since 1870
+      (the interactions' part, with the opposite sign), on warm and cold
       (or on the total variance and skewness), one line per case
     - robustness_seasonal.png/pdf: sigma (top) and skewness (bottom) by
       calendar month in 1870 and 2080, CESM2 and each case
@@ -101,7 +102,7 @@ EXTRA_EXPERIMENTS = ["F2_eps"]
 
 ## panels of the decomposition figure (as in the paper's RO-experiments
 ## figure): experiments whose effects add up to about the control's change,
-## their sum, and the control's change since the first window
+## their sum, and the sum minus the control's change since the first window
 DECOMP_PARTS = dict(
     noise="noise",
     R="$R$",
@@ -109,7 +110,7 @@ DECOMP_PARTS = dict(
     F2_eps=r"$F_2$, $\varepsilon$",
 )
 DECOMP_PANELS = dict(
-    DECOMP_PARTS, sum="sum of effects", ctrl="control, change since 1870"
+    DECOMP_PARTS, sum="sum of effects", residual="sum $-$ control change"
 )
 
 ## the statistics over time, with labels
@@ -400,9 +401,11 @@ def get_effects(case_dir, sims_ctrl, T_scale):
 def plot_decomp(effects, rows):
     """
     The effects of the parts of the RO (DECOMP_PARTS), their sum, and the
-    control's change since the first window (one column each), one row per
-    statistic, one line per case; as in the paper's RO-experiments figure. The
-    sum differs from the control's change by the interactions between parts.
+    sum minus the control's change since the first window (one column each),
+    one row per statistic, one line per case; as in the paper's RO-experiments
+    figure. The
+    sum differs from the control's change by the interactions between parts,
+    which the last column shows (with the opposite sign).
 
     Args:
         - effects (dict of dict of xr.Dataset): effects and control changes
@@ -437,8 +440,8 @@ def plot_decomp(effects, rows):
             curves[name] = effects[tag][name]
             curves["sum"] = curves["sum"] + effects[tag][name]
 
-        ## and the control's change since the first window
-        curves["ctrl"] = effects[tag]["ctrl"]
+        ## and the sum minus the control's change since the first window
+        curves["residual"] = curves["sum"] - effects[tag]["ctrl"]
 
         ## one line per case in each panel
         for j, name in enumerate(DECOMP_PANELS):
@@ -651,7 +654,7 @@ fig = plot_effects(effects, dict(total="on variance (K$^2$)", skew="on skewness"
 src.plot.save_fig(fig, "robustness_effects_var_skew", subdir="ro_sensitivity", png=True)
 
 ## figure 2b: the paper's decomposition (noise, R, F1, F2 and eps, their sum,
-## the control's change), on warm and cold, then on variance and skewness
+## the sum minus the control's change), on warm and cold, then on variance and skewness
 fig = plot_decomp(effects, dict(warm="on warm (K$^2$)", cold="on cold (K$^2$)"))
 src.plot.save_fig(fig, "robustness_decomp", subdir="ro_sensitivity", png=True)
 fig = plot_decomp(effects, dict(total="on variance (K$^2$)", skew="on skewness"))

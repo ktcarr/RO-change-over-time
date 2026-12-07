@@ -219,14 +219,17 @@ Range of the effects in 2080 across the six cases:
 ![decomposition, variance and skewness](../../results/ro_sensitivity/robustness_decomp_var_skew.png)
 
 *As in the paper's RO-experiments figure: the effects of the noise, R, F1, and F2 and ε
-(each control minus experiment), their sum, and the control's change since 1870. Top
+(each control minus experiment), their sum, and the sum minus the control's change since
+1870 (the part from interactions between the parts, with the opposite sign). Top
 figure: warm and cold contributions (K²); bottom: total variance (K²) and skewness. One
 line per case (ac1_alphaT left out: these experiments are the same as ac1's). Values read
 off the figures.*
 
-- **The sum matches the control's change** for warm, cold and the variance in every
-  case, until about 2060; by 2080 the variance's sum is about 0.2 K² below the control's
-  change. So the interactions between the parts are small, as in the paper.
+- **The sum matches the control's change until about 2040** in every case (sum minus
+  control within ±0.05 K² for warm, cold and the variance). By 2080 the sum is below the
+  control's change: warm by up to 0.25 K², the variance by 0.05–0.38 K² (largest in ac1);
+  cold stays within ±0.07 K² except ac3 (−0.14). So the interactions between the parts
+  are small until 2040 and moderate at the end, mostly on El Niño.
 - **Why the variance peaks later (about 2020–2030) than R's effect (about 2000–2010):**
   after 2010 the effects of the noise and F1 keep growing (+0.2 to +0.5 K² by 2080) and
   hold the variance up while R's effect falls.
@@ -236,8 +239,10 @@ off the figures.*
 - **F2 and ε matter little** (|Δ| ≲ 0.1 K²).
 - **Skewness is almost all R:** R's effect is −0.31 to −0.35 of the sum's −0.32 to −0.39;
   the noise, F1, and F2 and ε each change it by less than about 0.05. The control's
-  change is larger (−0.43 to −0.49), so about 0.1 of the late drop comes from
-  interactions between the parts. All cases agree, the published one only falling later
+  drop is larger: sum minus control grows slowly to about +0.03 by 2010 and +0.07 to
+  +0.14 by 2080 in the newer cases, so up to about a third of the late drop comes from
+  interactions between the parts. In the published case the sum matches the control
+  (within 0.04). All cases agree on R's effect, the published one only falling later
   (after about 2020).
 
 ## Robust and not robust
