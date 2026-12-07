@@ -11,6 +11,7 @@ Cases (cases.CASES), with labels:
       fit (round 2); ac1 is round 3's choice
     - ac1_alphaT: as ac1, alpha fitted on T alone at lag 0 (round 3)
     - fwd_ac3, fwd_ac1: forward differences, lag 1, ac_order 3 or 1 (round 2)
+    - ac1_cseas: as ac1, with a seasonal constant (one harmonic)
 
 Statistics (CESM2: mean over the 100 members; RO: mean over the 500 simulated
 copies, leaving out any that diverged, src.ro.get_diverged), in each 40-year
@@ -89,6 +90,7 @@ CASES = dict(
     ac1_alphaT=("centered, lag 2, ac 1, alpha on T", "tab:green"),
     fwd_ac3=("forward, lag 1, ac 3", "tab:orange"),
     fwd_ac1=("forward, lag 1, ac 1", "tab:red"),
+    ac1_cseas=("centered, lag 2, ac 1, seasonal constant", "tab:purple"),
 )
 
 ## cases with the same control as another case (their alpha differs only), left

@@ -138,6 +138,12 @@ CASES = dict(
     ## mixed-layer depth: seasonal, and seasonal and time-dependent
     ac1_mld_seas=MLD_SEASONAL,
     ac1_mld_time=MLD_TIME,
+    ## seasonal constant (Dec 7, 2026; #12): as ac1, with the constant given
+    ## the same harmonics as the other terms (ac_order 1: 2 more coefficients
+    ## per equation). The mean of T^2 and T^3 varies with the season, which a
+    ## flat constant can't balance month by month; does a seasonal one fix the
+    ## late-century phase of skewness by calendar month?
+    ac1_cseas=dict(ROUND2, ac_order=1, flat_constant=False),
 )
 
 
@@ -155,4 +161,5 @@ GROUPS = dict(
     round2_fwd=["ac3", "ac1", "fwd_ac3", "fwd_ac1", "fwd_ac3_neg", "fwd_ac1_neg"],
     round3=["ac1", "ac1_split", "ac1_alphaT"],
     mld=["ac1_split", "ac1_mld_seas", "ac1_mld_time"],
+    cseas=["ac1", "ac1_cseas"],
 )
