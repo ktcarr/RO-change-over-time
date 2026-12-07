@@ -52,7 +52,12 @@ Outputs, in SAVE_FP/ro_sensitivity/:
       2080 (bottom), CESM2 and each case
     - tables_robustness.txt: the key numbers (changes, errors, effects)
 
-Usage (from scripts/cesm2, with SAVE_FP set):
+Cache: the statistics, lagged correlations and effects of each case (and of
+CESM2) are saved to CACHE_FP/ro_sensitivity/robustness/<name>.nc on the first
+run, so later runs only plot. After rerunning simulate_case.py or changing a
+statistic, set RECOMPUTE = True once (or delete the files).
+
+Usage (from scripts/cesm2, with SAVE_FP and CACHE_FP set):
     python ro_sensitivity/robustness.py
 """
 
@@ -70,6 +75,11 @@ import src.ro
 
 ## where the cases' caches are
 OUT_DIR = f"{os.environ['SAVE_FP']}/ro_sensitivity"
+
+## where this script's statistics are cached, and whether to recompute them
+## (needed after rerunning simulate_case.py or changing a statistic)
+CACHE_SUBDIR = "ro_sensitivity/robustness"
+RECOMPUTE = False
 
 ## the cases, with labels and colors (centered: blues/greens; forward: reds)
 CASES = dict(
@@ -532,48 +542,170 @@ def plot_control(stats, from_start):
     return fig
 
 
+def compute_summary(x, T_scale, case_dir=None):
+    """
+    Everything the figures and tables need from one case (or CESM2), as one
+    dataset to cache: statistics over time, sigma and skewness by calendar
+    month and lagged correlations in the first and last windows, and (for RO
+    cases) the experiments' effects.
+
+    Args:
+        - x (xr.Dataset): CESM2 data or the control's RO simulations
+        - T_scale (float): standard deviation of T_3 (K)
+        - case_dir (str or None): the case's folder, to compute the effects;
+          None for CESM2 (no effects)
+
+    Returns:
+        - summary (xr.Dataset): "stat_<name>" (dims year), "monthly_<name>"
+          (dims window, month), "corr_<key>" (dims window, lag), and for RO
+          cases "effect_<stat>" (dims experiment, year; experiment "ctrl" is
+          the control's change since the first window)
+    """
+
+    ## statistics over time
+    summary = xr.Dataset()
+    stats = get_stats(x, T_scale)
+    for name in STATS:
+        summary[f"stat_{name}"] = stats[name]
+
+    ## monthly statistics and lagged correlations in the first and last
+    ## windows
+    windows = [YEARS[0], YEARS[-1]]
+    monthly = {}
+    corrs = {}
+    for year in windows:
+        ## each window's statistics by month, and its correlations by lag
+        monthly[year] = get_monthly_stats(x, T_scale, year)
+        corrs[year] = get_lag_corrs(x, year)
+
+    ## as arrays: monthly (window, month), correlations (window, lag)
+    for name in ["sigma", "skew"]:
+        values = np.stack([monthly[year][name] for year in windows])
+        summary[f"monthly_{name}"] = xr.DataArray(
+            values,
+            dims=("window", "month"),
+            coords=dict(window=windows, month=np.arange(1, 13)),
+        )
+    for key in LAG_PAIRS:
+        values = np.stack([corrs[year][key] for year in windows])
+        summary[f"corr_{key}"] = xr.DataArray(
+            values, dims=("window", "lag"), coords=dict(window=windows, lag=LAGS)
+        )
+
+    ## the effects, one row per experiment (and "ctrl"), for RO cases only
+    if case_dir is None:
+        pass
+    else:
+        ## effects by experiment (and the control's change, "ctrl")
+        effects = get_effects(case_dir, x, T_scale)
+        names = list(effects)
+        for stat in ["warm", "cold", "total", "skew"]:
+            ## stack the experiments along a new dimension
+            rows = []
+            for name in names:
+                rows.append(effects[name][stat])
+
+            ## labeled by experiment name
+            stacked = xr.concat(rows, dim="experiment")
+            summary[f"effect_{stat}"] = stacked.assign_coords(experiment=names)
+
+    return summary
+
+
+def unpack_summary(summary):
+    """
+    The cached summary of one case (from compute_summary), in the forms the
+    figures and tables use.
+
+    Args:
+        - summary (xr.Dataset): from compute_summary
+
+    Returns:
+        - stats (xr.Dataset): statistics over time (variables of STATS, dims
+          year)
+        - monthly (dict): by window year, dict of "sigma", "skew" arrays (12,)
+        - corrs (dict): by window year, dict of LAG_PAIRS keys -> arrays
+        - effects (dict or None): by experiment (and "ctrl"), xr.Dataset of
+          "warm", "cold", "total", "skew" (dims year); None for CESM2
+    """
+
+    ## statistics over time
+    stats = xr.Dataset()
+    for name in STATS:
+        stats[name] = summary[f"stat_{name}"]
+
+    ## monthly statistics and correlations, by window
+    monthly = {}
+    corrs = {}
+    for year in summary["window"].values:
+        ## keyed by int year, as the figures index them
+        year = int(year)
+        monthly[year] = {}
+        for name in ["sigma", "skew"]:
+            monthly[year][name] = summary[f"monthly_{name}"].sel(window=year).values
+        ## the correlations of each pair
+        corrs[year] = {}
+        for key in LAG_PAIRS:
+            corrs[year][key] = summary[f"corr_{key}"].sel(window=year).values
+
+    ## effects by experiment, if the summary has them
+    if "experiment" in summary.dims:
+        effects = {}
+        for name in summary["experiment"].values:
+            effect = xr.Dataset()
+            for stat in ["warm", "cold", "total", "skew"]:
+                effect[stat] = summary[f"effect_{stat}"].sel(experiment=name)
+            effects[str(name)] = effect.drop_vars("experiment")
+    else:
+        effects = None
+
+    return stats, monthly, corrs, effects
+
+
 ## each case's statistics, monthly statistics, lagged correlations and
-## effects; CESM2's from REF_CASE, and its lagged correlations also with the
+## effects (cached); CESM2's from REF_CASE, and its lagged correlations also with the
 ## published case's h_hat (one regression per calendar month)
 stats = {}
 monthly = {}
 corrs = {}
 effects = {}
 for tag in CASES:
-    ## the case's CESM2 data, T scale and control simulations
+    ## the case's CESM2 data, T scale and control simulations (opened lazily:
+    ## read only if a summary is computed)
     case_dir = f"{OUT_DIR}/{tag}"
     data = xr.open_dataset(f"{case_dir}/data.nc")
     T_scale = data.attrs["T_scale"]
     sims_ctrl = xr.open_dataset(f"{case_dir}/sims_ctrl.nc")
 
-    ## CESM2's statistics, once
+    ## CESM2's summary, once, from REF_CASE's data
     if tag == REF_CASE:
-        stats["CESM2"] = get_stats(data, T_scale)
-        monthly["CESM2"] = {}
-        corrs["CESM2"] = {}
-        for year in [YEARS[0], YEARS[-1]]:
-            monthly["CESM2"][year] = get_monthly_stats(data, T_scale, year)
-            corrs["CESM2"][year] = get_lag_corrs(data, year)
+        fp = src.data.get_cache_fp(CACHE_SUBDIR, "CESM2.nc")
+        summary = src.data.load_or_compute(
+            fp, lambda: compute_summary(data, T_scale), recompute=RECOMPUTE
+        )
+        stats["CESM2"], monthly["CESM2"], corrs["CESM2"], _ = unpack_summary(summary)
     else:
         pass
 
     ## CESM2's lagged correlations with h_hat from monthly regressions
     if tag == "published":
-        corrs["CESM2_hmonth"] = {}
-        for year in [YEARS[0], YEARS[-1]]:
-            corrs["CESM2_hmonth"][year] = get_lag_corrs(data, year)
+        fp = src.data.get_cache_fp(CACHE_SUBDIR, "CESM2_hmonth.nc")
+        summary = src.data.load_or_compute(
+            fp, lambda: compute_summary(data, T_scale), recompute=RECOMPUTE
+        )
+        _, _, corrs["CESM2_hmonth"], _ = unpack_summary(summary)
     else:
         pass
 
-    ## the RO's statistics, monthly statistics, lagged correlations and
-    ## experiment effects
-    stats[tag] = get_stats(sims_ctrl, T_scale)
-    monthly[tag] = {}
-    corrs[tag] = {}
-    for year in [YEARS[0], YEARS[-1]]:
-        monthly[tag][year] = get_monthly_stats(sims_ctrl, T_scale, year)
-        corrs[tag][year] = get_lag_corrs(sims_ctrl, year)
-    effects[tag] = get_effects(case_dir, sims_ctrl, T_scale)
+    ## the RO's summary: statistics, monthly statistics, lagged correlations
+    ## and experiment effects
+    fp = src.data.get_cache_fp(CACHE_SUBDIR, f"{tag}.nc")
+    summary = src.data.load_or_compute(
+        fp,
+        lambda: compute_summary(sims_ctrl, T_scale, case_dir=case_dir),
+        recompute=RECOMPUTE,
+    )
+    stats[tag], monthly[tag], corrs[tag], effects[tag] = unpack_summary(summary)
     print(f"loaded {tag}", flush=True)
 
 ## table 1: each statistic in YEARS, its changes, and the RO's error
