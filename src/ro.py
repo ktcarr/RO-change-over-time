@@ -523,6 +523,56 @@ def get_contributions(sims, T_scale, t_var="T_3"):
     return contrib
 
 
+## a simulated copy whose non-dimensional T (in units of its standard deviation)
+## leaves this range, or isn't finite, has diverged (its T^3 term no longer
+## damps); its statistics are dropped before averaging over copies
+DIVERGED_T = 10
+
+
+def get_diverged(sims, t_var="T_3", threshold=DIVERGED_T):
+    """
+    Which simulated copies diverged in each window: T non-finite, or beyond
+    threshold (non-dimensional) at some time. A diverged copy can still give
+    finite statistics (e.g. contributions of 5-11 K^2, against at most ~2 for
+    the others), so it must be dropped explicitly before averaging.
+
+    Args:
+        - sims (xr.Dataset): RO variables (non-dimensional), or CESM2 data,
+          dims (year, time, member) in any order
+        - t_var (str): name of the T variable
+        - threshold (float): largest |T| allowed (in units of T's std)
+
+    Returns:
+        - diverged (xr.DataArray): True for diverged copies, dims (member,
+          year)
+    """
+
+    ## T non-finite, or too large, at any time in the window
+    T = sims[t_var]
+    diverged = (~np.isfinite(T) | (abs(T) > threshold)).any("time")
+
+    return diverged
+
+
+def mean_over_copies(x, diverged):
+    """
+    Mean over members (or simulated copies), leaving out the diverged ones.
+
+    Args:
+        - x (xr.DataArray or xr.Dataset): values with a "member" dim
+        - diverged (xr.DataArray): True for copies to leave out (from
+          get_diverged), dims (member,) or (member, year)
+
+    Returns:
+        - x_mean (xr.DataArray or xr.Dataset): mean over the other copies
+    """
+
+    ## mask the diverged copies, then average the rest (NaNs are skipped)
+    x_mean = x.where(~diverged).mean("member")
+
+    return x_mean
+
+
 def simulate_over_time(model, fits, X0, sim_kwargs=SIM_KWARGS):
     """
     Simulate the RO with each window's fitted parameters.

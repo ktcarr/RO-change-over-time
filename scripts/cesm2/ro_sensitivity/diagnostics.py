@@ -132,7 +132,8 @@ def load_case(tag):
 def get_stats(x, T_scale):
     """
     Statistics of DJF T in each window: std, skewness and the warm and cold
-    contributions to the variance, each the median over members (or copies).
+    contributions to the variance, each the mean over members (or copies),
+    leaving out copies that diverged (src.ro.get_diverged).
 
     Args:
         - x (xr.Dataset): CESM2 data or RO simulations with T_3, dims (member,
@@ -159,8 +160,8 @@ def get_stats(x, T_scale):
     stats["warm"] = contrib["warm"]
     stats["cold"] = contrib["cold"]
 
-    ## median over members
-    stats = stats.median("member")
+    ## mean over members, without the diverged ones
+    stats = src.ro.mean_over_copies(stats, src.ro.get_diverged(x))
 
     return stats
 
@@ -627,7 +628,10 @@ def make_tables(all_cases, tags, all_stats, stats_cesm, effects, diags):
     lines = []
 
     ## fit quality: RMSE against CESM2 over windows
-    lines.append("RMSE against CESM2 over windows, and the number of non-finite copies")
+    lines.append(
+        "RMSE against CESM2 over windows, and the number of diverged (copy, window)"
+        " pairs (src.ro.get_diverged), left out of the means"
+    )
     lines.append(
         f"{'case':16s}" + "".join(f"{name:>8s}" for name in STATS) + "     bad"
     )
@@ -637,9 +641,8 @@ def make_tables(all_cases, tags, all_stats, stats_cesm, effects, diags):
         for name in STATS:
             row += f"{rmse(s[name], stats_cesm[name]):8.3f}"
 
-        ## copies that blew up
-        T = all_cases[tag]["sims"]["ctrl"]["T_3"]
-        n_bad = int((~np.isfinite(T)).any("time").sum())
+        ## copies that diverged (non-finite or beyond src.ro.DIVERGED_T)
+        n_bad = int(src.ro.get_diverged(all_cases[tag]["sims"]["ctrl"]).sum())
         lines.append(row + f"{n_bad:8d}")
 
     ## annual-mean parameters in the first and last windows
@@ -835,12 +838,18 @@ effects = {}
 for tag, case in all_cases.items():
     all_stats[tag] = get_stats(case["sims"]["ctrl"], case["T_scale"])
 
-    ## effect of each experiment: control minus experiment (median over copies)
+    ## effect of each experiment: control minus experiment, mean over the
+    ## copies that diverged in neither
     contrib_ctrl = src.ro.get_contributions(case["sims"]["ctrl"], case["T_scale"])
+    diverged_ctrl = src.ro.get_diverged(case["sims"]["ctrl"])
     effects[tag] = {}
     for name in EXPERIMENTS:
+        ## the experiment's contributions, and the copies to leave out
         contrib = src.ro.get_contributions(case["sims"][name], case["T_scale"])
-        effects[tag][name] = (contrib_ctrl - contrib).median("member")
+        diverged = diverged_ctrl | src.ro.get_diverged(case["sims"][name])
+
+        ## the mean difference
+        effects[tag][name] = src.ro.mean_over_copies(contrib_ctrl - contrib, diverged)
 
 ## baseline diagnostics: CESM2 with each h_hat method, and every case
 diags_cesm = {}
