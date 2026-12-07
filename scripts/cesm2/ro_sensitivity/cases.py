@@ -166,6 +166,9 @@ CASES = dict(
     ## calendar month). Pooled over all windows, its coefficient (0.48) misses
     ## the late rise (0.56 by 2080), and one coefficient for all months leaves
     ## about half of T in autumn h_hat (coefficient 0.8-1.0 in Sep-Nov)
+    ## h_hat by calendar month, pooled over windows (Dec 7, 2026; #12): separates
+    ## the monthly part of ac1_hwin_month from its per-window part
+    ac1_hmonth=dict(ROUND2, ac_order=1, h_by_month=True),
     ac1_hwin=dict(ROUND2, ac_order=1, h_by_window=True),
     ac1_hwin_month=dict(ROUND2, ac_order=1, h_by_window=True, h_by_month=True),
 )
@@ -192,5 +195,5 @@ GROUPS = dict(
         "ac1_mld_time_pen",
     ],
     cseas=["ac1", "ac1_cseas"],
-    hwin=["ac1", "ac1_hwin", "ac1_hwin_month"],
+    hwin=["ac1", "ac1_hmonth", "ac1_hwin", "ac1_hwin_month"],
 )
