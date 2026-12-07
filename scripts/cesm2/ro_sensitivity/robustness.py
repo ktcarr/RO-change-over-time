@@ -38,6 +38,9 @@ Outputs, in SAVE_FP/ro_sensitivity/:
       value (the change since 1870, and the error in that change)
     - robustness_effects.png/pdf: each experiment's effect on warm (top) and
       cold (bottom) over time, one line per case
+    - robustness_effects_var_skew.png/pdf: the same, on the total variance
+      (top) and the skewness of DJF T (bottom; control minus experiment, mean
+      over copies of each copy's skewness)
     - robustness_seasonal.png/pdf: sigma (top) and skewness (bottom) by
       calendar month in 1870 and 2080, CESM2 and each case
     - robustness_lagcorr.png/pdf: the lagged correlations in 1870 (top) and
@@ -250,9 +253,80 @@ def get_lag_corrs(x, year):
     return corrs
 
 
+def get_skew(x, T_scale):
+    """
+    Skewness of DJF T for each member (or copy) in each window.
+
+    Args:
+        - x (xr.Dataset): CESM2 data or RO simulations with T_3
+        - T_scale (float): standard deviation of T_3 (K)
+
+    Returns:
+        - skew (xr.DataArray): skewness, dims (member, year)
+    """
+
+    ## DJF means in K, then their skewness over time
+    T_djf = T_scale * src.data.get_djf(x["T_3"])
+    skew = xr.apply_ufunc(
+        scipy.stats.skew, T_djf, input_core_dims=[["time"]], kwargs={"axis": -1}
+    )
+
+    return skew
+
+
+def plot_effects(effects, rows):
+    """
+    Each experiment's effect over time (one column per experiment), one row per
+    statistic, one line per case.
+
+    Args:
+        - effects (dict of dict of xr.Dataset): effects (from get_effects), by
+          case tag, then experiment
+        - rows (dict): statistic (variable of the effects) -> y-axis label
+
+    Returns:
+        - fig (matplotlib Figure)
+    """
+
+    ## rows: statistics; columns: experiments; one y-axis per row
+    fig, axs = plt.subplots(
+        len(rows),
+        len(EXPERIMENTS),
+        figsize=(16, 4.5),
+        sharex=True,
+        sharey="row",
+        layout="constrained",
+    )
+    for j, (name, label) in enumerate(EXPERIMENTS.items()):
+        for i, stat in enumerate(rows):
+            ax = axs[i, j]
+
+            ## one line per case
+            for tag, (case_label, color) in CASES.items():
+                e = effects[tag][name][stat]
+                ax.plot(e["year"], e, c=color, label=case_label)
+
+            ## zero line and 2010 marker
+            ax.axhline(0, c="gray", lw=0.5)
+            ax.axvline(2010, c="gray", lw=0.5, ls=":")
+
+        ## titles
+        axs[0, j].set_title(f"effect of {label}", fontsize=10)
+
+    ## row labels and one legend
+    for i, ylabel in enumerate(rows.values()):
+        axs[i, 0].set_ylabel(ylabel)
+    fig.legend(
+        *axs[0, 0].get_legend_handles_labels(), loc="outside lower center", ncols=6
+    )
+
+    return fig
+
+
 def get_effects(case_dir, sims_ctrl, T_scale):
     """
-    Effects of the experiments on the warm and cold contributions.
+    Effects of the experiments on the warm, cold and total contributions to
+    the variance, and on the skewness of DJF T.
 
     Args:
         - case_dir (str): the case's cache folder
@@ -260,27 +334,30 @@ def get_effects(case_dir, sims_ctrl, T_scale):
         - T_scale (float): standard deviation of T_3 (K)
 
     Returns:
-        - effects (dict of xr.Dataset): by experiment, "warm" and "cold"
-          (K^2), control minus experiment, mean over the copies that
-          diverged in neither, dims (year,)
+        - effects (dict of xr.Dataset): by experiment, "warm", "cold",
+          "total" (K^2) and "skew", control minus experiment, mean over the
+          copies that diverged in neither, dims (year,)
     """
 
-    ## the control's contributions and diverged copies, dims (member, year)
+    ## the control's contributions, skewness and diverged copies, dims
+    ## (member, year)
     contrib_ctrl = src.ro.get_contributions(sims_ctrl, T_scale)
+    contrib_ctrl["skew"] = get_skew(sims_ctrl, T_scale)
     diverged_ctrl = src.ro.get_diverged(sims_ctrl)
 
     ## each experiment: control minus experiment, mean over the copies that
     ## diverged in neither
     effects = {}
     for name in EXPERIMENTS:
-        ## the experiment's contributions
+        ## the experiment's contributions and skewness
         sims = xr.open_dataset(f"{case_dir}/sims_{name}.nc")
         contrib = src.ro.get_contributions(sims, T_scale)
+        contrib["skew"] = get_skew(sims, T_scale)
 
         ## the difference, averaged without copies diverged in either run
         diverged = diverged_ctrl | src.ro.get_diverged(sims)
         effect = src.ro.mean_over_copies(contrib_ctrl - contrib, diverged)
-        effects[name] = effect[["warm", "cold"]]
+        effects[name] = effect[["warm", "cold", "total", "skew"]]
 
         ## report any diverged copies
         n_diverged = int(diverged.sum())
@@ -447,6 +524,15 @@ for year in [2010, 2080]:
             row += f"  {float(e['warm']):5.2f}/{float(e['cold']):5.2f}"
         lines.append(row)
 
+    ## the same for the total variance (K^2) and skewness
+    lines.append(f"{year}, variance (K^2) / skewness")
+    for tag in CASES:
+        row = f"{tag:36s}"
+        for name in EXPERIMENTS:
+            e = effects[tag][name].sel(year=year)
+            row += f"  {float(e['total']):5.2f}/{float(e['skew']):5.2f}"
+        lines.append(row)
+
 ## print and save the tables
 text = "\n".join(lines)
 print(text)
@@ -460,34 +546,12 @@ src.plot.save_fig(fig, "robustness_control", subdir="ro_sensitivity", png=True)
 fig = plot_control(stats, from_start=True)
 src.plot.save_fig(fig, "robustness_control_change", subdir="ro_sensitivity", png=True)
 
-## figure 2: effects over time, warm (top) and cold (bottom)
-fig, axs = plt.subplots(
-    2,
-    len(EXPERIMENTS),
-    figsize=(16, 4.5),
-    sharex=True,
-    sharey=True,
-    layout="constrained",
-)
-for j, (name, label) in enumerate(EXPERIMENTS.items()):
-    for i, contribution in enumerate(["warm", "cold"]):
-        ax = axs[i, j]
-
-        ## one line per case
-        for tag, (case_label, color) in CASES.items():
-            e = effects[tag][name][contribution]
-            ax.plot(e["year"], e, c=color, label=case_label)
-
-        ## zero line and 2010 marker
-        ax.axhline(0, c="gray", lw=0.5)
-        ax.axvline(2010, c="gray", lw=0.5, ls=":")
-
-    ## titles and row labels
-    axs[0, j].set_title(f"effect of {label}", fontsize=10)
-axs[0, 0].set_ylabel("on warm (K$^2$)")
-axs[1, 0].set_ylabel("on cold (K$^2$)")
-fig.legend(*axs[0, 0].get_legend_handles_labels(), loc="outside lower center", ncols=6)
+## figure 2: effects over time, on the warm and cold contributions; then on the
+## total variance and the skewness (which vary less between settings)
+fig = plot_effects(effects, dict(warm="on warm (K$^2$)", cold="on cold (K$^2$)"))
 src.plot.save_fig(fig, "robustness_effects", subdir="ro_sensitivity", png=True)
+fig = plot_effects(effects, dict(total="on variance (K$^2$)", skew="on skewness"))
+src.plot.save_fig(fig, "robustness_effects_var_skew", subdir="ro_sensitivity", png=True)
 
 ## figure 3: sigma (top) and skewness (bottom) by calendar month, in the
 ## first and last windows

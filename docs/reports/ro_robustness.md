@@ -102,6 +102,13 @@ Change in the asymmetry (warm − cold, K²), and the RO's error:
   value. Their drop after 2010 is also too large (−0.42 vs −0.26).
 - This is the same overshoot as in the asymmetry: every case turns El Niño-dominated
   variability into La Niña-dominated variability faster than CESM2.
+- **The values are about 15% too small** (closer to zero than the true skewness). Each
+  member's (or copy's) skewness comes from 40 DJF values, and the moment estimator
+  (`scipy.stats.skew`) is biased toward zero at that size: in a Monte Carlo of 40
+  independent values with true skewness ±0.25 or +0.5, its mean is 0.85 times the true
+  value. CESM2 and the RO, and controls and experiments, share the bias, so comparisons
+  and effects keep their signs and ranking. Pooling members would remove it, if absolute
+  values are needed.
 
 ### Forward differences: is the low σ a seasonal-cycle artifact, and is it constant?
 
@@ -171,6 +178,40 @@ in some months (up to +0.61 in 2080), and 211 of the 500 copies diverge in 2080 
 2070). The mean is over the survivors, a biased sample; the median would be no better.
 Elsewhere, at most 11 (copy, window) pairs diverge in any experiment (fwd_ac3, net α).
 
+### Effects on the total variance and on skewness
+
+![effects on variance and skewness](../../results/ro_sensitivity/robustness_effects_var_skew.png)
+
+*Top: effect on the total DJF variance (warm + cold contributions, K²). Bottom: effect on
+the skewness of DJF T. Each effect is control minus experiment, per copy (the two share
+their noise), then the mean over copies that diverged in neither.*
+
+Range of the effects in 2080 across the six cases:
+
+| Effect of | On total variance (K²) | On skewness |
+|---|---|---|
+| R | −0.40 to −1.19 | −0.31 to −0.35 |
+| R_o | +0.09 to +0.73 | −0.19 to −0.24 (published: +0.02) |
+| α net | −0.91 to −1.62 | −0.12 to −0.21 |
+| α SW | −1.09 to −1.65 | −0.02 to −0.12 |
+| α LH | −0.07 to −0.32 | −0.04 to −0.11 |
+| α LW | +0.22 to +0.31 | −0.04 to −0.09 |
+| noise, F1 | +0.20 to +0.49 | about 0 |
+
+- **The effects on skewness agree across cases much better than the warm/cold effects.**
+  R is the clearest: its effect on variance differs by a factor of 3, its effect on
+  skewness is −0.33 ± 0.02 in every case.
+- **The late drop in skewness comes mostly from R and R_o, not from shortwave.** R
+  lowers skewness by about 0.33 and R_o by about 0.2 after 2010 (every case except
+  published). The net α lowers it by 0.12–0.21, mostly through latent heat and longwave.
+  Shortwave drives the rise and fall of the variance but changes the skewness little.
+- **Noise and F1 change the variance, not the skewness**: they scale both phases.
+- Before about 2010 the effects on skewness are small (|Δ| ≲ 0.07) and alike in every
+  case.
+- For claim 3 ("the asymmetry is driven largely by surface heat fluxes"): measured by
+  skewness, about half or less of the late drop comes from the fluxes, and little of it
+  from shortwave.
+
 ## Robust and not robust
 
 **Robust** (same sign and timing in all six cases):
@@ -189,6 +230,9 @@ Elsewhere, at most 11 (copy, window) pairs diverge in any experiment (fwd_ac3, n
 7. **The linear dynamics** (lagged correlations of T and ĥ) match CESM2 in every case.
 8. **The late drop in skewness and asymmetry is too large** in every case with centered
    differences, and the late-century seasonal phase of skewness is wrong in every case.
+9. **Measured by skewness, R and R_o drive the late drop more than the fluxes**: R
+   −0.31 to −0.35, R_o −0.19 to −0.24 (not in published), net α −0.12 to −0.21, of
+   which shortwave −0.02 to −0.12 (2080).
 
 **Not robust:**
 - **R_o's effect on El Niño**: +0.32 K² in the published settings, about zero in every
