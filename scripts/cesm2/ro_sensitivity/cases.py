@@ -28,6 +28,9 @@ Settings:
       place of dT/dt with R's predictors, harmonics and lagged covariances
       (src.ro.fit_flux_feedback), so R = R_o - alpha exactly and alpha has an h
       term (the flux's part of F1); overrides alpha_harmonic
+    - alpha_split (bool): also run experiments that remove the change in only
+      some of each flux's alpha coefficients: alpha_1 alone, alpha_2 alone, and
+      (when alpha has an h term) the T coefficients alpha_1-alpha_3 without h
 """
 
 ## the settings of the paper drafts so far: lag 1, median removed, no constant,
@@ -46,6 +49,7 @@ PUBLISHED = dict(
     is_forward=False,
     nonpositive_T3=False,
     alpha_xro=False,
+    alpha_split=False,
 )
 
 
@@ -65,6 +69,7 @@ BASE = dict(
     is_forward=False,
     nonpositive_T3=False,
     alpha_xro=False,
+    alpha_split=False,
 )
 
 
@@ -75,6 +80,12 @@ BASE = dict(
 ## barrier)
 ROUND2 = dict(BASE, flat_nonlinear=False, h_by_month=False, alpha_xro=True)
 FORWARD = dict(ROUND2, taus=1, is_forward=True)
+
+## round 3 (Dec 7, 2026; README): the chosen settings (centered differences,
+## lag 2, ac_order 1, no T^3 bound), with alpha fitted two ways, and the alpha
+## experiments split by coefficient: does alpha's h term, or the instrument,
+## change which coefficient weakens El Nino or La Nina?
+ROUND3 = dict(ROUND2, ac_order=1, alpha_split=True)
 
 
 ## all cases, by tag; the four "nl*_h*" cases are the 2x2 still to decide:
@@ -106,6 +117,10 @@ CASES = dict(
     fwd_ac1=dict(FORWARD, ac_order=1),
     fwd_ac3_neg=dict(FORWARD, ac_order=3, nonpositive_T3=True),
     fwd_ac1_neg=dict(FORWARD, ac_order=1, nonpositive_T3=True),
+    ## round 3: alpha from XRO's fit (as ac1), and alpha fitted on T alone at
+    ## lag 0 (harmonics, as in round 1)
+    ac1_split=ROUND3,
+    ac1_alphaT=dict(ROUND3, alpha_xro=False),
 )
 
 
@@ -121,4 +136,5 @@ GROUPS = dict(
     ],
     round2=["nlseas_hconst", "ac3", "ac2", "ac1", "ac3_neg", "ac2_neg", "ac1_neg"],
     round2_fwd=["ac3", "ac1", "fwd_ac3", "fwd_ac1", "fwd_ac3_neg", "fwd_ac1_neg"],
+    round3=["ac1", "ac1_split", "ac1_alphaT"],
 )

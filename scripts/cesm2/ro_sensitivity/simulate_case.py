@@ -17,7 +17,9 @@ Outputs, in SAVE_FP/ro_sensitivity/<tag>/:
     - experiments_R3.nc: the T^3 coefficient of each experiment's parameters
       (to check whether removing a part of R makes it positive)
     - sims_ctrl.nc: control simulations (T_3, h_hat)
-    - sims_<experiment>.nc: each experiment's simulations (T_3 only)
+    - sims_<experiment>.nc: each experiment's simulations (T_3 only); with
+      the case setting alpha_split, also alpha_<flux>_T1, _T2 and (if alpha
+      has an h term) _Tall
 
 Usage (from scripts/cesm2, with DATA_FP and SAVE_FP set):
     python ro_sensitivity/simulate_case.py <tag>
@@ -151,6 +153,26 @@ for flux_type in src.ro.FLUX_TYPES:
     fits_fixed[f"alpha_{flux_type}"] = src.ro.remove_change_in_R(
         fits, -alpha[flux_type], ref_year=REF_YEAR
     )
+
+## optionally, the same with only some of alpha's coefficients: alpha_1 alone,
+## alpha_2 alone, and (if alpha has an h term) the T coefficients without h
+if case["alpha_split"]:
+    for flux_type in src.ro.FLUX_TYPES:
+        ## the subsets of coefficients, by experiment suffix
+        subsets = dict(T1=["T1"], T2=["T2"])
+        if "h" in alpha[flux_type].param.values:
+            subsets["Tall"] = src.ro.R_PARAMS
+        else:
+            pass
+
+        ## one experiment per subset
+        for suffix, params in subsets.items():
+            part = -alpha[flux_type].sel(param=params)
+            fits_fixed[f"alpha_{flux_type}_{suffix}"] = src.ro.remove_change_in_R(
+                fits, part, ref_year=REF_YEAR
+            )
+else:
+    pass
 
 ## each experiment's T^3 coefficient (a bound on R doesn't hold for R minus a
 ## part), dims (experiment, year, cycle)
