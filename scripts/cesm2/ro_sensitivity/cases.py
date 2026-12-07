@@ -37,6 +37,9 @@ Settings:
       depth in every month of the record, so it also shoals under warming);
       both scaled to a 50 m mean in 1850-1889. Only alpha changes: the RO's
       fit and control simulations don't use the flux
+    - sw_penetration (bool): only the shortwave absorbed above the mixed
+      layer warms it (src.ro.get_sw_absorbed_fraction, with the case's H);
+      otherwise all of it does
 """
 
 ## the settings of the paper drafts so far: lag 1, median removed, no constant,
@@ -57,6 +60,7 @@ PUBLISHED = dict(
     alpha_xro=False,
     alpha_split=False,
     mld="constant",
+    sw_penetration=False,
 )
 
 
@@ -78,6 +82,7 @@ BASE = dict(
     alpha_xro=False,
     alpha_split=False,
     mld="constant",
+    sw_penetration=False,
 )
 
 
@@ -100,6 +105,11 @@ ROUND3 = dict(ROUND2, ac_order=1, alpha_split=True)
 ## of a constant 50 m: does the attribution to alpha depend on it?
 MLD_SEASONAL = dict(ROUND3, mld="seasonal")
 MLD_TIME = dict(ROUND3, mld="time")
+
+## the same, with shortwave penetration below the mixed layer (#9): about 5% of
+## the shortwave at 50 m, more where and when the layer is shallow
+MLD_SEASONAL_PEN = dict(MLD_SEASONAL, sw_penetration=True)
+MLD_TIME_PEN = dict(MLD_TIME, sw_penetration=True)
 
 
 ## all cases, by tag; the four "nl*_h*" cases are the 2x2 still to decide:
@@ -138,6 +148,8 @@ CASES = dict(
     ## mixed-layer depth: seasonal, and seasonal and time-dependent
     ac1_mld_seas=MLD_SEASONAL,
     ac1_mld_time=MLD_TIME,
+    ac1_mld_seas_pen=MLD_SEASONAL_PEN,
+    ac1_mld_time_pen=MLD_TIME_PEN,
     ## seasonal constant (Dec 7, 2026; #12): as ac1, with the constant given
     ## the same harmonics as the other terms (ac_order 1: 2 more coefficients
     ## per equation). The mean of T^2 and T^3 varies with the season, which a
@@ -160,6 +172,12 @@ GROUPS = dict(
     round2=["nlseas_hconst", "ac3", "ac2", "ac1", "ac3_neg", "ac2_neg", "ac1_neg"],
     round2_fwd=["ac3", "ac1", "fwd_ac3", "fwd_ac1", "fwd_ac3_neg", "fwd_ac1_neg"],
     round3=["ac1", "ac1_split", "ac1_alphaT"],
-    mld=["ac1_split", "ac1_mld_seas", "ac1_mld_time"],
+    mld=[
+        "ac1_split",
+        "ac1_mld_seas",
+        "ac1_mld_time",
+        "ac1_mld_seas_pen",
+        "ac1_mld_time_pen",
+    ],
     cseas=["ac1", "ac1_cseas"],
 )

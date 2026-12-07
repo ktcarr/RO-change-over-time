@@ -24,6 +24,7 @@ import ro_tools.fit
 import ro_tools.validate
 import ro_tools.xro
 
+import src.constants
 import src.data
 import src.stats
 import src.utils
@@ -603,6 +604,10 @@ def simulate_over_time(model, fits, X0, sim_kwargs=SIM_KWARGS):
 ## surface heat fluxes for the feedback alpha: net, shortwave, latent, longwave
 FLUX_TYPES = ["nhf", "fsns", "lhflx", "flns"]
 
+## the shortwave fluxes among src.data.load_Q's (net, clear-sky, cloud effect),
+## which penetrate below the surface
+SW_FLUX_TYPES = ["fsns", "fsnsc", "swcre"]
+
 ## powers of T in the SST growth rate R(T) T = R_1 T + R_2 T^2 + R_3 T^3, in the
 ## same order as RO_TERMS["R"]
 R_PARAMS = ["T1", "T2", "T3"]
@@ -665,7 +670,35 @@ def get_mld(kind="constant", H_mean=50, ref_year=1870):
     return H
 
 
-def load_ro_flux_data(T_scale, flux_types=FLUX_TYPES, H=50, remove_median=True):
+def get_sw_absorbed_fraction(H):
+    """
+    Fraction of the surface shortwave flux absorbed above depth H, for clear
+    tropical water (two-band profile of Paulson and Simpson 1977, Jerlov type
+    I; constants in src.constants). The rest passes below the mixed layer and
+    doesn't warm it. About 0.95 at 50 m, 0.87 at 28 m.
+
+    Args:
+        - H (float or xr.DataArray): mixed-layer depth (m)
+
+    Returns:
+        - f_abs (float or xr.DataArray): fraction absorbed (0-1), same shape
+          as H
+    """
+
+    ## fraction still present at depth H (both bands)
+    f_below = src.constants.SW_PEN_FRAC * np.exp(-H / src.constants.SW_PEN_DEPTH_1) + (
+        1 - src.constants.SW_PEN_FRAC
+    ) * np.exp(-H / src.constants.SW_PEN_DEPTH_2)
+
+    ## the rest is absorbed in the layer
+    f_abs = 1 - f_below
+
+    return f_abs
+
+
+def load_ro_flux_data(
+    T_scale, flux_types=FLUX_TYPES, H=50, remove_median=True, sw_penetration=False
+):
     """
     Windowed, non-dimensional surface heat fluxes over Niño 3, prepared the same
     way as T in load_ro_data, for estimating the heat flux feedback alpha.
@@ -682,6 +715,10 @@ def load_ro_flux_data(T_scale, flux_types=FLUX_TYPES, H=50, remove_median=True):
           (time,) (see get_mld)
         - remove_median (bool): remove each window's median (True) or mean
           (False) for each calendar month, as in load_ro_data
+        - sw_penetration (bool): if True, only the fraction of the shortwave
+          absorbed above H (get_sw_absorbed_fraction) warms the layer: the
+          shortwave fluxes are scaled by it, and the net flux loses the
+          shortwave that passes below. If False, all of it is absorbed
 
     Returns:
         - Q (xr.Dataset): one variable per flux type (yr^-1, non-dimensional),
@@ -692,6 +729,27 @@ def load_ro_flux_data(T_scale, flux_types=FLUX_TYPES, H=50, remove_median=True):
     Q = xr.Dataset()
     for flux_type in flux_types:
         Q[flux_type] = src.data.load_Q(H=H, varname=flux_type, region="3") / T_scale
+
+    ## shortwave penetration: the fraction absorbed in the layer depends only on
+    ## H (the same in every member), so it scales the anomalies directly
+    if sw_penetration:
+        f_abs = get_sw_absorbed_fraction(H)
+
+        ## the net shortwave's warming rate, for the net flux's correction
+        Q_sw = src.data.load_Q(H=H, varname="fsns", region="3") / T_scale
+
+        for flux_type in flux_types:
+            if flux_type in SW_FLUX_TYPES:
+                ## shortwave fluxes: only the absorbed fraction
+                Q[flux_type] = f_abs * Q[flux_type]
+            elif flux_type == "nhf":
+                ## net flux: minus the shortwave that passes below the layer
+                Q[flux_type] = Q[flux_type] - (1 - f_abs) * Q_sw
+            else:
+                ## longwave, latent and sensible heat act at the surface
+                pass
+    else:
+        pass
 
     ## cut into windows, dims (member, year, time); keep full windows
     Q = src.utils.get_windowed(Q, window_size=WINDOW_SIZE, stride=STRIDE)

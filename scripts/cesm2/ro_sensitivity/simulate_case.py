@@ -108,9 +108,14 @@ print("fitted", flush=True)
 ## or CESM2's Niño 3 seasonal cycle (and its trend), with mean H_ML in REF_YEAR
 H = src.ro.get_mld(case["mld"], H_mean=H_ML, ref_year=REF_YEAR)
 
-## heat flux feedbacks, from fluxes centered the same way as T
+## heat flux feedbacks, from fluxes centered the same way as T (with only the
+## shortwave absorbed above H, if the case says so)
 Q = src.ro.load_ro_flux_data(
-    T_scale, flux_types=src.ro.FLUX_TYPES, H=H, remove_median=case["remove_median"]
+    T_scale,
+    flux_types=src.ro.FLUX_TYPES,
+    H=H,
+    remove_median=case["remove_median"],
+    sw_penetration=case["sw_penetration"],
 )
 ## with XRO's own fit (R's predictors and instruments), with the same form as
 ## R (harmonics, flat nonlinear terms if R's are), or one fit per calendar
