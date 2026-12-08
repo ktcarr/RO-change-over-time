@@ -371,6 +371,96 @@ flat constant causes the late-century phase error of skewness (`cseas_*.png`).*
   keeps the October minimum and deepens it (−0.85, ac1 −0.57). The flat constant is not
   the cause of the phase error.
 
+## T₅₀, mixed-layer depth and ENSO's spatial structure (#13)
+
+*Diagnostics for whether the late drop in skewness, and its different R_o / α splits for
+SST, T₅₀ and a shoaling mixed layer, come with changes in the T₅₀–SST relation, in the
+Niño 3 mixed-layer depth, or in ENSO's spatial structure. Each is shown for the 40-year
+windows centered on 1870, 2010 and 2080 and for DJF, MAM, JJA and SON seasonal means.
+Scripts in `scripts/cesm2/explore/` (`nino3_scatter.py`, `eof_by_window.py`,
+`composites_by_window.py`); figures in `results/structure/`.*
+
+![T50 vs SST](../../results/structure/nino3_scatter_T50.png)
+
+*Niño 3 T₅₀ anomaly against Niño 3 SST anomaly (all members), with the correlation r,
+the least-squares slope (red), and means in 0.5 K bins of SST (black).*
+
+- **T₅₀ follows SST closely and linearly in every season and window** (r = 0.98–1.00).
+  The slope is slightly above 1 and grows late (DJF 1.06 → 1.07 → 1.14). So a
+  weakening T₅₀–SST relation does not explain why the R_o / α split differs between
+  SST and T₅₀.
+
+![MLD vs SST](../../results/structure/nino3_scatter_mld.png)
+
+*Niño 3 mixed-layer depth (total, m) against Niño 3 SST anomaly, as above.*
+
+- **The mean mixed layer shoals by about 25%** (1870 → 2080: DJF 32 → 24 m, JJA 52 → 39 m).
+- **The El Niño / La Niña asymmetry of the depth is season dependent and modest.**
+  In MAM the layer is shallower in El Niño (−1.7 → −0.9 m/K); in SON deeper
+  (+0.4 → +1.3 m/K). Before 2080, DJF shows an inverted U, with a shallower layer for
+  strong events of both signs.
+
+![EOF profiles](../../results/structure/eof_profiles.png)
+
+*Leading EOF of seasonal-mean SST anomalies over 120°E–80°W, 10°S–10°N, per season and
+window (cos-latitude weighted, SST and SSH regressed on its standardized PC), averaged
+over 5°S–5°N. Rows 3 and 4 scale SSH to 1870 stratification: by α (thermal expansion
+coefficient, top 70 m), and by the density step across the thermocline (Δρ = ρ at 305 m
+minus ρ over the top 50 m, from the forced equatorial temperature section, gsw, SA = 35).
+Niño 3 factors (1870 value / window value): α 0.98 (2010) and 0.92 (2080); Δρ 0.95 and 0.82.
+Explained variance: DJF 85–87%, MAM and JJA 66–75%.*
+
+- **The SST pattern shifts east in MAM and JJA by 2080**, not in DJF (the DJF peak
+  stays near 200°E; its amplitude goes 1.5 → 1.8 → 1.6 K).
+- **The SSH pattern doesn't shift east.** It grows in the east in every season
+  (DJF 6 → 7.5 → 8.7 cm).
+- **Scaled by Δρ, the 2010 → 2080 SSH growth in the east nearly disappears.** It is the
+  stratification increasing. The 1870 → 2010 growth, and the deeper western minimum in
+  DJF 2080, are not.
+
+![EOF meridional](../../results/structure/eof_meridional.png)
+
+*As above, averaged over Niño 3 longitudes (150°W–90°W), against latitude.*
+
+- **The SST pattern hardly narrows meridionally** from 2010 to 2080 (slightly north of
+  5°N in JJA and SON). The contraction is zonal, not meridional.
+
+![composites](../../results/structure/composite_profiles.png)
+
+*El Niño and La Niña composites (the top and bottom 10% of the Niño 3 SST anomaly in
+each season and window) of equatorial (5°S–5°N) SST, SST divided by the composite's
+Niño 3 SST, SSH (La Niña sign-flipped), and the mean SST minus its 120°E–80°W mean; 2010
+solid, 2080 dashed. Differences 2080 − 2010: `composite_differences.png`.*
+
+- **In DJF only El Niño changes:** it loses its central Pacific warming (about −1 K
+  near 185°E, −0.28 in shape). La Niña changes by less than 0.1. This change is
+  asymmetric, the kind that would lower skewness.
+- **In MAM both phases lose their central Pacific warming** (about −0.45 in shape).
+- **The mean zonal gradient flattens** (west about −0.8 K, east +0.5 to +0.9 K).
+
+![composites, total relative SST](../../results/structure/composite_rsst_total.png)
+
+*The composites' total relative SST: climatology plus composite anomaly, minus the
+15°S–15°N mean SST of the same samples; climatology black.*
+
+- **In DJF 2080, El Niño's relative SST is nearly flat across the basin** (about +0.6 to
+  +1.7 K). In 2010 it peaked at +2 K near 185°E and fell to 0 at 250°E. So in 2080,
+  Niño 3 is above the tropical mean during El Niño, though its anomaly is smaller.
+- **La Niña's relative SST rises with the climatology's.**
+
+**Summary.** The T₅₀–SST relation doesn't change, and the mixed-layer depth asymmetry is
+modest. ENSO's structure does change after 2010:
+- El Niño loses its central Pacific warming in DJF, so the change is asymmetric;
+- the SST pattern shifts east in spring and summer;
+- the mean zonal SST gradient flattens.
+
+These are the kinds of change that could lower skewness through both ocean dynamics and
+fluxes. Whether they account for R_o's and α's shared skewness effects is not yet
+tested.
+
+**Suggestion:** pursue this as a question, since the answer decides whether the R_o / α
+split of the skewness drop needs a choice of mixed-layer depth at all.
+
 ## Robust and not robust
 
 **Robust** (same sign and timing in all six cases; warm and cold effects in
@@ -423,6 +513,7 @@ flat constant causes the late-century phase error of skewness (`cseas_*.png`).*
 - Alternative variables: T₅₀, relative SST, the mixed-layer depth and shortwave
   penetration are done (above). Open: whether the shoaling counts as part of α's
   change (#9), and which ĥ fit to use.
-- Does the change in ENSO's spatial structure (contracting toward the eastern Pacific,
-  the warm pool reaching into Niño 3) explain part of the skewness change? (Idea, in the
-  paper outline's open questions.)
+- Does the change in ENSO's spatial structure explain why R_o and α both lower the
+  skewness after 2010? The diagnostics are done (#13, section above): El Niño loses its
+  central Pacific warming in DJF, the pattern shifts east in spring and summer, and the
+  mean gradient flattens. The test of the mechanism is open.
