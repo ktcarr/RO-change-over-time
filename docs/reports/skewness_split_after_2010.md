@@ -22,6 +22,7 @@ estimated? In particular:
 | T₃ − T₅₀ against T₃, and their tendencies | done |
 | Which months of R matter for the skewness change | done |
 | Spatial structure of R_o | done |
+| Which depth for α: effective depth vs CESM2's mixed layer; top-50 m budget | done |
 | Seasonality of the R_o and α changes, constant vs seasonal mixed-layer depth | to do |
 | Literature on ENSO's variance and skewness decline | to do |
 
@@ -33,6 +34,9 @@ estimated? In particular:
   α's negative quadratic lobe in the west Pacific does move east, by 20–50° of longitude
   depending on the season.
 - The season analyses that follow should average over ASO or Aug–Jan, alongside Jun–Dec.
+- The α / R_o split depends on the depth α uses. CESM2's mixed layer shoals over Niño 3,
+  but the depth the ENSO anomaly occupies doesn't, so the fixed 50 m layer is the
+  consistent choice; with the top-50 m budget, R_o still carries about ¾ of R's T² drop.
 
 ## SST against the top-50 m temperature
 
@@ -252,9 +256,39 @@ its western (210–240°E) and eastern (240–270°E) halves, in the 2010 and 20
 **Caveats.**
 - These are regressions on the Niño 3 state. A weaker R_o at a grid point means its tendency
   responds less to Niño 3's T², not necessarily that a local process weakens.
-- The mixed-layer depth is a constant 50 m, so α's amplitude scales with 1/H. The season
-  analysis (constant vs seasonal H) will test how much this moves the split.
+- The mixed-layer depth is a constant 50 m, so α's amplitude scales with 1/H. The next
+  subsection tests the time-varying depth; the season analysis (constant vs seasonal H)
+  will test the seasonal one.
 - One seasonal harmonic: the month-set values come from a smooth fitted cycle.
+
+### Which depth for α?
+
+*Scripts `explore/H_eff.py` and `explore/R_profiles_T50.py`; figures and tables in
+[R_maps_figures.md](R_maps_figures.md), last two sections.*
+
+The split between α and R_o is a choice of control volume: α is the flux divided by a depth
+H, and R_o takes the rest. With CESM2's own mixed-layer depth at each grid point (window
+mean) in place of 50 m, −α carries almost all of R's T² drop in Niño 3 (ASO, 2010 → 2080:
+Δ(−α) −0.24, ΔR_o −0.01), because the eastern Pacific mixed layer is shallow and shoals.
+But large −α changes are then cancelled by R_o, which suggests the layer is thinner than
+the anomaly. Two checks favour the fixed 50 m layer:
+
+- **The anomaly's effective depth doesn't shoal.** H_eff = 50 m × the slope of T₅₀ on SST
+  (Niño 3, all members) is the depth that turns the top-50 m heat budget into the SST
+  equation. In ASO it goes 52.6 → 52.4 → 55.3 m (1870, 2010, 2080), while the mixed layer
+  goes 42.6 → 40.6 → 34.2 m. So the shoaling mixed layer would strengthen α by 25% by
+  2080, the effective depth would weaken it by 5%. H_eff isn't a mixed-layer depth (with
+  the top 80 m it is about 88 m, as the thermocline's anomalies enter), but it shows the
+  top-50 m budget and the SST equation nearly coincide in every window.
+- **The top-50 m budget gives the same answer.** Fitting R to the T₅₀ tendency along the
+  equator (5°S–5°N, CESM2's ocean output, no EOFs) makes R_o = R + α the ocean part of
+  that layer's budget, with no mixed-layer assumption. In Niño 3 (ASO, 2010 → 2080) the T²
+  term's drop splits as ΔR −0.29 = Δ(−α) −0.08 + ΔR_o −0.21 (SST: −0.25 = −0.08 − 0.17),
+  and R_o's T² term falls across the whole box. The T term's drop splits about evenly
+  (−1.01 = −0.49 − 0.52; SST: −1.28 = −0.49 − 0.80).
+
+So the time-varying mixed-layer depth does move the split, but it is not the depth the
+anomalies occupy. With a consistent fixed layer, the answer below holds.
 
 **Answer to the first sub-question.** In the months that matter for R's skewness effect
 (August–January), R_o's quadratic term weakens in place over Niño 3; it does not shift east
