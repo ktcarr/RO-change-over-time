@@ -14,6 +14,8 @@ of the Niño 3 index (all members and times) and h by that of the western
 Pacific thermocline index h_w.
 """
 
+import json
+import os
 import warnings
 
 import numpy as np
@@ -1677,6 +1679,69 @@ def fit_tendencies(data, tendencies, model, fit_kwargs=FIT_KWARGS, t_var="T_3"):
     coefs = coefs.transpose("series", "year", "cycle", "param")
 
     return coefs
+
+
+def load_case(case):
+    """
+    A saved RO case's data, T scale, model and fit settings, as simulate_case.py
+    made them (from SAVE_FP/ro_sensitivity/<case>).
+
+    Args:
+        - case (str): the case's name (e.g. "ac1")
+
+    Returns:
+        - data (xr.Dataset): VARNAMES, dims (member, year, time)
+        - T_scale (float): standard deviation of T_3 (K)
+        - model (ro_tools.xro.XRO): the model
+        - fit_kwargs (dict): the fit settings
+    """
+
+    ## the case's folder and settings
+    case_dir = f"{os.environ['SAVE_FP']}/ro_sensitivity/{case}"
+    with open(f"{case_dir}/config.json") as f:
+        config = json.load(f)
+
+    ## its RO data, with T's scale as an attribute
+    data = xr.open_dataset(f"{case_dir}/data.nc")[VARNAMES].load()
+    T_scale = data.attrs["T_scale"]
+
+    ## the model and fit settings, as in simulate_case.py
+    model = get_model(
+        taus=config["taus"],
+        ac_order=config["ac_order"],
+        is_forward=config["is_forward"],
+    )
+    fit_kwargs = get_fit_kwargs(
+        fit_constant=config["fit_constant"],
+        flat_constant=config["flat_constant"],
+        flat_nonlinear=config["flat_nonlinear"],
+    )
+
+    return data, T_scale, model, fit_kwargs
+
+
+def get_month_mean(x, months):
+    """
+    Mean over some calendar months of a fitted seasonal cycle.
+
+    Args:
+        - x (xr.Dataset or xr.DataArray): dims include "cycle" (12 values,
+          January first)
+        - months (list of int): calendar months (1-12)
+
+    Returns:
+        - mean (xr.Dataset or xr.DataArray): the same without "cycle"
+    """
+
+    ## positions on "cycle" (January is position 0)
+    positions = []
+    for month in months:
+        positions.append(month - 1)
+
+    ## mean over those months
+    mean = x.isel(cycle=positions).mean("cycle")
+
+    return mean
 
 
 def get_R_coefs(fits):

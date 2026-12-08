@@ -56,7 +56,6 @@ Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set):
     python explore/R_maps.py check     # Niño 3 means against the ac1 fits
 """
 
-import json
 import os
 import sys
 
@@ -159,40 +158,6 @@ SUBDIR = "structure"
 CACHE_SUBDIR = "R_maps"
 
 
-def load_case():
-    """
-    The ac1 case's RO data, scale, model and fit settings (as simulate_case.py
-    made them).
-
-    Returns:
-        - data (xr.Dataset): T_3 and h_hat, dims (member, year, time)
-        - T_scale (float): standard deviation of T_3 (K)
-        - model (ro_tools.xro.XRO): the model
-        - fit_kwargs (dict): the fit settings
-    """
-
-    ## the case's folder and settings
-    case_dir = f"{os.environ['SAVE_FP']}/ro_sensitivity/{CASE}"
-    with open(f"{case_dir}/config.json") as f:
-        case = json.load(f)
-
-    ## its RO data, with T's scale as an attribute
-    data = xr.open_dataset(f"{case_dir}/data.nc")[src.ro.VARNAMES].load()
-    T_scale = data.attrs["T_scale"]
-
-    ## the model and fit settings, as in simulate_case.py
-    model = src.ro.get_model(
-        taus=case["taus"], ac_order=case["ac_order"], is_forward=case["is_forward"]
-    )
-    fit_kwargs = src.ro.get_fit_kwargs(
-        fit_constant=case["fit_constant"],
-        flat_constant=case["flat_constant"],
-        flat_nonlinear=case["flat_nonlinear"],
-    )
-
-    return data, T_scale, model, fit_kwargs
-
-
 def fit_modes(scores, kind, data, T_scale, model, fit_kwargs):
     """
     The T-equation coefficients of every EOF mode's tendency, in every window.
@@ -200,7 +165,7 @@ def fit_modes(scores, kind, data, T_scale, model, fit_kwargs):
     Args:
         - scores (xr.DataArray): anomaly scores, dims (mode, member, time)
         - kind (str): "sst" or "flux" (src.ro.get_mode_tendency)
-        - data, T_scale, model, fit_kwargs: from load_case
+        - data, T_scale, model, fit_kwargs: from src.ro.load_case
 
     Returns:
         - coefs (xr.DataArray): dims (mode, year, cycle, param), as fitted
@@ -243,7 +208,7 @@ def compute_maps():
     """
 
     ## the RO case
-    data, T_scale, model, fit_kwargs = load_case()
+    data, T_scale, model, fit_kwargs = src.ro.load_case(CASE)
 
     ## the anomaly scores and patterns of SST and the net heat flux
     _, anom = src.data.load_eofs(["sst", "nhf"])
@@ -264,29 +229,6 @@ def compute_maps():
     maps = maps.transpose("year", "cycle", "param", "latitude", "longitude")
 
     return maps
-
-
-def get_month_mean(maps, months):
-    """
-    Mean over some calendar months of the maps' fitted seasonal cycle.
-
-    Args:
-        - maps (xr.Dataset): dims include "cycle" (12 values, January first)
-        - months (list of int): calendar months (1-12)
-
-    Returns:
-        - mean (xr.Dataset): the same without "cycle"
-    """
-
-    ## positions on "cycle" (January is position 0)
-    positions = []
-    for month in months:
-        positions.append(month - 1)
-
-    ## mean over those months
-    mean = maps.isel(cycle=positions).mean("cycle")
-
-    return mean
 
 
 def plot_maps(maps_set, param, set_name, warming, suffix=""):
@@ -478,7 +420,7 @@ def plot_check(check, sources=("map", "fit")):
     """
 
     ## the month set's mean, in the windows from 2010 on
-    sel = get_month_mean(check, MONTH_SETS[CHECK_SET]).sel(year=CHECK_YEARS)
+    sel = src.ro.get_month_mean(check, MONTH_SETS[CHECK_SET]).sel(year=CHECK_YEARS)
 
     ## the plotted fields from the maps and from the fits: R, -alpha and
     ## R_o = R + alpha
@@ -621,7 +563,7 @@ def plot_all_sets(maps, warming, suffix="", tag=""):
     for set_name, months in MONTH_SETS.items():
 
         ## mean over the months, in the shown windows
-        maps_set = get_month_mean(maps, months).sel(year=YEARS)
+        maps_set = src.ro.get_month_mean(maps, months).sel(year=YEARS)
 
         ## maps of the quadratic and linear coefficients
         for param in ["T2", "T1"]:
