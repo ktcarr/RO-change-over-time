@@ -436,6 +436,55 @@ def test_fit_flux_feedback_adds_up():
     np.testing.assert_allclose(alpha.sel(param="h").values, -F1.values)
 
 
+def test_fit_tendencies_matches_fit_flux_feedback():
+    """
+    fit_tendencies (one solve per window for all series) gives each series'
+    coefficients as a loop of fit_flux_feedback calls does, to roundoff, with
+    the ac1 settings (centered differences, lag 2, 1 harmonic, constant with no
+    seasonal cycle) and with flat nonlinear terms (other ac_mask_idx columns).
+    Synthetic data (make_windowed_record): series are dT/dt, noise, and a mix.
+    """
+
+    ## synthetic data, and the model as in the ac1 case
+    data = make_windowed_record()
+    model = src.ro.get_model(taus=2, ac_order=1)
+
+    ## three series: dT/dt (per year), noise, and a mix of T, T^2 and noise
+    dTdt = data["T_3"].copy(
+        data=ro_tools.xro.gradient(data["T_3"].values, axis=-1, is_forward=False)
+    )
+
+    ## white noise (seeded), and a mix that has known T and T^2 parts
+    rng = np.random.default_rng(1)
+    noise = data["T_3"].copy(data=rng.normal(size=data["T_3"].shape))
+    mix = 0.5 * data["T_3"] - 0.2 * data["T_3"] ** 2 + noise
+
+    ## the series along a new "series" dim (first)
+    tendencies = xr.concat([dTdt, noise, mix], dim="series")
+
+    ## ac1's settings, and the same with flat nonlinear terms
+    settings = [
+        src.ro.get_fit_kwargs(fit_constant=True, flat_constant=True),
+        src.ro.get_fit_kwargs(
+            fit_constant=True, flat_constant=True, flat_nonlinear=True
+        ),
+    ]
+    for fit_kwargs in settings:
+
+        ## all series at once
+        coefs = src.ro.fit_tendencies(data, tendencies, model, fit_kwargs)
+
+        ## each series on its own (minus get_alpha gives the coefficients)
+        for i in range(tendencies.sizes["series"]):
+            flux_fits = src.ro.fit_flux_feedback(
+                data, tendencies.isel(series=i), model, fit_kwargs
+            )
+            expected = -src.ro.get_alpha(flux_fits)
+            np.testing.assert_allclose(
+                coefs.isel(series=i).values, expected.values, rtol=1e-10, atol=1e-12
+            )
+
+
 def test_get_flux_tendency():
     """
     For forward differences, the warming rate is averaged to the half step:

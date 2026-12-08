@@ -1454,6 +1454,157 @@ def get_alpha(flux_fits, params=FLUX_PARAMS):
     return alpha
 
 
+## the RO's nonlinear forms, in fit_matrix's order (its NRO_forms)
+NRO_FORMS = ["T2", "TH", "T3", "T2H", "H2"]
+
+
+def fit_tendencies(data, tendencies, model, fit_kwargs=FIT_KWARGS, t_var="T_3"):
+    """
+    The T equation's coefficients for many tendency series at once: for each
+    series, what fit_flux_feedback gives (XRO's fit with the series in place of
+    dT/dt), but with one solve per window. XRO's fit (L C = G, with lagged
+    covariances) handles many response rows: C depends only on the predictors,
+    so every series shares it. The predictors are the T equation's, assembled as
+    fit_matrix does: T and h, the nonlinear forms kept by maskNT, and the
+    constant (if fitted), in that order, so that ac_mask_idx's indices mean the
+    same here. Used for maps (one series per EOF mode or grid point).
+
+    Args:
+        - data (xr.Dataset): RO variables t_var and "h_hat", dims (member, year,
+          time), as from load_ro_data; no NaNs
+        - tendencies (xr.DataArray): the series, dims ("series", member, year,
+          time) in any order, on data's coordinates; no NaNs
+        - model (ro_tools.xro.XRO): model (from get_model)
+        - fit_kwargs (dict): the RO's fit settings (as for model.fit_matrix);
+          only maskNT, ac_mask_idx and fit_constant are supported here
+        - t_var (str): name of T in data
+
+    Returns:
+        - coefs (xr.DataArray): each series' coefficients, as fitted (a flux's
+          alpha is minus these, as in get_alpha), dims (series, year, cycle,
+          param), param = FLUX_PARAMS (T1, T2, T3, h); a nonlinear term not in
+          maskNT is 0
+
+    Raises:
+        - ValueError: if data or tendencies have NaNs (XRO drops samples by the
+          first rows only, which would misalign the other series)
+        - NotImplementedError: for settings this doesn't reproduce (maskb,
+          maskc, bound_idx)
+    """
+
+    ## settings fit_matrix has but this doesn't reproduce
+    for key in ["maskb", "maskc", "bound_idx"]:
+        if fit_kwargs.get(key) is None:
+            pass
+        else:
+            raise NotImplementedError(f"fit_tendencies doesn't support {key}")
+
+    ## XRO removes NaN samples using the first rows only: require none
+    if bool(data[[t_var, "h_hat"]].to_dataarray().isnull().any()):
+        raise ValueError("data has NaNs")
+    elif bool(tendencies.isnull().any()):
+        raise ValueError("tendencies have NaNs")
+    else:
+        pass
+
+    ## the nonlinear forms in the T equation (maskNT), in fit_matrix's order
+    mask_NT = fit_kwargs.get("maskNT")
+    if mask_NT is None:
+        mask_NT = []
+    else:
+        pass
+
+    ## keep the kept forms in NRO_FORMS's order (fit_matrix's column order)
+    forms = []
+    for form in NRO_FORMS:
+        if form in mask_NT:
+            forms.append(form)
+        else:
+            pass
+
+    ## the predictor columns (ac_mask_idx) whose T-equation coefficient is flat
+    ac_mask_idx = fit_kwargs.get("ac_mask_idx")
+    flat_cols = []
+    if ac_mask_idx is None:
+        pass
+    else:
+        ## row 0 is the T equation; the other rows are h's
+        for row, col in ac_mask_idx:
+            if row == 0:
+                flat_cols.append(col)
+            else:
+                pass
+
+    ## XRO's fit takes None for "every coefficient has a seasonal cycle"
+    if len(flat_cols) == 0:
+        flat_cols = None
+    else:
+        flat_cols = np.array(flat_cols)
+
+    ## the series in order, to label the result
+    series = tendencies["series"]
+
+    ## one solve per window
+    coefs = []
+    for year in data.year.values:
+
+        ## T and h with member last, then flattened as fit_matrix does (members
+        ## one after another in time, Fortran order), dims (2, sample)
+        X = data.sel(year=year)[[t_var, "h_hat"]].to_dataarray("var")
+        X = X.transpose("var", "time", "member").values
+        XN = X.reshape(X.shape[0], -1, order="F")
+
+        ## the series, flattened the same way, dims (series, sample)
+        Y = tendencies.sel(year=year).transpose("series", "time", "member").values
+        YN = Y.reshape(Y.shape[0], -1, order="F")
+
+        ## the nonlinear forms, as in fit_matrix (T^2, T h, T^3, T^2 h, h^2)
+        T = XN[0]
+        h = XN[1]
+        form_values = dict(T2=T**2, TH=T * h, T3=T**3, T2H=T**2 * h, H2=h**2)
+
+        ## predictors: T, h, the kept forms, then the constant (if fitted)
+        rows = [XN[0], XN[1]]
+        for form in forms:
+            rows.append(form_values[form])
+
+        ## the constant: a row of ones, last
+        if fit_kwargs.get("fit_constant", False):
+            rows.append(np.ones_like(T))
+        else:
+            pass
+
+        ## dims (predictor, sample)
+        predictors = np.stack(rows, axis=0)
+
+        ## XRO's fit, every series a response row, dims of Lac (ranky, rankx,
+        ## cycle); positions on rankx: 0 = T, 1 = h, 2... = the forms
+        with warnings.catch_warnings(action="ignore"):
+            fit = model.fit(predictors, YN, ac_mask_idx=flat_cols)
+        Lac = fit["Lac"].transpose("ranky", "rankx", "cycle")
+
+        ## each coefficient (a form not fitted is 0), dims (series, cycle)
+        coef_year = dict(T1=Lac.isel(rankx=0), h=Lac.isel(rankx=1))
+        for param in ["T2", "T3"]:
+            if param in forms:
+                coef_year[param] = Lac.isel(rankx=2 + forms.index(param))
+            else:
+                coef_year[param] = 0 * Lac.isel(rankx=0)
+
+        ## stack along "param" in FLUX_PARAMS's order
+        stacked = []
+        for param in FLUX_PARAMS:
+            stacked.append(coef_year[param].drop_vars("rankx", errors="ignore"))
+        coefs.append(xr.concat(stacked, dim=xr.DataArray(FLUX_PARAMS, dims="param")))
+
+    ## stack the windows, and label the series
+    coefs = xr.concat(coefs, dim=data.year)
+    coefs = coefs.rename(ranky="series").assign_coords(series=series.values)
+    coefs = coefs.transpose("series", "year", "cycle", "param")
+
+    return coefs
+
+
 def get_R_coefs(fits):
     """
     Coefficients of the SST growth rate, R_1, R_2, R_3 (R(T) = R_1 + R_2 T +
