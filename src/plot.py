@@ -657,6 +657,7 @@ def plot_map_rows(
     lon_range=(101, 299),
     row_height=1.2,
     subdir="cloud_feedback/figs",
+    suptitle=None,
 ):
     """
     Grid of tropical Pacific maps: one row per field, one column per window,
@@ -681,6 +682,8 @@ def plot_map_rows(
         - lon_range (tuple): longitude extent (degrees east)
         - row_height (float): height of one row (inches)
         - subdir (str): folder under SAVE_FP for the figure
+        - suptitle (str or None): figure title (e.g. the units shared by the
+          rows); None for none
 
     Returns:
         - fig (matplotlib Figure): the figure
@@ -764,6 +767,12 @@ def plot_map_rows(
     ## latitude labels on the left; longitude labels on the bottom row
     add_lat_labels(axs)
     add_lon_labels(axs[-1])
+
+    ## figure title, if given
+    if suptitle is None:
+        pass
+    else:
+        fig.suptitle(suptitle, fontsize=11)
 
     ## save PDF and PNG
     save_fig(fig, name, subdir=subdir, png=True)
