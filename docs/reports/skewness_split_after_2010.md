@@ -23,6 +23,7 @@ estimated? In particular:
 | Which months of R matter for the skewness change | done |
 | Spatial structure of R_o | done |
 | Which depth for α: effective depth vs CESM2's mixed layer; top-50 m budget | done |
+| Which of R_o's and α's terms lower the skewness (term-by-term RO experiments) | done |
 | Seasonality of the R_o and α changes, constant vs seasonal mixed-layer depth | to do |
 | Literature on ENSO's variance and skewness decline | to do |
 
@@ -37,6 +38,10 @@ estimated? In particular:
 - The α / R_o split depends on the depth α uses. CESM2's mixed layer shoals over Niño 3,
   but the depth the ENSO anomaly occupies doesn't, so the fixed 50 m layer is the
   consistent choice; with the top-50 m budget, R_o still carries about ¾ of R's T² drop.
+- R_o and α lower the 2080 skewness equally (−0.17 each) through different terms. R_o's
+  T² change has the larger effect (−0.17 vs α's −0.10), but R_o's linear term rises after
+  2010 and raises skewness (+0.11), while α's falls and lowers it (−0.08). How the linear
+  terms change skewness is open: not through ENSO's amplitude alone.
 
 ## SST against the top-50 m temperature
 
@@ -299,10 +304,76 @@ like α's. In MAM–JJA its negative lobe does approach the box. So the R_o part
 skewness drop is not the eastward shift of ENSO's pattern seen in α, at least in how the
 tendency responds to Niño 3's state.
 
+## Which terms carry R_o's and α's skewness effects
+
+*Script `scripts/cesm2/ro_sensitivity/term_split.py` (#16); figure and table
+(`term_split_effects.txt`) in `results/ro_sensitivity/`.*
+
+**Why.** In the RO's own Niño 3 fits, R's T² coefficient falls by 0.33 from 2010 to 2080
+(annual mean, non-dimensional T, per year), of which R_o carries 0.27 and −α 0.07; yet
+removing R_o's change and removing α's change lower the DJF skewness by about the same
+amount. The linear terms change the other way: R_o's T¹ coefficient rises by 0.34 and −α's
+falls by 0.86.
+
+**Experiments.** Case `ac1` (centered differences, lag 2, one seasonal harmonic, α from the
+net heat flux with H = 50 m). Each experiment removes one part's change since **2010** in
+one term (T¹, T², T³, or α's h term) or in all of them, while everything else changes as
+fitted; "R" fixes R's three terms to 2010. Effect = control minus experiment in the 2080
+window, mean over the 500 simulated copies (same noise as the control), ± one standard
+error. Skewness is that of DJF-mean Niño 3 T; the warm and cold contributions are to the
+variance of DJF T (K²).
+
+![Effects of R_o's and α's terms](../../results/ro_sensitivity/term_split_effects.png)
+
+| Effect on 2080 DJF skewness | T¹ | T² | T³ | h | single terms summed | all terms |
+|---|---|---|---|---|---|---|
+| R_o | +0.11 | −0.17 | −0.06 | — | −0.11 | −0.17 |
+| α (net heat flux) | −0.08 | −0.10 | −0.02 | 0.00 | −0.20 | −0.17 |
+
+*Standard errors 0.001–0.008.*
+
+- **The quadratic terms favour R_o, the linear terms α.** R_o's T² change lowers skewness
+  more than α's (−0.17 vs −0.10), but R_o's rising linear term offsets part of it (+0.11)
+  while α's falling linear term adds to α's (−0.08). Together they leave the two parts
+  equal.
+- **R_o's T² effect is 1.7 times α's, against 4 times for the annual-mean coefficients.**
+  In ASO, the months that carry R's skewness effect, the coefficient ratio is 2.3
+  (−0.17 vs −0.08), so the season may explain part of the gap (to test in the seasonality
+  step).
+- **α's linear term sets the variance.** Removing its change adds about 1 K² to each of
+  the warm and cold contributions; every other single term changes them by 0.12 K² or less.
+- **The terms are not additive.** R_o's single terms sum to −0.11 against −0.17 together
+  (the cold contribution: +0.07 against +0.22); R_o and α together give −0.33 against −0.27
+  for fixing R. So the term split is good to about ±0.06 in skewness; the ranking above is
+  larger.
+- *Check:* referenced to 2010, R_o's and α's all-term effects are −0.17 and −0.17; the
+  1870-referenced experiments give −0.20 and −0.14 (effect in 2080 minus effect in 2010).
+  The difference is the effects' nonlinearity in the parameters.
+
+**The linear terms do not act through ENSO's amplitude alone.** In units of T's standard
+deviation σ, the nonlinear coefficients are R₂σ and R₃σ², so if one quadratic term set the
+skewness, it would scale with σ. It doesn't:
+
+| 2080 | std of DJF T (K) | skewness | skewness predicted from σ alone |
+|---|---|---|---|
+| control | 1.35 | −0.23 | — |
+| R_o's T¹ change removed | 1.34 | −0.33 | −0.23 |
+| α's T¹ change removed | 2.06 | −0.15 | −0.36 |
+
+*Predicted = the control's skewness × the ratio of standard deviations. Means over copies.*
+
+The control's skewness is negative by 2080, so a larger σ alone would make it more negative;
+removing α's linear change makes ENSO 53% larger but its skewness *less* negative. Removing
+R_o's linear change leaves σ unchanged but makes skewness more negative. So the linear terms
+change skewness some other way: through the relative weight of the quadratic and cubic
+terms (σ against σ²), through the other nonlinear terms (the TH and H² terms of the T
+equation, the T² term of the h equation), or by moving when in the year anomalies grow
+relative to the months when R₂ is strongest. Which one is not tested.
+
 ## Links
 
 - Issue #14; parent #12 (`docs/reports/ro_robustness.md`); #13 (ENSO's spatial structure);
   #9 (mixed-layer depth); #3 (cloud feedback, α's spatial structure); #15 (maps of R, α and
-  R_o).
+  R_o); #16 (term-by-term RO experiments).
 - Paper outline (`~/ch3/paper-outline.tex`): "Skewness change from ENSO's spatial
   structure?".
