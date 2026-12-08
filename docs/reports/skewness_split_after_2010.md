@@ -271,7 +271,7 @@ H, and R_o takes the rest. With CESM2's own mixed-layer depth at each grid point
 mean) in place of 50 m, −α carries almost all of R's T² drop in Niño 3 (ASO, 2010 → 2080:
 Δ(−α) −0.24, ΔR_o −0.01), because the eastern Pacific mixed layer is shallow and shoals.
 But large −α changes are then cancelled by R_o, which suggests the layer is thinner than
-the anomaly. Two checks favour the fixed 50 m layer:
+the anomaly. One check bears on the choice of depth, and a second tests the 50 m split:
 
 - **The anomaly's effective depth doesn't shoal.** H_eff = 50 m × the slope of T₅₀ on SST
   (Niño 3, all members) is the depth that turns the top-50 m heat budget into the SST
@@ -280,12 +280,15 @@ the anomaly. Two checks favour the fixed 50 m layer:
   2080, the effective depth would weaken it by 5%. H_eff isn't a mixed-layer depth (with
   the top 80 m it is about 88 m, as the thermocline's anomalies enter), but it shows the
   top-50 m budget and the SST equation nearly coincide in every window.
-- **The top-50 m budget gives the same answer.** Fitting R to the T₅₀ tendency along the
+- **The 50 m split is self-consistent.** In the SST version, R comes from the SST tendency
+  while α assumes a 50 m layer. Fitting R to the T₅₀ tendency along the
   equator (5°S–5°N, CESM2's ocean output, no EOFs) makes R_o = R + α the ocean part of
   that layer's budget, with no mixed-layer assumption. In Niño 3 (ASO, 2010 → 2080) the T²
   term's drop splits as ΔR −0.29 = Δ(−α) −0.08 + ΔR_o −0.21 (SST: −0.25 = −0.08 − 0.17),
   and R_o's T² term falls across the whole box. The T term's drop splits about evenly
-  (−1.01 = −0.49 − 0.52; SST: −1.28 = −0.49 − 0.80).
+  (−1.01 = −0.49 − 0.52; SST: −1.28 = −0.49 − 0.80). This shows the 50 m answer doesn't
+  hinge on the SST / 50 m mismatch; it doesn't by itself favour 50 m over the mixed layer,
+  whose own budget is equally self-consistent.
 
 So the time-varying mixed-layer depth does move the split, but it is not the depth the
 anomalies occupy. With a consistent fixed layer, the answer below holds.
