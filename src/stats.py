@@ -924,3 +924,54 @@ def split_parts(
     k = k.reindex(predictor=list(predictor_names))
 
     return parts, k, r2
+
+
+def get_leading_eof(x, sample_dims=("member", "time")):
+    """
+    Leading EOF of a field, with sqrt(cos(latitude)) weights, by SVD.
+
+    Grid points with any missing value (land) are left out of the SVD. The
+    sign of the PC is arbitrary: the caller chooses it (e.g. from the
+    regression pattern).
+
+    Args:
+        - x (xr.DataArray): anomalies, dims sample_dims + (latitude, longitude)
+        - sample_dims (tuple of str): dimensions pooled as samples
+
+    Returns:
+        - pc (xr.DataArray): the standardized principal component (mean 0,
+          standard deviation 1 over the samples), dims sample_dims
+        - frac_var (float): fraction of the weighted variance explained by the
+          leading EOF
+    """
+
+    ## samples x space, samples first
+    x_2d = x.stack(sample=list(sample_dims), space=["latitude", "longitude"])
+    x_2d = x_2d.transpose("sample", "space")
+
+    ## grid points with a value in every sample (ocean)
+    is_ocean = np.isfinite(x_2d).all("sample").values
+
+    ## remove each grid point's mean over the samples
+    X = x_2d.values[:, is_ocean]
+    X = X - X.mean(axis=0)
+
+    ## weights: sqrt(cos(latitude)), so each point counts by its area
+    lat = x_2d["latitude"].values[is_ocean]
+    w = np.sqrt(np.cos(np.deg2rad(lat)))
+
+    ## SVD of the weighted data; the first column of U is the leading PC's shape
+    U, S, _ = np.linalg.svd(X * w, full_matrices=False)
+
+    ## standardized PC (mean 0, standard deviation 1)
+    pc_values = U[:, 0] * S[0]
+    pc_values = (pc_values - pc_values.mean()) / pc_values.std()
+
+    ## back to the sample dims: reuse one grid point's coordinates, then unstack
+    pc = x_2d.isel(space=0, drop=True).copy(data=pc_values).unstack("sample")
+    pc = pc.rename("pc")
+
+    ## fraction of the weighted variance explained by the leading EOF
+    frac_var = float(S[0] ** 2 / np.sum(S**2))
+
+    return pc, frac_var
