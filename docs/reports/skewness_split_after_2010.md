@@ -21,13 +21,18 @@ estimated? In particular:
 |---|---|
 | T₃ − T₅₀ against T₃, and their tendencies | done |
 | Which months of R matter for the skewness change | done |
-| Spatial structure of R_o | next |
+| Spatial structure of R_o | done |
 | Seasonality of the R_o and α changes, constant vs seasonal mixed-layer depth | to do |
 | Literature on ENSO's variance and skewness decline | to do |
 
-**So far:** in the RO, R's effect on skewness after 2010 comes from August–January, mostly
-August–October, not from MAM–JJA. The spatial-structure and season analyses that follow
-should average over ASO or Aug–Jan, alongside Jun–Dec.
+**So far:**
+- In the RO, R's effect on skewness after 2010 comes from August–January, mostly
+  August–October, not from MAM–JJA.
+- In August–January, R_o's quadratic term weakens in place across Niño 3; it does not shift
+  east into the box (in MAM–JJA its negative lobe approaches the box).
+  α's negative quadratic lobe in the west Pacific does move east, by 20–50° of longitude
+  depending on the season.
+- The season analyses that follow should average over ASO or Aug–Jan, alongside Jun–Dec.
 
 ## SST against the top-50 m temperature
 
@@ -156,12 +161,105 @@ contributions.*
   matter for the RO's R, not necessarily for CESM2's.
 
 **Implication.** This points away from the MAM–JJA eastward shift as the source of R's
-skewness effect. The R_o maps (next step) should be averaged over ASO (or Aug–Jan) as well
-as Jun–Dec, and the seasonal R_o / α comparison should ask which dominates in ASO.
+skewness effect. The R_o maps (below) are averaged over ASO and Aug–Jan as well as Jun–Dec.
+The seasonal R_o / α comparison should ask which of the two dominates in ASO.
+
+## Spatial structure of R, α and R_o
+
+*Script `scripts/cesm2/explore/R_maps.py` (#15); figures in `results/structure/`
+(`R_maps_T1_<months>`, `R_maps_T2_<months>`, `R_profiles_<months>`, `R_maps_check`).*
+
+**Method.** Each map is the RO's own fit (case `ac1`) with a local tendency in place of the
+Niño 3 dT/dt. The predictors are unchanged: Niño 3 T, ĥ, T², T³, and the seasonal harmonics.
+- **R(x)** is fitted to the local SST tendency. It is the total growth-rate coefficient, as
+  in the RO's T equation.
+- **α(x)** is fitted to the local net surface heat flux, converted to the warming rate of a
+  50 m mixed layer, with the sign flipped so that a positive α damps T.
+- **R_o(x) = R(x) + α(x)** is the ocean-dynamics part.
+
+So each map shows how the local tendency responds to the *Niño 3* state: it is a
+regression map, not a local feedback.
+
+The fit is linear in the tendency, so the maps are built from the EOF-compressed fields
+(300 modes): each mode's score tendency is fitted once, then multiplied by the mode's
+pattern. Coefficients are in units of T's standard deviation (σ = 1.23 K) and years: the
+T term in yr⁻¹, the T² term in yr⁻¹σ⁻¹. A month set's value is the mean of the fitted
+seasonal cycle (one harmonic) over those calendar months.
+
+**Check.** The maps' Niño 3 means reproduce the `ac1` fits in all 22 windows and 12
+months:
+- α matches `alpha.nc` to roundoff (that flux is rebuilt from the same EOFs);
+- R matches the T row of `fits.nc` to within 0.3% of the coefficients' size. The EOF-rebuilt
+  Niño 3 SST differs from T₃ by 0.16% rms.
+
+Truncation is checked for the box mean only: no uncompressed gridded field is at hand
+for single grid points.
+
+![equatorial profiles, ASO](../../results/structure/R_profiles_ASO.png)
+
+*5°S–5°N mean of the T² term (top) and T term (bottom) against longitude, in the 40-year
+windows centred on 1870, 2010 and 2080, averaged over August–October. Gray lines: Niño 3's
+edges (210°E, 270°E). The other month sets look alike (`R_profiles_<months>`).*
+
+![T2 maps, ASO](../../results/structure/R_maps_T2_ASO.png)
+
+*The T² term over 15°S–15°N, ASO. Right columns: changes per K of tropical (30°S–30°N)
+warming. Box: Niño 3.*
+
+**R_o's T² term in Niño 3**, in yr⁻¹σ⁻¹. This is the area-weighted mean over the box and over
+its western (210–240°E) and eastern (240–270°E) halves, in the 2010 and 2080 windows:
+
+| Months | Niño 3 | Western half | Eastern half |
+|---|---|---|---|
+| ASO | 0.23 → 0.05 | 0.26 → 0.02 | 0.19 → 0.09 |
+| Aug–Jan | 0.35 → 0.23 | 0.36 → 0.21 | 0.35 → 0.26 |
+| Jun–Dec | 0.33 → 0.12 | 0.33 → 0.10 | 0.33 → 0.14 |
+| MAM | 0.70 → 0.26 | 0.57 → 0.27 | 0.84 → 0.24 |
+| JJA | 0.35 → −0.03 | 0.31 → −0.05 | 0.39 → −0.02 |
+
+- **R_o's quadratic term mostly weakens in place.** In spring and early summer (MAM, JJA)
+  part of the change may come from the lobe moving east.
+  - In every month set it falls across the whole of Niño 3.
+  - The western half falls more in ASO (−0.24 against −0.10) and Aug–Jan (−0.15 against
+    −0.09); the halves fall about equally in Jun–Dec and JJA; the eastern half falls more in
+    MAM.
+  - Even where the western half falls more, it stays at or above zero (ASO 0.02). In 2080,
+    the negative lobe's eastern edge (the first longitude east of its minimum where R_o's
+    T² term is positive) is at 174°E in ASO, 176°E in Aug–Jan and 179°E in Jun–Dec, 30–35°
+    west of the box. In MAM it reaches 204°E, near the box's western edge. In JJA, R_o's
+    T² term is near zero across the whole box.
+  - R_o's negative lobe in the west Pacific stays near 150°E (the minimum moves at most
+    8°), gets weaker (ASO −0.65 → −0.57), and its eastern edge moves only 10° east in ASO
+    (164°E → 174°E).
+- **α's negative lobe does shift east.**
+  - α's T² minimum also stays near 150°E, but the lobe deepens (ASO −0.43 → −0.68) and its
+    eastern edge moves east: by 25° in ASO (161°E → 186°E), 33° in Jun–Dec, 40° in MAM and
+    50° in JJA (to 216°E, inside Niño 3).
+  - In Niño 3 itself, α's T² term rises (ASO 0.15 → 0.23).
+  - This matches the eastward shift of α's quadratic shortwave feedback (#3).
+- **The total R's T² term in Niño 3 changes sign** (ASO 0.07 → −0.17). R_o's fall gives
+  about 70% of this and α's rise about 30% (ΔR = ΔR_o − Δα: −0.24 ≈ −0.18 − 0.08).
+- **The T term does the same in ASO.** R's linear term in Niño 3 drops from 1.22 to
+  −0.07 yr⁻¹; R_o gives −0.80 of this and α (0.04 → 0.53) gives −0.49. The drop is
+  sharpest east of 200°E, where R's linear term goes negative by 2080.
+
+**Caveats.**
+- These are regressions on the Niño 3 state. A weaker R_o at a grid point means its tendency
+  responds less to Niño 3's T², not necessarily that a local process weakens.
+- The mixed-layer depth is a constant 50 m, so α's amplitude scales with 1/H. The season
+  analysis (constant vs seasonal H) will test how much this moves the split.
+- One seasonal harmonic: the month-set values come from a smooth fitted cycle.
+
+**Answer to the first sub-question.** In the months that matter for R's skewness effect
+(August–January), R_o's quadratic term weakens in place over Niño 3; it does not shift east
+like α's. In MAM–JJA its negative lobe does approach the box. So the R_o part of the
+skewness drop is not the eastward shift of ENSO's pattern seen in α, at least in how the
+tendency responds to Niño 3's state.
 
 ## Links
 
 - Issue #14; parent #12 (`docs/reports/ro_robustness.md`); #13 (ENSO's spatial structure);
-  #9 (mixed-layer depth); #3 (cloud feedback, α's spatial structure).
+  #9 (mixed-layer depth); #3 (cloud feedback, α's spatial structure); #15 (maps of R, α and
+  R_o).
 - Paper outline (`~/ch3/paper-outline.tex`): "Skewness change from ENSO's spatial
   structure?".
