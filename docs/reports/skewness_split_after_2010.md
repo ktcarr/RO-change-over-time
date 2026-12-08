@@ -167,7 +167,8 @@ The seasonal R_o / α comparison should ask which of the two dominates in ASO.
 ## Spatial structure of R, α and R_o
 
 *Script `scripts/cesm2/explore/R_maps.py` (#15); figures in `results/structure/`
-(`R_maps_T1_<months>`, `R_maps_T2_<months>`, `R_profiles_<months>`, `R_maps_check`).*
+(`R_maps_T1_<months>`, `R_maps_T2_<months>`, `R_profiles_<months>`, `R_maps_check`), all
+shown in [R_maps_figures.md](R_maps_figures.md).*
 
 **Method.** Each map is the RO's own fit (case `ac1`) with a local tendency in place of the
 Niño 3 dT/dt. The predictors are unchanged: Niño 3 T, ĥ, T², T³, and the seasonal harmonics.
@@ -176,6 +177,9 @@ Niño 3 dT/dt. The predictors are unchanged: Niño 3 T, ĥ, T², T³, and the se
 - **α(x)** is fitted to the local net surface heat flux, converted to the warming rate of a
   50 m mixed layer, with the sign flipped so that a positive α damps T.
 - **R_o(x) = R(x) + α(x)** is the ocean-dynamics part.
+
+The figures show **−α** rather than α, so all three share R's sign convention: positive
+grows T, negative (blue) damps it. The text below gives α itself.
 
 So each map shows how the local tendency responds to the *Niño 3* state: it is a
 regression map, not a local feedback.
@@ -197,14 +201,16 @@ for single grid points.
 
 ![equatorial profiles, ASO](../../results/structure/R_profiles_ASO.png)
 
-*5°S–5°N mean of the T² term (top) and T term (bottom) against longitude, in the 40-year
-windows centred on 1870, 2010 and 2080, averaged over August–October. Gray lines: Niño 3's
-edges (210°E, 270°E). The other month sets look alike (`R_profiles_<months>`).*
+*5°S–5°N mean of the T² term (top) and T term (bottom) against longitude, averaged over
+August–October: R (black), −α (red) and R_o (blue) in the 40-year window centred on 2010
+(left), and their change 2010 → 2080 (right; R = R_o + (−α)). Gray lines: Niño 3's edges
+(210°E, 270°E). The other month sets look alike (`R_profiles_<months>`).*
 
 ![T2 maps, ASO](../../results/structure/R_maps_T2_ASO.png)
 
-*The T² term over 15°S–15°N, ASO. Right columns: changes per K of tropical (30°S–30°N)
-warming. Box: Niño 3.*
+*The T² term, ASO. Left: the 2010 window. Right: the change 2010 → 2080 per K of tropical
+(30°S–30°N) warming, with the 2010 field as open black contours (negative dashed). Magenta
+box: Niño 3.*
 
 **R_o's T² term in Niño 3**, in yr⁻¹σ⁻¹. This is the area-weighted mean over the box and over
 its western (210–240°E) and eastern (240–270°E) halves, in the 2010 and 2080 windows:
@@ -231,7 +237,7 @@ its western (210–240°E) and eastern (240–270°E) halves, in the 2010 and 20
   - R_o's negative lobe in the west Pacific stays near 150°E (the minimum moves at most
     8°), gets weaker (ASO −0.65 → −0.57), and its eastern edge moves only 10° east in ASO
     (164°E → 174°E).
-- **α's negative lobe does shift east.**
+- **α's negative lobe does shift east** (the red lobe of −α in the figures).
   - α's T² minimum also stays near 150°E, but the lobe deepens (ASO −0.43 → −0.68) and its
     eastern edge moves east: by 25° in ASO (161°E → 186°E), 33° in Jun–Dec, 40° in MAM and
     50° in JJA (to 216°E, inside Niño 3).

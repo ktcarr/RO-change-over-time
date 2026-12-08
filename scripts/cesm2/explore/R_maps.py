@@ -24,11 +24,24 @@ R(T) = T1 + T2 T + T3 T^2.
 
 Figures, in SAVE_FP/structure/, for each month set (MONTH_SETS; means over
 those calendar months of the fitted seasonal cycle):
-    - R_maps_T2_<set>, R_maps_T1_<set>: rows R, α, R_o; columns 1870, 2010,
-      2080 and the changes 2010 - 1870 and 2080 - 2010 per K of tropical
-      warming (src.plot.plot_map_rows), with the Niño 3 box;
+    - R_maps_T2_<set>, R_maps_T1_<set>: rows R, -α, R_o; columns 2010, then
+      the change 2010 → 2080 per K of tropical warming, with the 2010 field as
+      open black contours, and the Niño 3 box (src.plot.plot_change_maps, as
+      the cloud feedback maps of #3);
     - R_profiles_<set>: the 5°S-5°N mean of T2 (top) and T1 (bottom) against
-      longitude in 1870, 2010 and 2080, for R, α and R_o, with Niño 3's edges.
+      longitude, for R, -α and R_o: in 2010 (left) and the change 2010 → 2080
+      (right, not per K), with Niño 3's edges.
+The figures show -α, not α, so all three rows share R's sign convention:
+positive grows T, negative (blue) damps it.
+
+The same figures with CESM2's own mixed-layer depth (suffix "_mld"): α uses
+the ensemble-mean mixed layer at each grid point, averaged over each window
+(all months), H(x), instead of 50 m. H is constant within a window and the fit
+is linear, so this is exactly α(x) × 50 m / H(x), with no refit; R is
+unchanged and R_o = R + α changes with α. α is masked where H < MLD_MIN
+(coastal shelf seas, where H falls to ~1 m). Also mld_maps: H in 2010 and its
+change 2010 → 2080 per K; and R_nino3_change_mld, the analogue of the check
+figure (no fit to compare with).
 
 Check (step "check"): the maps' Niño 3 means against the ac1 fits, for every
 window, calendar month and coefficient: R against the T row of fits.nc, α
@@ -78,13 +91,47 @@ MONTH_SETS = {
 
 ## windows shown, and the changes between them (later, earlier)
 YEARS = [1870, 2010, 2080]
-CHANGES = [(2010, 1870), (2080, 2010)]
+CHANGES = [(2080, 2010)]
 
 ## changes are per K of tropical warming: forced mean SST over 30°S-30°N
 TROP_LAT = 30
 
-## map extent (degrees north, both hemispheres)
-MAX_LAT = 15
+## map extent: the whole domain of the consolidated data (101°E-61°W,
+## 29°S-29°N), as the cloud feedback maps
+MAX_LAT = 29
+LON_RANGE = (101, 299)
+
+## filled-contour levels of each coefficient's maps, 7 bins each (an odd
+## number, so 0 is white): the 1870 column and the change columns (per K of
+## tropical warming), shared by all month sets so they can be compared; sized
+## for ASO, Aug-Jan and Jun-Dec (MAM and JJA are about twice as large and
+## saturate). The open contours of the starting field are the inner bin
+## edges of the 1870 levels (0 left out)
+MAP_LEVELS = dict(
+    T2=dict(ref=np.linspace(-0.7, 0.7, 8), change=np.linspace(-0.28, 0.28, 8)),
+    T1=dict(ref=np.linspace(-2.8, 2.8, 8), change=np.linspace(-0.84, 0.84, 8)),
+)
+for _levels in MAP_LEVELS.values():
+    _levels["contours"] = _levels["ref"][2:-2]
+
+## the fields drawn in the maps (rows) and profiles (columns), with their
+## labels: -α rather than α, so that every one has R's sign (negative damps T)
+PLOT_VARS = dict(R="R", minus_alpha=r"$-\alpha$", R_o=r"R$_o$ = R + $\alpha$")
+
+## shallowest mixed layer (m) where α is shown with the local depth: shallower
+## window means are coastal shelf seas (northern Australia, Java Sea), where
+## dividing by H ~ 1 m would swamp the maps
+MLD_MIN = 10
+
+## levels of the mixed-layer depth maps (m; change in m per K), as MAP_LEVELS
+MLD_LEVELS = dict(
+    ref=np.linspace(0, 70, 8),
+    change=np.linspace(-5.6, 5.6, 8),
+    contours=np.array([20, 40, 60]),
+)
+
+## the reference window of the maps (left column)
+REF_YEAR = 2010
 
 ## latitudes averaged for the equatorial profiles
 EQ_LATS = slice(-5, 5)
@@ -96,7 +143,16 @@ NINO3_LONS = (210, 270)
 PARAM_LABELS = dict(T2=r"T$^2$ term (yr$^{-1}\sigma^{-1}$)", T1=r"T term (yr$^{-1}$)")
 
 ## month sets drawn in the check figure, with their colors
-CHECK_SETS = {"ASO": "tab:red", "MAM": "tab:blue"}
+CHECK_SET = "ASO"
+
+## windows of the check figure (2010 and after: the change being studied)
+CHECK_YEARS = slice(2010, 2080)
+
+## line styles of the maps' and the fits' Niño 3 means in the check figure
+LINESTYLES = dict(map="-", fit="--")
+
+## line colors of the fields in the check figure and the profiles
+FIELD_COLORS = dict(R="k", minus_alpha="tab:red", R_o="tab:blue")
 
 ## output folder under SAVE_FP, and cache folder under CACHE_FP
 SUBDIR = "structure"
@@ -233,130 +289,56 @@ def get_month_mean(maps, months):
     return mean
 
 
-def get_levels(fields, n_levels=20, q=0.98):
+def plot_maps(maps_set, param, set_name, warming, suffix=""):
     """
-    Symmetric contour levels for a set of maps: from minus to plus the q-th
-    quantile of the absolute value, with an odd number of bins (zero white).
+    Maps of one coefficient for R, -α and R_o (rows): the 1870 window, then its
+    changes per K, saved by src.plot.plot_change_maps.
 
     Args:
-        - fields (list of xr.DataArray): the maps that share the levels
-        - n_levels (int): number of levels (even, so the bins are odd)
-        - q (float): quantile of |value| that sets the range
-
-    Returns:
-        - levels (np.ndarray): n_levels levels, increasing
-    """
-
-    ## all values of the maps, without NaN (land)
-    values = []
-    for field in fields:
-        v = np.abs(field.values.ravel())
-        values.append(v[np.isfinite(v)])
-    values = np.concatenate(values)
-
-    ## the range, rounded to 2 significant figures
-    amp = float(np.quantile(values, q))
-    amp = float(f"{amp:.2g}")
-
-    ## levels symmetric about zero
-    levels = np.linspace(-amp, amp, n_levels)
-
-    return levels
-
-
-def plot_maps(maps_set, param, name, warming):
-    """
-    Maps of one coefficient for R, α and R_o (rows), in the windows and their
-    changes per K (columns), saved by src.plot.plot_map_rows.
-
-    Args:
-        - maps_set (xr.Dataset): R, alpha, R_o for one month set, dims (year,
-          param, latitude, longitude)
+        - maps_set (xr.Dataset): the PLOT_VARS fields for one month set, dims
+          (year, param, latitude, longitude)
         - param (str): coefficient ("T1" or "T2")
-        - name (str): figure file name
+        - set_name (str): the month set's name (in the label and file name)
         - warming (dict): tropical warming (K) for each change in CHANGES
+        - suffix (str): appended to the file name (e.g. "_mld")
 
     Returns:
         - fig (matplotlib Figure): the figure
     """
 
-    ## this coefficient, within the shown latitudes
-    fields = maps_set.sel(param=param, latitude=slice(-MAX_LAT, MAX_LAT))
+    ## this coefficient, rows in plotting order
+    fields = maps_set.sel(param=param)[list(PLOT_VARS)]
 
-    ## the changes per K, for their shared levels
-    changes = []
-    for var in ["R", "alpha", "R_o"]:
-        for late, early in CHANGES:
-            diff = fields[var].sel(year=late) - fields[var].sel(year=early)
-            changes.append(diff / warming[(late, early)])
-
-    ## shared levels: one set for the windows, one for the changes, so the
-    ## rows can be compared
-    window_fields = []
-    for var in ["R", "alpha", "R_o"]:
-        window_fields.append(fields[var].sel(year=YEARS))
-
-    ## the levels from the 98th percentile of |value| of each group
-    levels = get_levels(window_fields)
-    change_levels = get_levels(changes)
-
-    ## round colorbar ticks: the ends, their halves and zero
-    ticks = [levels[0], levels[0] / 2, 0, levels[-1] / 2, levels[-1]]
-    change_ticks = [
-        change_levels[0],
-        change_levels[0] / 2,
-        0,
-        change_levels[-1] / 2,
-        change_levels[-1],
-    ]
-
-    ## one row per field; short labels (the units go in the title), so the
-    ## rotated labels fit the thin rows
-    labels = dict(R="R", alpha=r"$\alpha$", R_o=r"R$_o$")
-    rows = []
-    for var in ["R", "alpha", "R_o"]:
-        rows.append(
-            dict(
-                label=labels[var],
-                data=fields[var],
-                levels=levels,
-                change_levels=change_levels,
-                cmap="cmo.balance",
-                ticks=ticks,
-                change_ticks=change_ticks,
-            )
-        )
-
-    ## title: the coefficient and its units, and the month set (the last part
-    ## of the figure name, e.g. "ASO")
-    suptitle = f"{PARAM_LABELS[param]}, {name.split('_')[-1]}; "
-    suptitle += r"R$_o$ = R + $\alpha$"
-
-    ## the maps, saved
-    fig = src.plot.plot_map_rows(
-        rows,
-        name,
-        YEARS,
-        CHANGES,
-        warming,
-        max_lat=MAX_LAT,
-        row_height=0.8,
+    ## the maps, saved; the month set goes in the colorbar label
+    fig = src.plot.plot_change_maps(
+        fields,
+        PLOT_VARS,
+        MAP_LEVELS[param],
+        "cmo.balance",
+        f"{set_name} {PARAM_LABELS[param]}",
+        f"R_maps_{param}_{set_name}{suffix}",
+        ref_year=REF_YEAR,
+        changes=CHANGES,
+        warming=warming,
         subdir=SUBDIR,
-        suptitle=suptitle,
+        max_lat=MAX_LAT,
+        lon_range=LON_RANGE,
     )
 
     return fig
 
 
-def plot_profiles(maps_set, set_name):
+def plot_profiles(maps_set, set_name, tag=""):
     """
-    The 5°S-5°N mean of the T2 and T1 coefficients against longitude, for R,
-    α and R_o, in the shown windows.
+    The 5°S-5°N mean of the T2 and T1 coefficients against longitude: R, -α
+    and R_o in the 2010 window (left), and their change 2010 → 2080 (right).
+    R = R_o + (-α), so in each panel the black curve is the sum of the others.
 
     Args:
-        - maps_set (xr.Dataset): R, alpha, R_o for one month set, dims (year,
-          param, latitude, longitude)
+        - maps_set (xr.Dataset): the PLOT_VARS fields for one month set, dims
+          (year, param, latitude, longitude)
         - set_name (str): the month set's name (for the title)
+        - tag (str): appended to the title (e.g. the mixed-layer depth used)
 
     Returns:
         - fig (matplotlib Figure): the figure
@@ -365,22 +347,23 @@ def plot_profiles(maps_set, set_name):
     ## equatorial means
     profiles = maps_set.sel(latitude=EQ_LATS).mean("latitude")
 
-    ## one color per window, early to late
-    colors = src.plot.sample_cmap("cmo.amp", len(YEARS))
+    ## the columns: the reference window, and the change since it
+    late, early = CHANGES[0]
+    columns = [
+        (str(early), profiles.sel(year=early)),
+        (f"{early} → {late}", profiles.sel(year=late) - profiles.sel(year=early)),
+    ]
 
-    ## rows: coefficients; columns: R, alpha, R_o
-    titles = dict(R="R", alpha=r"$\alpha$", R_o=r"R$_o$ = R + $\alpha$")
-    fig, axs = plt.subplots(
-        2, 3, figsize=(9, 4.5), sharex=True, sharey="row", layout="constrained"
-    )
+    ## rows: coefficients; columns: the window, the change
+    fig, axs = plt.subplots(2, 2, figsize=(8, 4.5), sharex=True, layout="constrained")
     for i, param in enumerate(PARAM_LABELS):
-        for j, var in enumerate(["R", "alpha", "R_o"]):
+        for j, (title, fields) in enumerate(columns):
             ax = axs[i, j]
 
-            ## one curve per window
-            for year, color in zip(YEARS, colors):
-                profile = profiles[var].sel(param=param, year=year)
-                ax.plot(profile.longitude, profile, c=color, label=str(year))
+            ## one curve per field, colored as in the Niño 3 figure
+            for var, color in FIELD_COLORS.items():
+                profile = fields[var].sel(param=param)
+                ax.plot(profile.longitude, profile, c=color, label=PLOT_VARS[var])
 
             ## zero, and Niño 3's edges
             ax.axhline(0, c="k", lw=0.8, ls="--")
@@ -389,15 +372,15 @@ def plot_profiles(maps_set, set_name):
 
             ## column titles on the top row
             if i == 0:
-                ax.set_title(titles[var])
+                ax.set_title(title)
             else:
                 ax.set_xlabel("longitude (°E)")
 
         ## the coefficient's label on the left
         axs[i, 0].set_ylabel(PARAM_LABELS[param])
 
-    ## the month set, and the windows' legend
-    fig.suptitle(f"5°S-5°N mean, {set_name}")
+    ## the month set, and the fields' legend
+    fig.suptitle(f"5°S-5°N mean, {set_name}{tag}")
     axs[0, 0].legend(fontsize=8)
 
     return fig
@@ -478,57 +461,182 @@ def compare_T3():
     return stats
 
 
-def plot_check(check):
+def plot_check(check, sources=("map", "fit")):
     """
-    The maps' Niño 3 means (solid) against the ac1 fits (dashed) over time,
-    for R and α (rows) and each coefficient (columns), in the CHECK_SETS months.
+    The change since 2010 of the maps' Niño 3 means (solid) and of the ac1 fits
+    (dashed), for R, -α and R_o (one color each, in one panel per coefficient),
+    in the CHECK_SET months. R = R_o + (-α), so the changes add up.
 
     Args:
-        - check (xr.Dataset): from get_nino3_check
+        - check (xr.Dataset): from get_nino3_check ("R_<source>" and
+          "alpha_<source>" for each source)
+        - sources (tuple of str): "map" (solid), and "fit" (dashed) if the
+          check has the fits
 
     Returns:
         - fig (matplotlib Figure): the figure
     """
 
-    ## rows: R, alpha; columns: coefficients
-    fig, axs = plt.subplots(
-        2, 3, figsize=(9, 4.5), sharex=True, sharey="col", layout="constrained"
-    )
+    ## the month set's mean, in the windows from 2010 on
+    sel = get_month_mean(check, MONTH_SETS[CHECK_SET]).sel(year=CHECK_YEARS)
+
+    ## the plotted fields from the maps and from the fits: R, -alpha and
+    ## R_o = R + alpha
+    fields = {}
+    for source in sources:
+        R = sel[f"R_{source}"]
+        alpha = sel[f"alpha_{source}"]
+        fields[source] = dict(R=R, minus_alpha=-alpha, R_o=R + alpha)
+
+    ## one panel per coefficient
+    fig, axs = plt.subplots(1, 3, figsize=(9, 2.8), sharex=True, layout="constrained")
     titles = dict(T1="T term", T2=r"T$^2$ term", T3=r"T$^3$ term")
-    for i, var in enumerate(["R", "alpha"]):
-        for j, param in enumerate(src.ro.R_PARAMS):
-            ax = axs[i, j]
+    for j, param in enumerate(src.ro.R_PARAMS):
+        ax = axs[j]
 
-            ## each month set: map (solid) and fit (dashed)
-            for set_name, color in CHECK_SETS.items():
+        ## each field: map (solid) and fit (dashed), as changes since 2010
+        for var, color in FIELD_COLORS.items():
+            for source in sources:
 
-                ## mean over the set's months (get_month_mean's positions)
-                sel = get_month_mean(check, MONTH_SETS[set_name]).sel(param=param)
+                ## the change since 2010; maps solid, fits dashed
+                x = fields[source][var].sel(param=param)
+                dx = x - x.sel(year=REF_YEAR)
 
-                ## map solid, fit dashed
-                ax.plot(sel.year, sel[f"{var}_map"], c=color, label=f"map, {set_name}")
-                ax.plot(
-                    sel.year,
-                    sel[f"{var}_fit"],
-                    c=color,
-                    ls="--",
-                    label=f"fit, {set_name}",
-                )
+                ## label only the maps' lines (the fits' lie under them)
+                if source == "map":
+                    label = PLOT_VARS[var]
+                else:
+                    label = None
+                ax.plot(dx.year, dx, c=color, ls=LINESTYLES[source], label=label)
 
-            ## zero line; titles on top, years at the bottom
-            ax.axhline(0, c="k", lw=0.8)
-            if i == 0:
-                ax.set_title(titles[param])
-            else:
-                ax.set_xlabel("window center")
+        ## zero line; title and axis labels
+        ax.axhline(0, c="k", lw=0.8)
+        ax.set_title(titles[param])
+        ax.set_xlabel("window center")
 
-        ## the row's label
-        axs[i, 0].set_ylabel(dict(R="R", alpha=r"$\alpha$")[var] + " (Niño 3)")
-
-    ## legend once
-    axs[0, 0].legend(fontsize=7)
+    ## the quantity, and the legend once
+    axs[0].set_ylabel(f"Niño 3, {CHECK_SET}: change since {REF_YEAR}")
+    if "fit" in sources:
+        axs[0].legend(fontsize=8, title="solid: map; dashed: fit", title_fontsize=7)
+    else:
+        axs[0].legend(fontsize=8)
 
     return fig
+
+
+def load_window_mld(years):
+    """
+    CESM2's ensemble-mean mixed-layer depth at each grid point, averaged over
+    each window (all months).
+
+    Args:
+        - years (array of int): window centers (as the maps' "year")
+
+    Returns:
+        - H (xr.DataArray): depth (m), dims (year, latitude, longitude)
+    """
+
+    ## EOF scores and patterns of the ensemble mean ("mld": CMIP6 mlotst)
+    forced, _ = src.data.load_eofs(["mld"])
+
+    ## each window's mean scores (the window mean commutes with the
+    ## reconstruction, which is linear)
+    scores = []
+    for year in years:
+        window = src.data.get_window(
+            forced["mld"], year, window_size=src.ro.WINDOW_SIZE
+        )
+        scores.append(window.mean("time").expand_dims(year=[year]))
+    scores = xr.concat(scores, dim="year")
+
+    ## the maps
+    eofs = xr.Dataset(dict(mld=scores, mld_comp=forced["mld_comp"]))
+    H = src.data.reconstruct_field(eofs)["mld"]
+
+    return H
+
+
+def apply_mld(maps, H):
+    """
+    The maps with α for the local mixed-layer depth instead of H_ML: the flux's
+    warming rate scales as 1 / H, and H is constant within each window, so
+    α_H = α × H_ML / H exactly. Masked where H < MLD_MIN.
+
+    Args:
+        - maps (xr.Dataset): "R" and "alpha", dims (year, cycle, param,
+          latitude, longitude) (from compute_maps)
+        - H (xr.DataArray): depth (m), dims (year, latitude, longitude)
+
+    Returns:
+        - maps_H (xr.Dataset): the same, with alpha rescaled
+    """
+
+    ## rescale alpha, where the mixed layer is deep enough
+    maps_H = maps.copy()
+    alpha = maps["alpha"] * H_ML / H
+    maps_H["alpha"] = alpha.where(H >= MLD_MIN)
+
+    return maps_H
+
+
+def add_plot_fields(maps):
+    """
+    Prepare the maps for the figures: alpha masked over land (the flux's
+    patterns are 0 there, SST's are missing), R_o, and -alpha.
+
+    Args:
+        - maps (xr.Dataset): "R" and "alpha" (any dims with latitude and
+          longitude)
+
+    Returns:
+        - maps (xr.Dataset): with "R_o" and "minus_alpha" added
+    """
+
+    ## alpha where SST exists
+    maps = maps.copy()
+    maps["alpha"] = maps["alpha"].where(maps["R"].notnull())
+
+    ## R_o, and -alpha for the figures (R's sign: negative damps T)
+    maps["R_o"] = maps["R"] + maps["alpha"]
+    maps["minus_alpha"] = -maps["alpha"]
+
+    return maps
+
+
+def plot_all_sets(maps, warming, suffix="", tag=""):
+    """
+    The maps and profiles of every month set (MONTH_SETS), saved.
+
+    Args:
+        - maps (xr.Dataset): from add_plot_fields
+        - warming (dict): tropical warming (K) for each change in CHANGES
+        - suffix (str): appended to the file names (e.g. "_mld")
+        - tag (str): appended to the profiles' titles
+
+    Returns:
+        - None
+    """
+
+    ## one set of figures per month set
+    for set_name, months in MONTH_SETS.items():
+
+        ## mean over the months, in the shown windows
+        maps_set = get_month_mean(maps, months).sel(year=YEARS)
+
+        ## maps of the quadratic and linear coefficients
+        for param in ["T2", "T1"]:
+            fig = plot_maps(maps_set, param, set_name, warming, suffix=suffix)
+            plt.close(fig)
+
+        ## equatorial profiles
+        fig = plot_profiles(maps_set, set_name, tag=tag)
+
+        ## saved, with the suffix
+        name = f"R_profiles_{set_name}{suffix}"
+        src.plot.save_fig(fig, name, subdir=SUBDIR, png=True)
+        plt.close(fig)
+
+    return None
 
 
 if __name__ == "__main__":
@@ -547,13 +655,8 @@ if __name__ == "__main__":
 
     elif step == "plot":
 
-        ## the maps; the flux's patterns are 0 over land, so alpha is masked
-        ## where SST is missing
+        ## the maps (alpha for a 50 m mixed layer, as ac1)
         maps = xr.open_dataset(path).load()
-        maps["alpha"] = maps["alpha"].where(maps["R"].notnull())
-
-        ## R_o
-        maps["R_o"] = maps["R"] + maps["alpha"]
 
         ## tropical warming between the windows of each change (K)
         warming = src.data.get_window_warming(
@@ -563,21 +666,38 @@ if __name__ == "__main__":
             stride=src.ro.STRIDE,
         )
 
-        ## one set of figures per month set
-        for set_name, months in MONTH_SETS.items():
+        ## figures with the 50 m mixed layer
+        plot_all_sets(add_plot_fields(maps), warming)
 
-            ## mean over the months, in the shown windows
-            maps_set = get_month_mean(maps, months).sel(year=YEARS)
+        ## CESM2's mixed-layer depth in each window, dims (year, lat, lon), and
+        ## its map (2010, and the change per K)
+        H = load_window_mld(maps.year.values)
+        fig = src.plot.plot_change_maps(
+            xr.Dataset(dict(H=H)),
+            dict(H="H"),
+            MLD_LEVELS,
+            "cmo.amp",
+            "Mixed-layer depth (m)",
+            "mld_maps",
+            ref_year=REF_YEAR,
+            changes=CHANGES,
+            warming=warming,
+            subdir=SUBDIR,
+            max_lat=MAX_LAT,
+            lon_range=LON_RANGE,
+        )
+        plt.close(fig)
 
-            ## maps of the quadratic and linear coefficients
-            for param in ["T2", "T1"]:
-                fig = plot_maps(maps_set, param, f"R_maps_{param}_{set_name}", warming)
-                plt.close(fig)
+        ## the figures again, with alpha for that depth
+        maps_mld = apply_mld(maps, H)
+        plot_all_sets(add_plot_fields(maps_mld), warming, "_mld", ", local MLD")
 
-            ## equatorial profiles
-            fig = plot_profiles(maps_set, set_name)
-            src.plot.save_fig(fig, f"R_profiles_{set_name}", subdir=SUBDIR, png=True)
-            plt.close(fig)
+        ## the Niño 3 changes with that depth (no fit to compare with)
+        nino3 = src.utils.get_nino3(maps_mld).sel(param=src.ro.R_PARAMS)
+        nino3 = nino3.rename(R="R_map", alpha="alpha_map")
+        fig = plot_check(nino3, sources=("map",))
+        src.plot.save_fig(fig, "R_nino3_change_mld", subdir=SUBDIR, png=True)
+        plt.close(fig)
 
     elif step == "check":
 
