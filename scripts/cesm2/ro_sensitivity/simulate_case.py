@@ -79,6 +79,7 @@ data, T_scale = src.ro.load_ro_data(
     remove_median=case["remove_median"],
     h_by_month=case["h_by_month"],
     h_by_window=case["h_by_window"],
+    t_source=case["t_source"],
 )
 
 ## save the data, with T_scale to convert T back to K

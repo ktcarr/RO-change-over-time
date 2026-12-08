@@ -8,7 +8,8 @@
 ## (the default, -J 6-15, is round 2; -J 0-5 is round 1; -J 16-17 is round 3;
 ## -J 18-19 the mixed-layer depth; -J 20-20 the seasonal constant; -J 21-22
 ## the mixed-layer depth with shortwave penetration; -J 23-24 h_hat fitted in
-## each window; -J 25-25 h_hat by calendar month, pooled over windows)
+## each window; -J 25-25 h_hat by calendar month, pooled over windows;
+## -J 26-27 T as the 50 m temperature or relative SST)
 ## or only the simulations (no round trip):  qsub -v STEPS=simulate ...
 #PBS -N ro_sensitivity
 #PBS -A UHWM0049
@@ -27,7 +28,8 @@ TAGS=(published mean_noconst nlseas_hmonth nlseas_hconst nlflat_hmonth nlflat_hc
       ac1_cseas
       ac1_mld_seas_pen ac1_mld_time_pen
       ac1_hwin ac1_hwin_month
-      ac1_hmonth)
+      ac1_hmonth
+      ac1_t50 ac1_rsst)
 TAG=${TAGS[$PBS_ARRAY_INDEX]}
 
 ## the repo's environment and data paths (as in envs/conda-meta/state)

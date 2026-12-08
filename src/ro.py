@@ -149,7 +149,13 @@ def get_model(taus=1, ac_order=3, is_forward=False):
     return model
 
 
-def load_ro_data(t_var="T_3", remove_median=True, h_by_month=True, h_by_window=False):
+def load_ro_data(
+    t_var="T_3",
+    remove_median=True,
+    h_by_month=True,
+    h_by_window=False,
+    t_source="sst",
+):
     """
     Windowed, non-dimensional T and h_hat for fitting the RO.
 
@@ -170,15 +176,29 @@ def load_ro_data(t_var="T_3", remove_median=True, h_by_month=True, h_by_window=F
         - h_by_window (bool): if True, regress h on T separately for each window
           (pooling members and times), so the coefficient can follow changes in
           ENSO's structure; if False, pool all windows (one fit for the record)
+        - t_source (str): which variable T_3 is (src.data.load_T3_anom): "sst"
+          (Niño 3 SST), "ml50" (Niño 3 temperature over the top 50 m) or "rsst"
+          (Niño 3 SST minus the 15S-15N mean SST). It keeps the name T_3, so
+          the rest of the code is unchanged. Only with t_var="T_3"
 
     Returns:
         - data (xr.Dataset): t_var and "h_hat", dims (member, year, time),
           non-dimensional
         - T_scale (float): standard deviation of T_3 (K), to convert T back to K
+          (of the variable chosen by t_source)
     """
 
     ## monthly indices (ensemble mean removed), dims (member, time)
     Th = src.utils.load_cesm_indices()[list({t_var, "T_3", "h", "h_w"})]
+
+    ## another variable as T_3: only for the Niño 3 T (the other indices have
+    ## no 50 m or relative version here)
+    if t_source == "sst":
+        pass
+    elif t_var == "T_3":
+        Th["T_3"] = src.data.load_T3_anom(t_source).sel(time=Th.time)
+    else:
+        raise ValueError(f"t_source={t_source!r} needs t_var='T_3', not {t_var!r}")
 
     ## h is missing for one member in January 1850
     Th = Th.fillna(0)

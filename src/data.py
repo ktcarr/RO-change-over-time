@@ -162,6 +162,52 @@ def load_T34_anom(index="sst"):
     return load_nino_anom(index)["T_34"]
 
 
+def load_T3_anom(t_source="sst"):
+    """
+    Monthly Niño 3 temperature anomalies (ensemble mean removed) for each member,
+    from one of three variables: the RO's T in the sensitivity tests.
+
+    Args:
+        - t_source (str): which variable:
+            - "sst": Niño 3 SST (Th_anom.nc), the RO's usual T
+            - "ml50": Niño 3 temperature averaged over the top 50 m (Th_50.nc),
+              the layer whose heat budget the fluxes' 50 m conversion assumes
+            - "rsst": relative SST, Niño 3 SST minus the 15S-15N mean SST
+              (trop_sst.nc, "trop_sst_15", all longitudes, ocean only)
+
+    Returns:
+        - T3_anom (xr.DataArray): anomalies (K), dims (member, time)
+    """
+
+    ## Niño 3 SST anomalies (ensemble mean removed)
+    if t_source == "sst":
+        T3_anom = load_nino_anom("sst")["T_3"]
+
+    ## Niño 3 temperature averaged over the top 50 m
+    elif t_source == "ml50":
+        T3_anom = load_nino_anom("ml50")["T_3"]
+
+    ## relative SST: Niño 3 SST minus the tropical-mean SST, each with its
+    ## ensemble mean removed (the difference of anomalies is the anomaly of the
+    ## difference)
+    elif t_source == "rsst":
+        sst_anom = load_nino_anom("sst")["T_3"]
+
+        ## 15S-15N mean SST of each member, and its anomaly
+        fp = pathlib.Path(os.environ["DATA_FP"], "cesm", "trop_sst.nc")
+        trop = xr.open_dataset(fp)["trop_sst_15"]
+        trop_anom = trop - trop.mean("member")
+
+        ## relative SST anomaly
+        T3_anom = sst_anom - trop_anom
+
+    ## anything else is a typo
+    else:
+        raise ValueError(f"t_source must be 'sst', 'ml50' or 'rsst', not {t_source!r}")
+
+    return T3_anom.rename("T_3")
+
+
 def load_eli(varname="eli_05"):
     """
     Monthly ENSO longitude index (ELI) anomalies (ensemble mean removed): the

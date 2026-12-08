@@ -43,6 +43,11 @@ Settings:
     - sw_penetration (bool): only the shortwave absorbed above the mixed
       layer warms it (src.ro.get_sw_absorbed_fraction, with the case's H);
       otherwise all of it does
+    - t_source (str): the variable used as T (src.ro.load_ro_data): "sst"
+      (Niño 3 SST), "ml50" (Niño 3 temperature over the top 50 m) or "rsst"
+      (Niño 3 SST minus the 15S-15N mean SST). The fluxes stay Niño 3's, so
+      with "rsst" alpha leaves out the tropical mean's own fluxes, which then
+      go into R_o
 """
 
 ## the settings of the paper drafts so far: lag 1, median removed, no constant,
@@ -65,6 +70,7 @@ PUBLISHED = dict(
     mld="constant",
     sw_penetration=False,
     h_by_window=False,
+    t_source="sst",
 )
 
 
@@ -88,6 +94,7 @@ BASE = dict(
     mld="constant",
     sw_penetration=False,
     h_by_window=False,
+    t_source="sst",
 )
 
 
@@ -166,11 +173,18 @@ CASES = dict(
     ## calendar month). Pooled over all windows, its coefficient (0.48) misses
     ## the late rise (0.56 by 2080), and one coefficient for all months leaves
     ## about half of T in autumn h_hat (coefficient 0.8-1.0 in Sep-Nov)
+    ac1_hwin=dict(ROUND2, ac_order=1, h_by_window=True),
+    ac1_hwin_month=dict(ROUND2, ac_order=1, h_by_window=True, h_by_month=True),
     ## h_hat by calendar month, pooled over windows (Dec 7, 2026; #12): separates
     ## the monthly part of ac1_hwin_month from its per-window part
     ac1_hmonth=dict(ROUND2, ac_order=1, h_by_month=True),
-    ac1_hwin=dict(ROUND2, ac_order=1, h_by_window=True),
-    ac1_hwin_month=dict(ROUND2, ac_order=1, h_by_window=True, h_by_month=True),
+    ## other variables as T (Dec 7, 2026; #12): as ac1, with T the Niño 3
+    ## temperature over the top 50 m (the layer the fluxes' 50 m conversion
+    ## assumes, as in RO theory), or relative SST (Niño 3 minus the 15S-15N
+    ## mean). Does either fit the RO's functional form better? For rsst, read
+    ## the statistics, not the R / alpha split (see t_source above)
+    ac1_t50=dict(ROUND2, ac_order=1, t_source="ml50"),
+    ac1_rsst=dict(ROUND2, ac_order=1, t_source="rsst"),
 )
 
 
@@ -196,4 +210,5 @@ GROUPS = dict(
     ],
     cseas=["ac1", "ac1_cseas"],
     hwin=["ac1", "ac1_hmonth", "ac1_hwin", "ac1_hwin_month"],
+    tvar=["ac1", "ac1_t50", "ac1_rsst"],
 )
