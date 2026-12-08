@@ -3,22 +3,13 @@ envs
 data
 .DS_Store
 scripts/jupyter.sh
-results/fits*
-results/figs
-results/june-updates
 forced_component
-results/egu_poster_figs
-results/pre-egu-updates
+# every subfolder of results/ (generated figures and caches)
+results/*/
+# top-level results files not meant to be tracked (already-tracked .nc files stay tracked)
+results/fits*
 results/2025*
 results/*.nc
-results/forecast_data
-results/h_ests
-results/bjerknes*
-results/composites
-results/ch3-outline
-results/figures
-results/ro_sensitivity
-results/cloud_feedback
 tests/*.nc
 scripts/cesm2/scratch
 
