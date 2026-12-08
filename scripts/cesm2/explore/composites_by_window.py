@@ -353,9 +353,11 @@ def plot_profiles(profiles):
     handles.append(plt.Line2D([], [], color=PHASE_COLORS["warm"], label="El Niño"))
     handles.append(plt.Line2D([], [], color=PHASE_COLORS["cold"], label="−La Niña"))
 
-    ## windows by line style
+    ## windows by line style (gray, so they are not read as a black curve)
     for year in PLOT_YEARS:
-        handles.append(plt.Line2D([], [], color="k", ls=YEAR_LS[year], label=str(year)))
+        handles.append(
+            plt.Line2D([], [], color="0.5", ls=YEAR_LS[year], label=str(year))
+        )
     axs[0, 0].legend(handles=handles, fontsize=6, frameon=False)
 
     ## tidy and save
@@ -472,9 +474,11 @@ def plot_rsst_total(profiles):
     ## the climatology in black
     handles.append(plt.Line2D([], [], color="k", label="climatology"))
 
-    ## windows by line style
+    ## windows by line style (gray, so they are not read as a black curve)
     for year in PLOT_YEARS:
-        handles.append(plt.Line2D([], [], color="k", ls=YEAR_LS[year], label=str(year)))
+        handles.append(
+            plt.Line2D([], [], color="0.5", ls=YEAR_LS[year], label=str(year))
+        )
     axs[0].legend(handles=handles, fontsize=6, frameon=False)
 
     ## tidy and save
