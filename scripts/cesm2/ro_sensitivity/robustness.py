@@ -16,10 +16,17 @@ Cases (cases.CASES), with labels:
       window (one coefficient, or one per calendar month), not pooled over windows
     - ac1_hmonth: as ac1, with h regressed on T for each calendar month (pooled
       over windows)
+    - ac1_t50, ac1_rsst: as ac1, with T the Niño 3 temperature over the top 50 m,
+      or relative SST (Niño 3 minus the 15S-15N mean SST)
 
 Case sets (CASE_SETS), chosen by the first command-line argument: "robustness"
-(all cases, the default) or "hhat" (ac1 and the three h_hat tests). Each set's
-figures and table are named after it (hhat_control.png, tables_hhat.txt, ...).
+(all SST cases, the default), "hhat" (ac1 and the three h_hat tests) or "tvar"
+(ac1 and the two other variables as T). Each set's figures and table are named
+after it (hhat_control.png, tables_hhat.txt, ...).
+
+CESM2 reference: each case is compared with CESM2 in its own variable (the case
+setting t_source, read from its config.json): one CESM2 curve per variable,
+drawn thick gray (SST solid, 50 m temperature dashed, relative SST dotted).
 
 Statistics (CESM2: mean over the 100 members; RO: mean over the 500 simulated
 copies, leaving out any that diverged, src.ro.get_diverged), in each 40-year
@@ -36,8 +43,9 @@ window:
       h_hat depends on the case's h_hat method (one regression on T, or one per
       calendar month as in "published"), so both are shown
 Effects: control minus experiment (mean over copies, leaving out those that
-diverged in either, K^2), where each
-experiment fixes one part of the RO at its 1870 value (simulate_case.py).
+diverged in either), on the variance of DJF T (mean square about each window's
+median, K^2) and its skewness, where each experiment fixes one part of the RO
+at its 1870 value (simulate_case.py).
 
 Outputs, in SAVE_FP/ro_sensitivity/ (for the default set; another set's
 names start with the set's name instead of robustness_):
@@ -46,16 +54,17 @@ names start with the set's name instead of robustness_):
       CESM2 and each case (top), and RO minus CESM2 (bottom)
     - robustness_control_change.png/pdf: the same, minus each curve's 1870
       value (the change since 1870, and the error in that change)
-    - robustness_effects.png/pdf: each experiment's effect on warm (top) and
-      cold (bottom) over time, one line per case
-    - robustness_effects_var_skew.png/pdf: the same, on the total variance
-      (top) and the skewness of DJF T (bottom; control minus experiment, mean
-      over copies of each copy's skewness)
-    - robustness_decomp.png/pdf, robustness_decomp_var_skew.png/pdf: as in the
-      paper's RO-experiments figure, the effects of the noise, R, F1, and F2
-      and eps, their sum, and the sum minus the control's change since 1870
-      (the interactions' part, with the opposite sign), on warm and cold
-      (or on the total variance and skewness), one line per case
+    - robustness_effects_params.png/pdf: the effects of the RO's parts (R,
+      F1, F2 and eps, the noise), the control's change since 1870 minus their
+      sum (the interactions), and the control's change minus CESM2's (the RO's
+      error), so the panels add up to CESM2's change since 1870
+    - robustness_effects_Ro_alpha.png/pdf: the effects of R_o and of alpha
+      (net flux), and R_o + alpha - R (the interaction of fixing R_o and alpha
+      separately, against fixing R = R_o - alpha)
+    - robustness_effects_alpha_parts.png/pdf: the effects of alpha's parts
+      (shortwave, latent heat, longwave), and their sum minus the net flux's
+      (sensible heat, which has no experiment, and the interactions)
+    Each: variance (top) and skewness (bottom) over time, one line per case.
     - robustness_seasonal.png/pdf: sigma (top) and skewness (bottom) by
       calendar month in 1870 and 2080, CESM2 and each case
     - robustness_lagcorr.png/pdf: the lagged correlations in 1870 (top) and
@@ -70,8 +79,10 @@ statistic, set RECOMPUTE = True once (or delete the files).
 Usage (from scripts/cesm2, with SAVE_FP and CACHE_FP set):
     python ro_sensitivity/robustness.py          # all cases
     python ro_sensitivity/robustness.py hhat     # the h_hat tests
+    python ro_sensitivity/robustness.py tvar     # 50 m temperature, relative SST
 """
 
+import json
 import os
 import sys
 
@@ -108,14 +119,25 @@ CASES = dict(
         "tab:pink",
     ),
     ac1_hmonth=("centered, lag 2, ac 1, h_hat per month", "tab:olive"),
+    ac1_t50=("centered, lag 2, ac 1, T over 50 m", "tab:purple"),
+    ac1_rsst=("centered, lag 2, ac 1, relative SST", "tab:orange"),
 )
+
+## the cases with SST as T (the others are compared only in their own set)
+SST_CASES = []
+for tag in CASES:
+    if tag in ["ac1_t50", "ac1_rsst"]:
+        pass
+    else:
+        SST_CASES.append(tag)
 
 ## sets of cases, each with its own figures and table (named after the set):
 ## all cases, or the h_hat tests alone (one regression of h on T, or one per
 ## calendar month, pooled over windows or per window)
 CASE_SETS = dict(
-    robustness=list(CASES),
+    robustness=SST_CASES,
     hhat=["ac1", "ac1_hmonth", "ac1_hwin", "ac1_hwin_month"],
+    tvar=["ac1", "ac1_t50", "ac1_rsst"],
 )
 
 ## the set to plot: the first command-line argument, or all cases
@@ -149,17 +171,30 @@ EXPERIMENTS = dict(
 ## experiments computed but not in EXPERIMENTS' columns: F2 and eps together
 EXTRA_EXPERIMENTS = ["F2_eps"]
 
-## panels of the decomposition figure (as in the paper's RO-experiments
-## figure): experiments whose effects add up to about the control's change,
-## their sum, and the sum minus the control's change since the first window
-DECOMP_PARTS = dict(
-    noise="noise",
-    R="$R$",
-    F1="$F_1$",
-    F2_eps=r"$F_2$, $\varepsilon$",
+## the RO's parts whose effects add up to about the control's change (as in
+## the paper's RO-experiments figure)
+PARAM_PARTS = dict(
+    R="effect of $R$",
+    F1="effect of $F_1$",
+    F2_eps=r"effect of $F_2$, $\varepsilon$",
+    noise="effect of noise",
 )
-DECOMP_PANELS = dict(
-    DECOMP_PARTS, sum="sum of effects", residual="sum $-$ control change"
+
+## the heat flux feedback's parts (no sensible-heat experiment)
+ALPHA_PARTS = dict(
+    alpha_fsns=r"effect of $\alpha$ SW",
+    alpha_lhflx=r"effect of $\alpha$ LH",
+    alpha_flns=r"effect of $\alpha$ LW",
+)
+
+## rows of the effect figures: variance and skewness of DJF T
+EFFECT_ROWS = dict(total="on variance (K$^2$)", skew="on skewness")
+
+## CESM2's curve for each variable used as T: label and line style
+CESM2_STYLES = dict(
+    sst=("CESM2", "-"),
+    ml50=("CESM2, T over 50 m", "--"),
+    rsst=("CESM2, relative SST", ":"),
 )
 
 ## the statistics over time, with labels
@@ -200,8 +235,8 @@ def get_stats(x, T_scale):
         - T_scale (float): standard deviation of T_3 (K)
 
     Returns:
-        - stats (xr.Dataset): "sigma" (K), "skew", "warm", "cold", "asym"
-          (K^2), dims (year,)
+        - stats (xr.Dataset): "sigma" (K), "skew", "warm", "cold", "asym",
+          "total" (the mean square about the median, K^2), dims (year,)
     """
 
     ## DJF means in K
@@ -223,6 +258,10 @@ def get_stats(x, T_scale):
 
     ## the asymmetry: their difference
     stats["asym"] = contrib["warm"] - contrib["cold"]
+
+    ## the variance as in the effects (mean square about the median), to
+    ## compare CESM2's change with the control's
+    stats["total"] = contrib["total"]
 
     ## mean over members, without the diverged ones
     stats = src.ro.mean_over_copies(stats, src.ro.get_diverged(x))
@@ -323,75 +362,119 @@ def get_lag_corrs(x, year):
     return corrs
 
 
-def plot_decomp(effects, rows):
+def plot_effect_panels(curves, titles, rows, skip=()):
     """
-    The effects of the parts of the RO (DECOMP_PARTS), their sum, and the
-    sum minus the control's change since the first window (one column each),
-    one row per statistic, one line per case; as in the paper's RO-experiments
-    figure. The
-    sum differs from the control's change by the interactions between parts,
-    which the last column shows (with the opposite sign).
+    Effects (or sums of them) over time, one column per panel, one row per
+    statistic, one line per case.
 
     Args:
-        - effects (dict of dict of xr.Dataset): effects and control changes
-          (from get_effects), by case tag, then experiment (or "ctrl")
-        - rows (dict): statistic (variable of the effects) -> y-axis label
+        - curves (dict of dict of xr.Dataset): by case tag, then panel name,
+          datasets with the statistics of rows, dims (year,)
+        - titles (dict): panel name -> title, in column order
+        - rows (dict): statistic -> y-axis label
+        - skip (sequence of str): case tags left out (e.g. those whose curves
+          in these panels repeat another case's)
 
     Returns:
         - fig (matplotlib Figure)
     """
 
-    ## rows: statistics; columns: parts, sum, control; one y-axis per row
+    ## rows: statistics; columns: panels; one y-axis per row
     fig, axs = plt.subplots(
         len(rows),
-        len(DECOMP_PANELS),
-        figsize=(13, 4.5),
+        len(titles),
+        figsize=(2.3 * len(titles), 4.5),
         sharex=True,
         sharey="row",
         layout="constrained",
+        squeeze=False,
     )
     for tag, (case_label, color) in CASES.items():
-        ## skip cases whose experiments in these panels match another case's
-        ## (their alpha differs only, which these experiments don't split)
-        if tag in SAME_CONTROL:
+        ## skip cases whose curves repeat another case's
+        if tag in skip:
             continue
         else:
             pass
 
-        ## the curves of each panel: the parts' effects, and their sum
-        curves = {}
-        curves["sum"] = 0
-        for name in DECOMP_PARTS:
-            curves[name] = effects[tag][name]
-            curves["sum"] = curves["sum"] + effects[tag][name]
-
-        ## and the sum minus the control's change since the first window
-        curves["residual"] = curves["sum"] - effects[tag]["ctrl"]
-
         ## one line per case in each panel
-        for j, name in enumerate(DECOMP_PANELS):
+        for j, name in enumerate(titles):
             for i, stat in enumerate(rows):
-                e = curves[name][stat]
+                e = curves[tag][name][stat]
                 axs[i, j].plot(e["year"], e, c=color, label=case_label)
 
     ## zero lines, 2010 markers, titles and row labels
-    for j, label in enumerate(DECOMP_PANELS.values()):
+    for j, title in enumerate(titles.values()):
         for i in range(len(rows)):
             axs[i, j].axhline(0, c="gray", lw=0.5)
             axs[i, j].axvline(2010, c="gray", lw=0.5, ls=":")
-        if j < len(DECOMP_PARTS):
-            axs[0, j].set_title(f"effect of {label}", fontsize=10)
-        else:
-            axs[0, j].set_title(label, fontsize=10)
+        axs[0, j].set_title(title, fontsize=10)
     for i, ylabel in enumerate(rows.values()):
         axs[i, 0].set_ylabel(ylabel)
 
-    ## one legend
+    ## one legend: 4 columns, or 2 if the figure is narrow
+    if len(titles) < 5:
+        ncols = 2
+    else:
+        ncols = 4
     fig.legend(
-        *axs[0, 0].get_legend_handles_labels(), loc="outside lower center", ncols=5
+        *axs[0, 0].get_legend_handles_labels(),
+        loc="outside lower center",
+        ncols=ncols,
+        fontsize=8,
     )
 
     return fig
+
+
+def get_t_source(case_dir):
+    """
+    The variable a case uses as T (its t_source setting; "sst" for cases run
+    before the setting existed).
+
+    Args:
+        - case_dir (str): the case's folder, with config.json
+
+    Returns:
+        - t_source (str): "sst", "ml50" or "rsst"
+    """
+
+    ## the case's settings
+    with open(f"{case_dir}/config.json") as f:
+        config = json.load(f)
+
+    ## older cases have no t_source: they used SST
+    if "t_source" in config:
+        t_source = config["t_source"]
+    else:
+        t_source = "sst"
+
+    return t_source
+
+
+def plot_cesm2(ax, x, t_source):
+    """
+    One CESM2 curve, thick gray, with its variable's line style and label.
+
+    Args:
+        - ax (matplotlib Axes): where to plot
+        - x (array-like or xr.DataArray): the values; an xr.DataArray with a
+          "year" coordinate, or a tuple (x-values, y-values)
+        - t_source (str): the variable used as T (key of CESM2_STYLES)
+
+    Returns:
+        - None
+    """
+
+    ## style of this variable's curve
+    label, ls = CESM2_STYLES[t_source]
+
+    ## a DataArray over years, or explicit x and y values
+    if isinstance(x, tuple):
+        ax.plot(x[0], x[1], c="k", lw=3, alpha=0.4, ls=ls, label=label)
+    else:
+        ax.plot(x["year"], x, c="k", lw=3, alpha=0.4, ls=ls, label=label)
+
+    return None
 
 
 def plot_control(stats, from_start):
@@ -400,8 +483,8 @@ def plot_control(stats, from_start):
     CESM2 (bottom row), one column per statistic.
 
     Args:
-        - stats (dict of xr.Dataset): statistics (from get_stats), by "CESM2"
-          and case tag, dims (year,)
+        - stats (dict of xr.Dataset): statistics (from get_stats), by
+          "CESM2_<t_source>" and case tag, dims (year,)
         - from_start (bool): if True, subtract each curve's value in the first
           window, so the curves show the change since then (and the bottom row
           the error in that change)
@@ -423,9 +506,9 @@ def plot_control(stats, from_start):
         2, len(STATS), figsize=(16, 5.5), sharex=True, layout="constrained"
     )
     for j, (name, label) in enumerate(STATS.items()):
-        ## CESM2 thick gray
-        cesm = curves["CESM2"][name]
-        axs[0, j].plot(cesm["year"], cesm, c="k", lw=3, alpha=0.4, label="CESM2")
+        ## CESM2 in each variable used as T, thick gray
+        for t_source in CESM2_SOURCES:
+            plot_cesm2(axs[0, j], curves[f"CESM2_{t_source}"][name], t_source)
 
         ## each case in its color, and its error
         for tag, (case_label, color) in CASES.items():
@@ -435,8 +518,11 @@ def plot_control(stats, from_start):
             else:
                 pass
 
-            ## the case, and its difference from CESM2
+            ## the case, and its difference from CESM2 in its own variable
             x = curves[tag][name]
+            cesm = curves[f"CESM2_{T_SOURCES[tag]}"][name]
+
+            ## the case (top) and its error (bottom)
             axs[0, j].plot(x["year"], x, c=color, label=case_label)
             axs[1, j].plot(x["year"], x - cesm, c=color)
 
@@ -480,7 +566,7 @@ def compute_summary(x, T_scale, case_dir=None):
     ## statistics over time
     summary = xr.Dataset()
     stats = get_stats(x, T_scale)
-    for name in STATS:
+    for name in list(STATS) + ["total"]:
         summary[f"stat_{name}"] = stats[name]
 
     ## monthly statistics and lagged correlations in the first and last
@@ -538,10 +624,13 @@ def unpack_summary(summary):
           "warm", "cold", "total", "skew" (dims year); None for CESM2
     """
 
-    ## statistics over time
+    ## statistics over time (the variance "total" only in newer caches)
     stats = xr.Dataset()
-    for name in STATS:
-        stats[name] = summary[f"stat_{name}"]
+    for name in list(STATS) + ["total"]:
+        if f"stat_{name}" in summary:
+            stats[name] = summary[f"stat_{name}"]
+        else:
+            pass
 
     ## monthly statistics and correlations, by window
     monthly = {}
@@ -567,8 +656,9 @@ def unpack_summary(summary):
 
 
 ## each case's statistics, monthly statistics, lagged correlations and
-## effects (cached); CESM2's from REF_CASE, and its lagged correlations also with the
-## published case's h_hat (one regression per calendar month)
+## effects (cached); CESM2's in each variable used as T (SST from REF_CASE's
+## data, the others from the case's own), and its lagged correlations also
+## with the published case's h_hat (one regression per calendar month)
 stats = {}
 monthly = {}
 corrs = {}
@@ -585,23 +675,48 @@ summary = src.data.load_or_compute(
 )
 _, _, corrs["CESM2_hmonth"], _ = unpack_summary(summary)
 
+## the variable each case uses as T, and the variables present (in order)
+T_SOURCES = {}
+CESM2_SOURCES = []
 for tag in CASES:
-    ## the case's CESM2 data, T scale and control simulations (opened lazily:
-    ## read only if a summary is computed)
+    T_SOURCES[tag] = get_t_source(f"{OUT_DIR}/{tag}")
+    if T_SOURCES[tag] in CESM2_SOURCES:
+        pass
+    else:
+        CESM2_SOURCES.append(T_SOURCES[tag])
+
+## CESM2's summary in each variable: SST from REF_CASE's data (one h_hat
+## regression), the others from the first case with that variable
+for t_source in CESM2_SOURCES:
+    ## the case whose CESM2 data to use
+    if t_source == "sst":
+        ref_tag = REF_CASE
+    else:
+        ref_tag = None
+        for tag in CASES:
+            if ref_tag is None and T_SOURCES[tag] == t_source:
+                ref_tag = tag
+            else:
+                pass
+
+    ## its data, and the cached summary
+    ref_data = xr.open_dataset(f"{OUT_DIR}/{ref_tag}/data.nc")
+    key = f"CESM2_{t_source}"
+    fp = src.data.get_cache_fp(CACHE_SUBDIR, f"{key}.nc")
+    summary = src.data.load_or_compute(
+        fp,
+        lambda: compute_summary(ref_data, ref_data.attrs["T_scale"]),
+        recompute=RECOMPUTE,
+    )
+    stats[key], monthly[key], corrs[key], _ = unpack_summary(summary)
+
+for tag in CASES:
+    ## the case's T scale and control simulations (opened lazily: read only if
+    ## a summary is computed)
     case_dir = f"{OUT_DIR}/{tag}"
     data = xr.open_dataset(f"{case_dir}/data.nc")
     T_scale = data.attrs["T_scale"]
     sims_ctrl = xr.open_dataset(f"{case_dir}/sims_ctrl.nc")
-
-    ## CESM2's summary, once, from REF_CASE's data
-    if tag == REF_CASE:
-        fp = src.data.get_cache_fp(CACHE_SUBDIR, "CESM2.nc")
-        summary = src.data.load_or_compute(
-            fp, lambda: compute_summary(data, T_scale), recompute=RECOMPUTE
-        )
-        stats["CESM2"], monthly["CESM2"], corrs["CESM2"], _ = unpack_summary(summary)
-    else:
-        pass
 
     ## the RO's summary: statistics, monthly statistics, lagged correlations
     ## and experiment effects
@@ -628,23 +743,31 @@ for name in STATS:
         header += f"{year:>8d}"
     header += f"{'chg1':>8s}{'chg2':>8s}{'err1':>8s}{'err2':>8s}{'err3':>8s}"
     lines.append(header)
-    for tag in ["CESM2"] + list(CASES):
+    ## CESM2 in each variable, then the cases
+    rows_tags = []
+    for t_source in CESM2_SOURCES:
+        rows_tags.append(f"CESM2_{t_source}")
+    rows_tags = rows_tags + list(CASES)
+    for tag in rows_tags:
         ## values in YEARS and the changes 1870 -> 2010 -> 2080
         x = stats[tag][name]
         values = [float(x.sel(year=year)) for year in YEARS]
         row = f"{tag:36s}" + "".join(f"{v:8.2f}" for v in values)
         row += f"{values[1] - values[0]:8.2f}{values[2] - values[1]:8.2f}"
 
-        ## the RO's error in each window (blank for CESM2)
-        if tag == "CESM2":
+        ## the RO's error in each window, against CESM2 in the same variable
+        ## (blank for CESM2)
+        if tag.startswith("CESM2"):
             pass
         else:
+            cesm = stats[f"CESM2_{T_SOURCES[tag]}"][name]
             for year in YEARS:
-                error = float((x - stats["CESM2"][name]).sel(year=year))
+                error = float((x - cesm).sel(year=year))
                 row += f"{error:8.2f}"
         lines.append(row)
 lines.append(
-    "(chg1 = 1870 -> 2010, chg2 = 2010 -> 2080; err = RO - CESM2 in each year)"
+    "(chg1 = 1870 -> 2010, chg2 = 2010 -> 2080; err = RO - CESM2 in each year,"
+    " CESM2 in the case's own variable)"
 )
 
 ## table 2: effects of the experiments in 2010 and 2080
@@ -684,25 +807,72 @@ src.plot.save_fig(fig, f"{SET_NAME}_control", subdir="ro_sensitivity", png=True)
 fig = plot_control(stats, from_start=True)
 src.plot.save_fig(fig, f"{SET_NAME}_control_change", subdir="ro_sensitivity", png=True)
 
-## figure 2: effects over time, on the warm and cold contributions; then on the
-## total variance and the skewness (which vary less between settings)
-fig = src.plot.plot_effects_over_time(
-    effects, CASES, EXPERIMENTS, dict(warm="on warm (K$^2$)", cold="on cold (K$^2$)")
+## figures 2a-c: effects on variance and skewness over time. The curves of
+## each panel, by case: the effects, and the sums the panels compare
+curves = {}
+for tag in CASES:
+    e = effects[tag]
+    curves[tag] = {}
+
+    ## the RO's parts, and their sum
+    param_sum = 0
+    for name in PARAM_PARTS:
+        curves[tag][name] = e[name]
+        param_sum = param_sum + e[name]
+
+    ## the interactions: the control's change since 1870 minus the parts' sum
+    curves[tag]["ctrl_minus_sum"] = e["ctrl"] - param_sum
+
+    ## the RO's error in the change since 1870: the control's change minus
+    ## CESM2's (same variable, same statistics: variance as the mean square
+    ## about the median, and skewness)
+    cesm = stats[f"CESM2_{T_SOURCES[tag]}"]
+    cesm_change = xr.Dataset()
+    cesm_change["total"] = cesm["total"] - cesm["total"].isel(year=0)
+    cesm_change["skew"] = cesm["skew"] - cesm["skew"].isel(year=0)
+    curves[tag]["ctrl_minus_cesm2"] = e["ctrl"][list(EFFECT_ROWS)] - cesm_change
+
+    ## R_o and alpha, and their interaction: R = R_o - alpha, so fixing R_o
+    ## and alpha separately adds up to fixing R only without interactions
+    curves[tag]["Ro"] = e["Ro"]
+    curves[tag]["alpha_nhf"] = e["alpha_nhf"]
+    curves[tag]["Ro_alpha_minus_R"] = e["Ro"] + e["alpha_nhf"] - e["R"]
+
+    ## alpha's parts, and their sum minus the net flux's
+    alpha_sum = 0
+    for name in ALPHA_PARTS:
+        curves[tag][name] = e[name]
+        alpha_sum = alpha_sum + e[name]
+    curves[tag]["alpha_sum_minus_net"] = alpha_sum - e["alpha_nhf"]
+
+## figure 2a: the RO's parts, the interactions and the RO's error (cases with
+## the same control as another case left out: these experiments don't
+## involve alpha)
+titles = dict(
+    PARAM_PARTS,
+    ctrl_minus_sum="control change\n$-$ sum of effects",
+    ctrl_minus_cesm2="control change\n$-$ CESM2 change",
 )
-src.plot.save_fig(fig, f"{SET_NAME}_effects", subdir="ro_sensitivity", png=True)
-fig = src.plot.plot_effects_over_time(
-    effects, CASES, EXPERIMENTS, dict(total="on variance (K$^2$)", skew="on skewness")
+fig = plot_effect_panels(curves, titles, EFFECT_ROWS, skip=SAME_CONTROL)
+src.plot.save_fig(fig, f"{SET_NAME}_effects_params", subdir="ro_sensitivity", png=True)
+
+## figure 2b: R_o, alpha, and their interaction
+titles = dict(
+    Ro="effect of $R_o$",
+    alpha_nhf=r"effect of $\alpha$ net",
+    Ro_alpha_minus_R=r"$R_o$ + $\alpha$ net $-$ $R$",
 )
+fig = plot_effect_panels(curves, titles, EFFECT_ROWS)
 src.plot.save_fig(
-    fig, f"{SET_NAME}_effects_var_skew", subdir="ro_sensitivity", png=True
+    fig, f"{SET_NAME}_effects_Ro_alpha", subdir="ro_sensitivity", png=True
 )
 
-## figure 2b: the paper's decomposition (noise, R, F1, F2 and eps, their sum,
-## the sum minus the control's change), on warm and cold, then on variance and skewness
-fig = plot_decomp(effects, dict(warm="on warm (K$^2$)", cold="on cold (K$^2$)"))
-src.plot.save_fig(fig, f"{SET_NAME}_decomp", subdir="ro_sensitivity", png=True)
-fig = plot_decomp(effects, dict(total="on variance (K$^2$)", skew="on skewness"))
-src.plot.save_fig(fig, f"{SET_NAME}_decomp_var_skew", subdir="ro_sensitivity", png=True)
+## figure 2c: alpha's parts, and their sum minus the net flux's
+titles = dict(ALPHA_PARTS, alpha_sum_minus_net=r"sum $-$ $\alpha$ net")
+fig = plot_effect_panels(curves, titles, EFFECT_ROWS)
+src.plot.save_fig(
+    fig, f"{SET_NAME}_effects_alpha_parts", subdir="ro_sensitivity", png=True
+)
 
 ## figure 3: sigma (top) and skewness (bottom) by calendar month, in the
 ## first and last windows
@@ -715,10 +885,9 @@ for i, (name, label) in enumerate(MONTHLY.items()):
     for j, year in enumerate([YEARS[0], YEARS[-1]]):
         ax = axs[i, j]
 
-        ## CESM2 thick gray, each case in its color
-        ax.plot(
-            months, monthly["CESM2"][year][name], c="k", lw=3, alpha=0.4, label="CESM2"
-        )
+        ## CESM2 in each variable thick gray, each case in its color
+        for t_source in CESM2_SOURCES:
+            plot_cesm2(ax, (months, monthly[f"CESM2_{t_source}"][year][name]), t_source)
         for tag, (case_label, color) in CASES.items():
             ## skip cases whose control is another case's
             if tag in SAME_CONTROL:
@@ -750,9 +919,10 @@ for i, year in enumerate([YEARS[0], YEARS[-1]]):
     for j, (key, (_, _, label)) in enumerate(LAG_PAIRS.items()):
         ax = axs[i, j]
 
-        ## CESM2 thick gray (h_hat from one regression), and thin dashed gray
-        ## (h_hat by calendar month, the published case's)
-        ax.plot(LAGS, corrs["CESM2"][year][key], c="k", lw=3, alpha=0.4, label="CESM2")
+        ## CESM2 in each variable thick gray (h_hat from one regression), and
+        ## thin dashed gray (SST, h_hat by calendar month, the published case's)
+        for t_source in CESM2_SOURCES:
+            plot_cesm2(ax, (LAGS, corrs[f"CESM2_{t_source}"][year][key]), t_source)
         ax.plot(
             LAGS,
             corrs["CESM2_hmonth"][year][key],
