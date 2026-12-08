@@ -621,3 +621,96 @@ def test_fit_alpha_bootstrap_is_reproducible_and_varies():
     alpha = src.ro.fit_alpha(T, Q, cycle=cycle)
     assert (alpha >= alpha_1.min("sample")).all()
     assert (alpha <= alpha_1.max("sample")).all()
+
+
+def test_restrict_terms_to_months():
+    """
+    R fixed to 1870 in one calendar month only: that month's R_1, R_2 and R_3
+    keep their 1870 values in every window; the other months and the other
+    terms still change.
+    """
+
+    ## synthetic fits with a 3-point cycle (months 1-3); fix R in month 2 only
+    fits = make_labeled_fits()
+    terms = src.ro.restrict_terms_to_months(src.ro.RO_TERMS["R"], fits["cycle"], [2])
+    fixed = src.ro.fix_terms(fits, terms, ref_year=1870)
+
+    ## month 2 (cycle index 1): R_1, R_2, R_3 equal their 1870 values
+    R_1 = fixed["Lac"].sel(ranky=1, rankx=1).isel(cycle=1)
+    np.testing.assert_allclose(R_1.values, R_1.sel(year=1870).values)
+
+    ## and its T^2 and T^3 terms keep their 1870 value of 1
+    NRO = fixed["NROT_Lac"].sel(nro_form=["T2", "T3"]).isel(cycle=1)
+    np.testing.assert_allclose(NRO.values, 1.0)
+
+    ## months 1 and 3: unchanged, so still changing over time
+    for i in [0, 2]:
+        xr.testing.assert_equal(fixed["Lac"].isel(cycle=i), fits["Lac"].isel(cycle=i))
+        xr.testing.assert_equal(
+            fixed["NROT_Lac"].isel(cycle=i), fits["NROT_Lac"].isel(cycle=i)
+        )
+
+    ## other terms unchanged in month 2 too (T*h term, h equation)
+    xr.testing.assert_equal(
+        fixed["NROT_Lac"].sel(nro_form="TH"), fits["NROT_Lac"].sel(nro_form="TH")
+    )
+    xr.testing.assert_equal(fixed["Lac"].sel(ranky=2), fits["Lac"].sel(ranky=2))
+
+    ## the input terms aren't modified (no "cycle" added to RO_TERMS)
+    for _, entries in src.ro.RO_TERMS["R"]:
+        assert "cycle" not in entries
+
+
+def test_get_effect_and_se():
+    """
+    Paired effects: an experiment equal to the control has zero effect and zero
+    standard error; one whose T is halved removes 3/4 of each contribution and
+    leaves the skewness unchanged; a diverged copy is left out.
+    """
+
+    ## 4 years of monthly times, one window, 50 copies of random T
+    rng = np.random.default_rng(0)
+    time = xr.date_range("1850-01-01", periods=48, freq="MS")
+    T = rng.standard_normal((48, 50))
+
+    ## as a control run with one window
+    ctrl = xr.Dataset(dict(T_3=(("time", "member"), T)), coords=dict(time=time))
+    ctrl = ctrl.expand_dims(year=[1870])
+
+    ## identical experiment: zero effect, zero standard error
+    effect, se = src.ro.get_effect_and_se(ctrl, ctrl, T_scale=1.0)
+
+    ## check each statistic
+    for name in src.ro.EFFECT_STATS:
+        np.testing.assert_allclose(effect[name].values, 0.0, atol=1e-12)
+        np.testing.assert_allclose(se[name].values, 0.0, atol=1e-12)
+
+    ## experiment with half the T: contributions fall to 1/4, skewness unchanged
+    half = ctrl.copy(deep=True)
+    half["T_3"] = 0.5 * ctrl["T_3"]
+    effect, se = src.ro.get_effect_and_se(ctrl, half, T_scale=1.0)
+
+    ## the control's mean contributions, of which 3/4 are removed
+    contrib = src.ro.get_contributions(ctrl, 1.0).mean("member")
+    for name in ["warm", "cold", "total"]:
+        np.testing.assert_allclose(effect[name].values, 0.75 * contrib[name].values)
+    np.testing.assert_allclose(effect["skew"].values, 0.0, atol=1e-12)
+
+    ## a copy that diverges in the experiment
+    blown = ctrl.copy(deep=True)
+    blown["T_3"][dict(member=0)] = 100.0
+    effect, se = src.ro.get_effect_and_se(ctrl, blown, T_scale=1.0)
+
+    ## the expected effect: the mean over the other copies (the contributions
+    ## are about the median over all copies, so theirs move a little too)
+    diff = src.ro.get_contributions(ctrl, 1.0) - src.ro.get_contributions(blown, 1.0)
+    expected = diff["total"].isel(member=slice(1, None)).mean("member")
+    np.testing.assert_allclose(effect["total"].values, expected.values)
+
+    ## copy by copy: the diverged copy is NaN, the others match diff
+    by_copy = src.ro.get_effect_by_copy(ctrl, blown, T_scale=1.0)
+    assert np.isnan(by_copy["total"].isel(member=0)).all()
+    np.testing.assert_allclose(
+        by_copy["total"].isel(member=slice(1, None)).values,
+        diff["total"].isel(member=slice(1, None)).values,
+    )

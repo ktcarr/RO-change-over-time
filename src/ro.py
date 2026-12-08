@@ -493,6 +493,102 @@ def fix_terms(fits, terms, ref_year):
     return fixed
 
 
+def restrict_terms_to_months(terms, cycle, months):
+    """
+    RO terms (as in RO_TERMS) restricted to some calendar months, for fix_terms:
+    each term's entries also select those months on the fits' "cycle"
+    coordinate, so the other months keep changing over time.
+
+    Args:
+        - terms (list of tuple): (fit variable, entries) pairs, e.g.
+          RO_TERMS["R"]
+        - cycle (xr.DataArray): the fits' "cycle" coordinate, one value per
+          calendar month (January first), e.g. fits["cycle"]
+        - months (list of int): calendar months to keep (1-12)
+
+    Returns:
+        - terms_months (list of tuple): the same pairs, with "cycle" added to
+          each entries dict
+    """
+
+    ## the cycle labels of the chosen months (month m is the (m-1)-th label)
+    cycle_labels = []
+    for month in months:
+        cycle_labels.append(cycle.values[month - 1])
+
+    ## copy each term's entries and add the months
+    terms_months = []
+    for name, entries in terms:
+        entries_months = dict(entries, cycle=cycle_labels)
+        terms_months.append((name, entries_months))
+
+    return terms_months
+
+
+def get_effect_by_copy(sims_ctrl, sims, T_scale, t_var="T_3"):
+    """
+    Effect of an experiment (control minus experiment) on the warm, cold and
+    total contributions to the variance of DJF T and on its skewness, copy by
+    copy. The two runs share their noise (same seed), so each copy's effect is
+    a paired difference. Copies that diverged in either run are NaN (as in
+    get_effects, which leaves them out).
+
+    Args:
+        - sims_ctrl (xr.Dataset): the control's simulations, dims (year, time,
+          member)
+        - sims (xr.Dataset): the experiment's simulations, same dims
+        - T_scale (float): standard deviation of T (K)
+        - t_var (str): name of the T variable
+
+    Returns:
+        - diff (xr.Dataset): EFFECT_STATS (K^2, and skewness), dims (member,
+          year); NaN for diverged copies
+    """
+
+    ## each run's contributions (K^2) and skewness, dims (member, year)
+    stats = []
+    for x in [sims_ctrl, sims]:
+        contrib = get_contributions(x, T_scale, t_var=t_var)
+        contrib["skew"] = get_djf_skew(x, T_scale, t_var=t_var)
+        stats.append(contrib[EFFECT_STATS])
+
+    ## copy-by-copy difference, without copies diverged in either run
+    diverged = get_diverged(sims_ctrl, t_var=t_var) | get_diverged(sims, t_var=t_var)
+    diff = (stats[0] - stats[1]).where(~diverged)
+
+    return diff
+
+
+def get_effect_and_se(sims_ctrl, sims, T_scale, t_var="T_3"):
+    """
+    Effect of an experiment (control minus experiment), mean over the copies
+    that diverged in neither run, with its standard error (get_effect_by_copy).
+
+    Args:
+        - sims_ctrl (xr.Dataset): the control's simulations, dims (year, time,
+          member)
+        - sims (xr.Dataset): the experiment's simulations, same dims
+        - T_scale (float): standard deviation of T (K)
+        - t_var (str): name of the T variable
+
+    Returns:
+        - effect (xr.Dataset): EFFECT_STATS (K^2, and skewness), mean over
+          copies, dims (year,)
+        - se (xr.Dataset): their standard errors (std over copies / sqrt of
+          the number of copies kept), dims (year,)
+    """
+
+    ## the paired effect of each copy (NaN where diverged)
+    diff = get_effect_by_copy(sims_ctrl, sims, T_scale, t_var=t_var)
+
+    ## mean and standard error over the copies kept
+    n_kept = diff["total"].notnull().sum("member")
+    effect = diff.mean("member")
+    se = diff.std("member") / np.sqrt(n_kept)
+
+    return effect, se
+
+
 def get_amplitudes(sims, T_scale, t_var="T_3"):
     """
     Amplitude of warm and cold events in each window: the tails of the
