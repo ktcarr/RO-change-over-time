@@ -1,6 +1,7 @@
 # Maps of R, α and R_o: ASO figures (#15)
 
-*Made by `scripts/cesm2/explore/R_maps.py` (`plot` and `check` steps); the images are in
+*Made by `scripts/cesm2/explore/R_maps.py` (`plot` and `check` steps), `H_eff.py` and
+`R_profiles_T50.py` (last two sections); the images are in
 `results/structure/` (gitignored, so they show only in a local preview). Method, check and
 findings: [skewness_split_after_2010.md](skewness_split_after_2010.md), section "Spatial
 structure of R, α and R_o".*
@@ -44,52 +45,63 @@ R_o + (−α), so the black line is the sum of the other two.*
 
 ![profiles, ASO](../../results/structure/R_profiles_ASO.png)
 
-## With CESM2's mixed-layer depth
+## Which depth for α? Effective depth in Niño 3
 
-*The same figures, with α computed for CESM2's own mixed layer instead of 50 m (files
-`*_mld`). H(x) is the ensemble-mean mixed-layer depth (CMIP6 `mlotst`) at each grid point,
-averaged over each 40-year window (all months), at its actual depth (no rescaling). H is
-constant within a window and the fit is linear, so α_H(x) = α₅₀(x) × 50 m / H(x) exactly,
-with no refit. R is unchanged; R_o = R + α_H changes with α. α is masked where H < 10 m
-(about 50 coastal shelf-sea points, all west of 150°E, where H falls to ~1 m). Colour levels
-are the same as above.*
+*α turns the flux into a warming rate with a depth H, so its size scales with 1/H. A local
+mixed-layer depth (CESM2's, which shoals) moves R's T² drop almost entirely into −α
+(in Niño 3, ASO: Δ(−α) −0.24 and ΔR_o −0.01, against −0.08 and −0.18 with 50 m), with
+large α/R_o cancellation. This section checks which depth the anomalies actually occupy.
+The local-MLD figures are no longer shown (`R_maps.py` still draws them, files `*_mld`).*
 
-![mixed-layer depth](../../results/structure/mld_maps.png)
+![effective depth](../../results/structure/H_eff_nino3.png)
 
-*Mixed-layer depth in the 2010 window (left; contours at 20, 40, 60 m), and its change
-2010 → 2080 per K of tropical warming (right). Niño 3 is shallower than 50 m and shoals:
-western half 41 → 33 m, eastern half 29 → 24 m (2010 → 2080).*
+*Fractional change since the 1870 window of 1/H (H₁₈₇₀ / H − 1, %), the factor by which a
+depth alone changes α, for 22 40-year windows; ASO (left), all months (right).
+H_eff = D × the least-squares slope of T_D (Niño 3 temperature averaged over the top D m) on
+Niño 3 SST, both anomalies from the ensemble mean, all 100 members and the window's months
+pooled: the depth that turns the top-D-m heat budget into the SST equation. Black, gray:
+D = 50 and 80 m; dashed: the 50 m slope from SST > 0 (warm side) and SST < 0 (cold side)
+only. Green: CESM2's ensemble-mean Niño 3 mixed-layer depth over the same months.*
 
-![Niño 3 change, local MLD](../../results/structure/R_nino3_change_mld.png)
+| Niño 3, ASO (m) | 1870 | 2010 | 2080 |
+|---|---|---|---|
+| H_eff, D = 50 m | 52.6 | 52.4 | 55.3 |
+| H_eff, D = 80 m | 87.8 | 87.4 | 96.2 |
+| CESM2 mixed-layer depth | 42.6 | 40.6 | 34.2 |
 
-*As the first figure, with the local mixed-layer depth (maps only: no RO fit uses this α).*
+- **The mixed layer shoals, but the anomaly doesn't.** By 2080 the mixed-layer depth would
+  strengthen α by 25%, while H_eff (50 m) would weaken it by 5%. The warm and cold sides
+  differ by under 2 points, so depth adds little to the T² term.
+- **H_eff is not a mixed-layer depth:** it grows with D (about 88 m for D = 80 m), because
+  the thermocline's anomalies below 50 m exceed SST's. It only checks how a chosen layer's
+  budget maps onto SST. For the top 50 m, T₅₀ ≈ 1.05–1.1 × SST throughout, so the 50 m
+  budget and the SST equation nearly coincide.
+- The mixed layer stays well shallower than H_eff: heat put into it is mixed downward, which
+  the local-MLD split books as a large −α cancelled by R_o.
 
-**T² term**
+## The top-50 m budget along the equator
 
-![T2 maps, ASO, local MLD](../../results/structure/R_maps_T2_ASO_mld.png)
+![profiles, top-50 m budget, ASO](../../results/structure/R_profiles_T50_ASO.png)
 
-**T term**
+*As the equatorial profiles above, with R fitted to the tendency of T₅₀ (temperature averaged
+over the top 50 m and 5°S–5°N, from CESM2's ocean output on its ~1.1° grid, all members, no
+EOFs) instead of SST, using ac1's predictors. α is the 50 m α above, so R_o = R + α is the
+ocean part of the top-50 m heat budget, with no assumption about the mixed layer. Solid:
+R (T₅₀), −α, R_o (T₅₀); thin dashed: R and R_o from SST, for comparison.*
 
-![T1 maps, ASO, local MLD](../../results/structure/R_maps_T1_ASO_mld.png)
+| Term, Niño 3 | ΔR | Δ(−α) | ΔR_o |
+|---|---|---|---|
+| T² (yr⁻¹σ⁻¹), top-50 m budget | −0.29 | −0.08 | −0.21 |
+| T² (yr⁻¹σ⁻¹), SST | −0.25 | −0.08 | −0.17 |
+| T (yr⁻¹), top-50 m budget | −1.01 | −0.49 | −0.52 |
+| T (yr⁻¹), SST | −1.28 | −0.49 | −0.80 |
 
-**Equatorial profiles**
+*Δ: 2080 window minus 2010 window, ASO mean, averaged over 210–270°E of the 5°S–5°N
+profiles (so slightly different from the area means above).*
 
-![profiles, ASO, local MLD](../../results/structure/R_profiles_ASO_mld.png)
-
-**What changes (ASO, Niño 3 means, 2010 → 2080).** The split of R's change between −α and
-R_o moves towards −α:
-
-| Term | ΔR | Δ(−α), 50 m | ΔR_o, 50 m | Δ(−α), local H | ΔR_o, local H |
-|---|---|---|---|---|---|
-| T (yr⁻¹) | −1.29 | −0.49 | −0.80 | −0.93 | −0.35 |
-| T² (yr⁻¹σ⁻¹) | −0.24 | −0.08 | −0.18 | −0.24 | −0.01 |
-
-*Δ: the 2080 window minus the 2010 window, ASO mean of the Niño 3 (5°S–5°N, 210–270°E)
-area mean. ΔR = Δ(−α) + ΔR_o, up to rounding.*
-
-- With the local depth, −α's T² term carries almost all of R's T² drop in Niño 3, because
-  the eastern Pacific mixed layer is shallow (about 25–40 m) and shoals, which strengthens α
-  there.
-- R_o's T² term in Niño 3 then barely changes on average (0.31 → 0.30), but it is
-  redistributed: it falls in the western half (0.30 → 0.14) and rises in the eastern half
-  (0.32 → 0.47). This differs from the 50 m version, where it weakens across the whole box.
+- **R_o's T² term still carries about ¾ of R's T² drop,** and it falls across all of Niño 3,
+  as in the SST version: with a consistent 50 m control volume it weakens in place.
+- **The T term's drop splits about evenly** between −α and R_o (about 40/60 with SST),
+  because T₅₀'s R falls less than SST's.
+- West of about 160°E, −α and R_o swing in opposite directions in both versions (α's large
+  2010 values, cancelled by R_o); this is outside Niño 3.
