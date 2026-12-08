@@ -393,6 +393,24 @@ units of its standard deviation, per year), in 1870, 2010 and 2080, and their ch
   −α's changes little and evenly (−0.05 to −0.07).
 - **T³:** R and R_o's cubic damping weakens in May–September; −α's in winter.
 
+*The linear and quadratic terms only, in 2010 and 2080 (same y scale), their change, and
+the change averaged over the year and over Aug–Jan (bars). −α is α's part of R, so
+R = R_o + (−α).*
+
+![Linear and quadratic terms in 2010 and 2080](../../results/ro_sensitivity/season_split_coefs_compact.png)
+
+- **By 2080, R's quadratic term is negative from April to October** (minimum −0.32 in
+  July; positive in every month in 2010, minimum +0.05 in September). R_o's falls to about
+  zero in June–August (−0.06 in July, from +0.34), while −α's stays near −0.25. So through
+  the growth season the nonlinear growth rate favours La Niña in 2080, consistent with the
+  control's negative DJF skewness then (−0.23); in 2010 R_o's positive quadratic term
+  outweighs α's in every month.
+- R's linear term in 2080 is near zero or negative from September to January; R_o's falls
+  in ASO (0.84, 0.31, 0.23 against 2.05, 1.22, 0.50 in 2010).
+- R_o's quadratic drop peaks in May (−0.5) and fades by October, so its Aug–Jan mean
+  (−0.12) is less than half its annual mean (−0.27); its skewness effect still comes from
+  JAS–SON, as the season moves into the growth months.
+
 **Experiments.** As `season_R.py`, but for one part at a time: R_o's or α's change since
 2010 is removed in one running 3-month window (or Aug–Jan, Jun–Dec, Jan–May, all months)
 and kept elsewhere (`src.ro.restrict_part_to_months`, then `remove_change_in_R`); in ASO

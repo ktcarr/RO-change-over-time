@@ -26,7 +26,10 @@ gives a stepwise seasonal cycle the fit never produced; the RO's seasonal phase
 of skewness in 2080 is off (docs/reports/ro_robustness.md).
 
 Steps (first command-line argument):
-    - coefs: SAVE_FP/ro_sensitivity/season_split_coefs.png/pdf
+    - coefs: SAVE_FP/ro_sensitivity/season_split_coefs.png/pdf (T^1-T^3 in
+      1870, 2010, 2080 and their change) and season_split_coefs_compact.png/pdf
+      (T^1 and T^2 in 2010, their change to 2080, and its annual and Aug-Jan
+      means; laid out like the effects figure)
     - simulate: SAVE_FP/ro_sensitivity/ac1_seasonsplit/sims_<experiment>.nc
       (T_3 only, float32); experiments already simulated are skipped
     - plot: SAVE_FP/ro_sensitivity/season_split_effects.png/pdf (effects in
@@ -74,6 +77,20 @@ END_YEAR = 2080
 
 ## the windows whose seasonal cycles are drawn
 COEF_YEARS = [1870, 2010, 2080]
+
+## the terms in the compact coefficient figure: param -> row label
+COMPACT_TERMS = dict(T1="Linear (T$^1$)", T2="Quadratic (T$^2$)")
+
+## the parts in the compact coefficient figure: name -> (label, color), in the
+## effects figure's colors (-α is α's part of R, so R = R_o + (-α))
+COMPACT_PARTS = dict(
+    Ro=(r"R$_o$", "tab:blue"),
+    alpha=(r"$-\alpha$ (net flux)", "tab:red"),
+    R=("R", "0.5"),
+)
+
+## the month sets averaged for the compact figure's bars: name -> label
+MEAN_SETS = {"all": "Annual\nmean", "Aug-Jan": "Aug–\nJan"}
 
 ## the month sets (name -> calendar months), from season_R.py
 MONTH_SETS = season_R.MONTH_SETS
@@ -215,6 +232,103 @@ def plot_coefs(parts):
 
     ## tight layout
     fig.tight_layout()
+
+    return fig
+
+
+def plot_coefs_compact(parts):
+    """
+    The linear and quadratic coefficients of R_o, -α and R: their seasonal
+    cycle in REF_YEAR and in END_YEAR (left, same y scale), its change
+    (middle), and that change averaged over the year and over Aug-Jan (right,
+    bars). Rows: COMPACT_TERMS.
+    Laid out like plot_effects.
+
+    Args:
+        - parts (dict): from load_parts
+
+    Returns:
+        - fig (matplotlib Figure): the figure
+    """
+
+    ## one row per term: the two windows' cycles, change, bars of the change's
+    ## means
+    n_row = len(COMPACT_TERMS)
+    fig, axs = plt.subplots(
+        n_row,
+        4,
+        figsize=(8.8, 2.35 * n_row),
+        sharex="col",
+        gridspec_kw=dict(width_ratios=[2.8, 2.8, 2.8, 1.2]),
+    )
+
+    ## the two windows' panels share each row's y scale
+    for i in range(n_row):
+        axs[i, 1].sharey(axs[i, 0])
+
+    ## calendar months (1-12) on x, and the bars' positions (one group per
+    ## month set, one bar per part)
+    month = np.arange(1, 13)
+    x_bar = np.arange(len(MEAN_SETS))
+    width = 0.27
+
+    ## loop over rows (terms) and parts
+    for i, (param, row_label) in enumerate(COMPACT_TERMS.items()):
+        for k, (name, (label, color)) in enumerate(COMPACT_PARTS.items()):
+            x = parts[name].sel(param=param)
+
+            ## the two windows' cycles, and the change
+            x_ref = x.sel(year=REF_YEAR)
+            x_end = x.sel(year=END_YEAR)
+            change = x_end - x_ref
+
+            ## all as curves (the label once, for the legend)
+            axs[i, 0].plot(month, x_ref, c=color, marker="o", ms=2.5, lw=1.2)
+            axs[i, 1].plot(month, x_end, c=color, marker="o", ms=2.5, lw=1.2)
+            axs[i, 2].plot(
+                month, change, c=color, marker="o", ms=2.5, lw=1.2, label=label
+            )
+
+            ## the change averaged over each month set, as bars
+            for g, set_name in enumerate(MEAN_SETS):
+                months = MONTH_SETS[set_name]
+                mean = float(change.isel(cycle=np.array(months) - 1).mean())
+                axs[i, 3].bar(x_bar[g] + (k - 1) * width, mean, width, color=color)
+
+        ## zero lines in every panel, few y ticks, small tick labels
+        for ax in axs[i]:
+            ax.axhline(0, c="k", lw=0.5)
+            ax.yaxis.set_major_locator(plt.MaxNLocator(4))
+            ax.tick_params(labelsize=7)
+
+        ## Aug-Oct shaded in the seasonal panels, and the row's label
+        for ax in axs[i, :3]:
+            ax.axvspan(7.5, 10.5, color="0.9", zorder=0)
+        axs[i, 0].set_ylabel(f"{row_label}\ncoefficient (yr$^{{-1}}$)", fontsize=8)
+
+    ## every third month on x, by abbreviation
+    for ax in axs[-1, :3]:
+        ax.set_xticks(month[::3])
+        ax.set_xticklabels([calendar.month_abbr[m] for m in month[::3]])
+
+    ## the bar groups' labels
+    axs[-1, 3].set_xticks(x_bar)
+    axs[-1, 3].set_xticklabels(list(MEAN_SETS.values()))
+
+    ## column titles: the two windows
+    axs[0, 0].set_title(f"{REF_YEAR}", fontsize=9)
+    axs[0, 1].set_title(f"{END_YEAR}", fontsize=9)
+
+    ## and the change, as curves and as means
+    axs[0, 2].set_title(f"Change ({END_YEAR} $-$ {REF_YEAR})", fontsize=9)
+    axs[0, 3].set_title("Change, means", fontsize=9)
+
+    ## legend below the panels, so it covers no curve
+    handles, labels = axs[0, 2].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=3, fontsize=7, frameon=False)
+
+    ## tight layout, leaving room for the legend
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
 
     return fig
 
@@ -553,6 +667,12 @@ if __name__ == "__main__":
         _, parts = load_parts()
         fig = plot_coefs(parts)
         src.plot.save_fig(fig, "season_split_coefs", subdir="ro_sensitivity", png=True)
+
+        ## the compact version: linear and quadratic terms, REF_YEAR and change
+        fig = plot_coefs_compact(parts)
+        src.plot.save_fig(
+            fig, "season_split_coefs_compact", subdir="ro_sensitivity", png=True
+        )
 
     elif step == "simulate":
         simulate()
