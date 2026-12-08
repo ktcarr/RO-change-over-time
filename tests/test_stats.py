@@ -850,3 +850,23 @@ def test_get_binned_means_drops_sparse_bins():
     ## the sparse third bin is dropped
     np.testing.assert_allclose(centres, [0.5, 1.5])
     np.testing.assert_allclose(means, [0.25, 2.25])
+
+
+def test_get_centered_tendency_linear_and_quadratic():
+    """A linear ramp has a constant tendency; t^2 gives 2t (exact for centered
+    differences); the ends are NaN."""
+
+    ## monthly time axis
+    time = xr.date_range("2000-01-01", periods=6, freq="MS", use_cftime=True)
+    t = np.arange(6.0)
+
+    ## linear ramp of 0.3 per month
+    dxdt = src.stats.get_centered_tendency(
+        xr.DataArray(0.3 * t, coords=dict(time=time))
+    )
+    np.testing.assert_allclose(dxdt.values[1:-1], 0.3)
+    assert np.isnan(dxdt.values[0]) and np.isnan(dxdt.values[-1])
+
+    ## quadratic: (t+1)^2 - (t-1)^2 over 2 = 2t
+    dxdt = src.stats.get_centered_tendency(xr.DataArray(t**2, coords=dict(time=time)))
+    np.testing.assert_allclose(dxdt.values[1:-1], 2 * t[1:-1])

@@ -1033,3 +1033,22 @@ def get_binned_means(x, y, bins, min_count=20):
             means.append(y[in_bin].mean())
 
     return np.array(centres), np.array(means)
+
+
+def get_centered_tendency(x):
+    """
+    Time tendency of monthly data by centered differences, (x[t+1] - x[t-1]) / 2,
+    as in the RO fits with centered differences; the first and last months are
+    NaN.
+
+    Args:
+        - x (xr.DataArray): monthly data with a "time" dimension
+
+    Returns:
+        - dxdt (xr.DataArray): tendency, units of x per month, same dims as x
+    """
+
+    ## next month minus previous month, over the two months between them
+    dxdt = (x.shift(time=-1) - x.shift(time=1)) / 2
+
+    return dxdt
