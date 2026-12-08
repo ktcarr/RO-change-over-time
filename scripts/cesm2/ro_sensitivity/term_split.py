@@ -17,7 +17,7 @@ those of the changes after 2010. α is read from the ac1 case's alpha.nc (its
 constant is left out, as in the existing experiments; fix_constant.py showed
 it barely matters).
 
-Every window is simulated with the control's seed and initial condition, so
+Every window from the reference to the shown one is simulated with the control's seed and initial condition, so
 effects are paired differences, control minus experiment, per copy
 (src.ro.get_effect_by_copy). Sums of effects (all single terms; Ro_all +
 alpha_Tall) are summed copy by copy, so their standard errors account for the
@@ -32,9 +32,15 @@ Steps (first command-line argument):
       all-terms effects against the existing 1870-referenced experiments'
       2080 minus 2010 effects
 
+Period (optional second command-line argument, src.ro.PERIODS): "late" (the
+default) is 2010 -> 2080 as above; "early" repeats everything for 1870 ->
+2010 (#18), with tag ac1_terms_early and output names ending in _early. Its
+check against the 1870-referenced experiments compares the same experiment
+twice, so the two must agree exactly.
+
 Usage (from scripts/cesm2, with DATA_FP and SAVE_FP set):
-    python ro_sensitivity/term_split.py simulate
-    python ro_sensitivity/term_split.py plot
+    python ro_sensitivity/term_split.py simulate [early]
+    python ro_sensitivity/term_split.py plot [early]
 """
 
 import os
@@ -52,15 +58,22 @@ import src.ro
 ## folder on the import path), as simulate_case.py
 import cases
 
+## the period (late: 2010 -> 2080, early: 1870 -> 2010), from the optional
+## second command-line argument
+PERIOD = src.ro.get_period(sys.argv)
+
 ## the case whose fits and control are reused, and this test's folder
 CASE = "ac1"
-TAG = "ac1_terms"
+TAG = "ac1_terms" + PERIOD["suffix"]
 
 ## the experiments' reference window: the changes after it are removed
-REF_YEAR = 2010
+REF_YEAR = PERIOD["ref_year"]
 
 ## the window whose effects are shown
-SHOW_YEAR = 2080
+SHOW_YEAR = PERIOD["end_year"]
+
+## the suffix of the output files
+SUFFIX = PERIOD["suffix"]
 
 ## the terms of each part, by the experiment-name suffix
 RO_SUBSETS = dict(T1=["T1"], T2=["T2"], T3=["T3"], all=src.ro.R_PARAMS)
@@ -98,7 +111,7 @@ SHOW_STATS = dict(
 ## the existing experiments (1870-referenced, in the ac1 folder) that the
 ## all-terms experiments are checked against
 CHECKS = dict(Ro_all="Ro", alpha_all="alpha_nhf")
-CHECK_YEARS = [2010, 2080]
+CHECK_YEARS = [REF_YEAR, SHOW_YEAR]
 
 ## the experiments whose skewness is compared with an amplitude-only scaling
 ## (get_scaling_check)
@@ -177,6 +190,11 @@ def simulate():
     data = xr.open_dataset(f"{case_dir}/data.nc").load()
     fits = xr.open_dataset(f"{case_dir}/fits.nc").load()
     alpha = xr.open_dataset(f"{case_dir}/alpha.nc")["nhf"].load()
+
+    ## only the windows from the reference to the shown one (the others
+    ## aren't used)
+    fits = fits.sel(year=slice(REF_YEAR, SHOW_YEAR))
+    alpha = alpha.sel(year=slice(REF_YEAR, SHOW_YEAR))
 
     ## the model and simulation settings, as in simulate_case.py
     model = src.ro.get_model(
@@ -364,7 +382,10 @@ def get_checks():
     sims_ctrl = xr.open_dataset(f"{case_dir}/sims_ctrl.nc")
 
     ## one comparison per experiment
-    lines = ["check: 2010-referenced effect in 2080 vs 1870-referenced (2080 - 2010)"]
+    lines = [
+        f"check: {REF_YEAR}-referenced effect in {SHOW_YEAR} vs 1870-referenced "
+        f"({SHOW_YEAR} - {REF_YEAR})"
+    ]
     for new, old in CHECKS.items():
 
         ## the new experiment's effect in 2080
@@ -529,9 +550,11 @@ if __name__ == "__main__":
         effects = get_effects()
         checks = get_checks() + [""] + get_scaling_check()
         out_dir = f"{os.environ['SAVE_FP']}/ro_sensitivity"
-        write_table(effects, checks, f"{out_dir}/term_split_effects.txt")
+        write_table(effects, checks, f"{out_dir}/term_split_effects{SUFFIX}.txt")
         fig = plot_effects(effects)
-        src.plot.save_fig(fig, "term_split_effects", subdir="ro_sensitivity", png=True)
+        src.plot.save_fig(
+            fig, f"term_split_effects{SUFFIX}", subdir="ro_sensitivity", png=True
+        )
 
     else:
         raise ValueError(f"step must be 'simulate' or 'plot', not {step!r}")

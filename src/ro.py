@@ -1853,3 +1853,37 @@ def restrict_part_to_months(part, months, ref_year):
     part_months = xr.where(in_months, part, part_ref).transpose(*part.dims)
 
     return part_months
+
+
+## the periods of the split experiments (#14, #18): name -> reference window
+## (whose parameters the experiments keep), end window (where effects are
+## read), and the suffix of the experiments' folders and output files
+PERIODS = dict(
+    late=dict(ref_year=2010, end_year=2080, suffix=""),
+    early=dict(ref_year=1870, end_year=2010, suffix="_early"),
+)
+
+
+def get_period(argv):
+    """
+    The period of a split-experiment script, from its optional second
+    command-line argument ("late", the default, or "early").
+
+    Args:
+        - argv (list of str): the command line (sys.argv)
+
+    Returns:
+        - period (dict): ref_year (int), end_year (int), suffix (str), and
+          name (str), from PERIODS
+    """
+
+    ## the second argument if given, else the default
+    if len(argv) > 2:
+        name = argv[2]
+    else:
+        name = "late"
+
+    ## its settings, with its name
+    period = dict(PERIODS[name], name=name)
+
+    return period

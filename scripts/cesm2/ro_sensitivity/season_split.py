@@ -40,10 +40,15 @@ Steps (first command-line argument):
       and alpha_all, and the four non-overlapping windows' sum against all
       months)
 
+Period (optional second command-line argument, src.ro.PERIODS): "late" (the
+default) is 2010 -> 2080 as above; "early" repeats everything for 1870 ->
+2010 (#18), with tag ac1_seasonsplit_early, season_R.py's and term_split.py's
+early experiments for reference, and output names ending in _early.
+
 Usage (from scripts/cesm2, with DATA_FP and SAVE_FP set):
-    python ro_sensitivity/season_split.py coefs
-    python ro_sensitivity/season_split.py simulate
-    python ro_sensitivity/season_split.py plot
+    python ro_sensitivity/season_split.py coefs [early]
+    python ro_sensitivity/season_split.py simulate [early]
+    python ro_sensitivity/season_split.py plot [early]
 """
 
 import calendar
@@ -64,16 +69,21 @@ import src.ro
 import cases
 import season_R
 
+## the period (late: 2010 -> 2080, early: 1870 -> 2010), from the optional
+## second command-line argument
+PERIOD = src.ro.get_period(sys.argv)
+SUFFIX = PERIOD["suffix"]
+
 ## the case whose fits and control are reused, this test's folder, and the
-## folders of the experiments it is checked against
+## folders of the experiments it is checked against (the same period's)
 CASE = "ac1"
-TAG = "ac1_seasonsplit"
-TAG_TERMS = "ac1_terms"
-TAG_SEASON_R = "ac1_seasonR"
+TAG = "ac1_seasonsplit" + SUFFIX
+TAG_TERMS = "ac1_terms" + SUFFIX
+TAG_SEASON_R = "ac1_seasonR" + SUFFIX
 
 ## the reference window, and the window the effects are reported in
-REF_YEAR = 2010
-END_YEAR = 2080
+REF_YEAR = PERIOD["ref_year"]
+END_YEAR = PERIOD["end_year"]
 
 ## the windows whose seasonal cycles are drawn
 COEF_YEARS = [1870, 2010, 2080]
@@ -385,10 +395,10 @@ def simulate():
     data = xr.open_dataset(f"{get_case_dir(CASE)}/data.nc").load()
     fits, parts = load_parts()
 
-    ## only the windows from the reference on (the earlier ones aren't used)
-    fits = fits.sel(year=slice(REF_YEAR, None))
+    ## only the windows from the reference to the end (the others aren't used)
+    fits = fits.sel(year=slice(REF_YEAR, END_YEAR))
     for name in parts:
-        parts[name] = parts[name].sel(year=slice(REF_YEAR, None))
+        parts[name] = parts[name].sel(year=slice(REF_YEAR, END_YEAR))
 
     ## the model and simulation settings, as in simulate_case.py
     model = src.ro.get_model(
@@ -666,12 +676,17 @@ if __name__ == "__main__":
         ## the seasonal cycles
         _, parts = load_parts()
         fig = plot_coefs(parts)
-        src.plot.save_fig(fig, "season_split_coefs", subdir="ro_sensitivity", png=True)
+        src.plot.save_fig(
+            fig, f"season_split_coefs{SUFFIX}", subdir="ro_sensitivity", png=True
+        )
 
         ## the compact version: linear and quadratic terms, REF_YEAR and change
         fig = plot_coefs_compact(parts)
         src.plot.save_fig(
-            fig, "season_split_coefs_compact", subdir="ro_sensitivity", png=True
+            fig,
+            f"season_split_coefs_compact{SUFFIX}",
+            subdir="ro_sensitivity",
+            png=True,
         )
 
     elif step == "simulate":
@@ -681,10 +696,10 @@ if __name__ == "__main__":
 
         ## effects, table and figure
         effects = get_effects()
-        write_table(effects, f"{out_dir}/season_split_effects.txt")
+        write_table(effects, f"{out_dir}/season_split_effects{SUFFIX}.txt")
         fig = plot_effects(effects)
         src.plot.save_fig(
-            fig, "season_split_effects", subdir="ro_sensitivity", png=True
+            fig, f"season_split_effects{SUFFIX}", subdir="ro_sensitivity", png=True
         )
 
     else:

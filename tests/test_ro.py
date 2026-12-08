@@ -874,3 +874,23 @@ def test_get_effect_and_se():
         by_copy["total"].isel(member=slice(1, None)).values,
         diff["total"].isel(member=slice(1, None)).values,
     )
+
+
+def test_get_period():
+    """
+    The split scripts' period: "late" (2010 -> 2080, no suffix) by default,
+    "early" (1870 -> 2010, suffix _early) when named.
+    """
+
+    ## no period argument: the default
+    period = src.ro.get_period(["script.py", "plot"])
+    assert (period["ref_year"], period["end_year"], period["suffix"]) == (
+        2010,
+        2080,
+        "",
+    )
+
+    ## the early period, named
+    period = src.ro.get_period(["script.py", "plot", "early"])
+    assert (period["ref_year"], period["end_year"]) == (1870, 2010)
+    assert period["suffix"] == "_early" and period["name"] == "early"

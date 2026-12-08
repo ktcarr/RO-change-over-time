@@ -49,9 +49,13 @@ Steps (first command-line argument):
           seasons' sum against all months; all months against the existing R
           experiment, which fixes R to 1870)
 
+Period (optional second command-line argument, src.ro.PERIODS): "late" (the
+default) is 2010 -> 2080 as above; "early" repeats everything for 1870 ->
+2010 (#18), with tag ac1_seasonR_early and output names ending in _early.
+
 Usage (from scripts/cesm2, with DATA_FP and SAVE_FP set):
-    python ro_sensitivity/season_R.py simulate   (heavy: season_R.pbs)
-    python ro_sensitivity/season_R.py plot
+    python ro_sensitivity/season_R.py simulate [early]   (heavy: season_R.pbs)
+    python ro_sensitivity/season_R.py plot [early]
 """
 
 import calendar
@@ -66,15 +70,22 @@ import xarray as xr
 import src.plot
 import src.ro
 
+## the period (late: 2010 -> 2080, early: 1870 -> 2010), from the optional
+## second command-line argument
+PERIOD = src.ro.get_period(sys.argv)
+
 ## the case whose fits and control are reused, and this test's folder
 CASE = "ac1"
-TAG = "ac1_seasonR"
+TAG = "ac1_seasonR" + PERIOD["suffix"]
 
 ## the reference window: R is fixed to its value here
-REF_YEAR = 2010
+REF_YEAR = PERIOD["ref_year"]
 
 ## the window the effects are reported in
-END_YEAR = 2080
+END_YEAR = PERIOD["end_year"]
+
+## the suffix of the output files
+SUFFIX = PERIOD["suffix"]
 
 ## the four standard seasons, among the running 3-month windows
 SEASON_NAMES = ["DJF", "MAM", "JJA", "SON"]
@@ -172,8 +183,8 @@ def simulate():
     data = xr.open_dataset(f"{case_dir}/data.nc")
     fits = xr.open_dataset(f"{case_dir}/fits.nc")
 
-    ## only the windows from the reference on (the earlier ones aren't used)
-    fits = fits.sel(year=slice(REF_YEAR, None))
+    ## only the windows from the reference to the end (the others aren't used)
+    fits = fits.sel(year=slice(REF_YEAR, END_YEAR))
 
     ## the model and simulation settings, as in simulate_case.py
     model = src.ro.get_model(
@@ -233,12 +244,13 @@ def get_effects():
 
     ## the control, in the windows simulated for the experiments
     sims_ctrl = xr.open_dataset(f"{case_dir}/sims_ctrl.nc")
-    sims_ctrl = sims_ctrl.sel(year=slice(REF_YEAR, None))
+    sims_ctrl = sims_ctrl.sel(year=slice(REF_YEAR, END_YEAR))
 
     ## each experiment's effect in each window
     diff_list = []
     for name in MONTH_SETS:
         sims = xr.open_dataset(f"{get_case_dir(TAG)}/sims_{name}.nc")
+        sims = sims.sel(year=slice(REF_YEAR, END_YEAR))
 
         ## paired effect of each copy in each window (NaN where diverged)
         diff_list.append(src.ro.get_effect_by_copy(sims_ctrl, sims, T_scale))
@@ -599,7 +611,7 @@ if __name__ == "__main__":
 
         ## the table and checks
         out_dir = f"{os.environ['SAVE_FP']}/ro_sensitivity"
-        path = f"{out_dir}/season_R_effects.txt"
+        path = f"{out_dir}/season_R_effects{SUFFIX}.txt"
         write_table(effects_end, se_end, ctrl_change, R_1870, path)
 
         ## bars: the 12 running 3-month windows
@@ -607,27 +619,33 @@ if __name__ == "__main__":
             effects_end,
             se_end,
             get_running_names(),
-            "3-month window in which R keeps its 2010 values",
+            f"3-month window in which R keeps its {REF_YEAR} values",
         )
-        src.plot.save_fig(fig, "season_R_effects", subdir="ro_sensitivity", png=True)
+        src.plot.save_fig(
+            fig, f"season_R_effects{SUFFIX}", subdir="ro_sensitivity", png=True
+        )
 
         ## bars: four non-overlapping windows, one of them ASO
         fig = plot_effects(
             effects_end,
             se_end,
             SEASON_NAMES_ASO,
-            "3-month window in which R keeps its 2010 values",
+            f"3-month window in which R keeps its {REF_YEAR} values",
         )
-        src.plot.save_fig(fig, "season_R_effects_4", subdir="ro_sensitivity", png=True)
+        src.plot.save_fig(
+            fig, f"season_R_effects_4{SUFFIX}", subdir="ro_sensitivity", png=True
+        )
 
         ## effects over time, with ranges over the copies
         fig = plot_effects_time(effects, q)
         src.plot.save_fig(
-            fig, "season_R_effects_time", subdir="ro_sensitivity", png=True
+            fig, f"season_R_effects_time{SUFFIX}", subdir="ro_sensitivity", png=True
         )
 
         ## R's change by calendar month
         fig = plot_dR()
-        src.plot.save_fig(fig, "season_R_dR", subdir="ro_sensitivity", png=True)
+        src.plot.save_fig(
+            fig, f"season_R_dR{SUFFIX}", subdir="ro_sensitivity", png=True
+        )
     else:
         raise ValueError(f"unknown step {step}: use simulate or plot")
