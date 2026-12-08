@@ -792,6 +792,35 @@ def test_restrict_terms_to_months():
         assert "cycle" not in entries
 
 
+def test_restrict_part_to_months():
+    """
+    Removing R's change in one calendar month only (restrict_part_to_months,
+    then remove_change_in_R) matches fixing R's terms in that month
+    (restrict_terms_to_months, then fix_terms); with all months it matches
+    removing the change everywhere.
+    """
+
+    ## synthetic fits with a 3-point cycle (months 1-3), and R
+    fits = make_labeled_fits()
+    R = src.ro.get_R_coefs(fits)
+
+    ## month 2 only, removing the part's change
+    part = src.ro.restrict_part_to_months(R, [2], ref_year=1870)
+    fixed = src.ro.remove_change_in_R(fits, part, ref_year=1870)
+
+    ## and fixing R's terms in that month
+    terms = src.ro.restrict_terms_to_months(src.ro.RO_TERMS["R"], fits["cycle"], [2])
+    expected = src.ro.fix_terms(fits, terms, ref_year=1870)
+
+    ## the same parameters
+    for name in ["Lac", "NROT_Lac"]:
+        xr.testing.assert_allclose(fixed[name], expected[name])
+
+    ## every month (the synthetic cycle has 3): the part's values are unchanged
+    part_all = src.ro.restrict_part_to_months(R, [1, 2, 3], ref_year=1870)
+    xr.testing.assert_equal(part_all, R)
+
+
 def test_get_effect_and_se():
     """
     Paired effects: an experiment equal to the control has zero effect and zero

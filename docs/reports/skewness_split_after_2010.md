@@ -24,7 +24,7 @@ estimated? In particular:
 | Spatial structure of R_o | done |
 | Which depth for α: effective depth vs CESM2's mixed layer; top-50 m budget | done |
 | Which of R_o's and α's terms lower the skewness (term-by-term RO experiments) | done |
-| Seasonality of the R_o and α changes, constant vs seasonal mixed-layer depth | to do |
+| Seasonality of the R_o and α changes (H = 50 m) | done |
 | Literature on ENSO's variance and skewness decline | to do |
 
 **So far:**
@@ -42,6 +42,10 @@ estimated? In particular:
   T² change has the larger effect (−0.17 vs α's −0.10), but R_o's linear term rises after
   2010 and raises skewness (+0.11), while α's falls and lowers it (−0.08). How the linear
   terms change skewness is open: not through ENSO's amplitude alone.
+- By season: in ENSO's growth season (JAS–SON) R_o carries most of the skewness drop
+  (ASO: −0.13 against α's −0.04); α acts later, through stronger damping in October–March
+  (NDJ: −0.10). Over the year, α carries all of R's variance drop; R_o's change lowers the
+  variance in the growth season and raises it in winter.
 
 ## SST against the top-50 m temperature
 
@@ -370,10 +374,74 @@ terms (σ against σ²), through the other nonlinear terms (the TH and H² terms
 equation, the T² term of the h equation), or by moving when in the year anomalies grow
 relative to the months when R₂ is strongest. Which one is not tested.
 
+## In which months R_o and α act
+
+*Script `scripts/cesm2/ro_sensitivity/season_split.py` (#17); figures and table
+(`season_split_effects.txt`) in `results/ro_sensitivity/`. α from the net heat flux with
+H = 50 m, kept from the effective-depth check.*
+
+**Seasonal cycles of the coefficients.** R, R_o = R + α and −α in the `ac1` fits (T in
+units of its standard deviation, per year), in 1870, 2010 and 2080, and their change from
+2010 to 2080 (right; ASO shaded).
+
+![Seasonal cycles of R, R_o and -α](../../results/ro_sensitivity/season_split_coefs.png)
+
+- **T¹:** R_o's linear term rises strongly from December to May (by up to +1.9) and falls
+  in July–October (about −1.2); −α falls in every month, most in December–March (−1.4),
+  least in July–September (−0.3). In ASO most of R's linear drop is R_o's.
+- **T²:** R_o's quadratic term drops most in April–June (−0.5) and by about −0.3 in ASO;
+  −α's changes little and evenly (−0.05 to −0.07).
+- **T³:** R and R_o's cubic damping weakens in May–September; −α's in winter.
+
+**Experiments.** As `season_R.py`, but for one part at a time: R_o's or α's change since
+2010 is removed in one running 3-month window (or Aug–Jan, Jun–Dec, Jan–May, all months)
+and kept elsewhere (`src.ro.restrict_part_to_months`, then `remove_change_in_R`); in ASO
+also T¹ and T² alone. Effect = control minus experiment in 2080, mean over 500 copies
+(standard errors at most 0.008 for skewness, 0.02 K² for the variance). R's curve is
+`season_R.py`'s.
+
+![Effects by season of R_o and α](../../results/ro_sensitivity/season_split_effects.png)
+
+*Left: effect of each running 3-month window, at its centre month (Aug–Oct shaded). Right:
+all months and Aug–Jan.*
+
+| Effect in 2080 | JAS | ASO | SON | OND | NDJ | DJF | JFM | all months |
+|---|---|---|---|---|---|---|---|---|
+| Skewness, R_o | −0.13 | −0.13 | −0.08 | 0.00 | +0.07 | +0.05 | +0.01 | −0.17 |
+| Skewness, α | −0.02 | −0.04 | −0.07 | −0.10 | −0.10 | −0.08 | −0.05 | −0.17 |
+| Variance (K²), R_o | | −0.25 | | | +0.43 | | | +0.22 |
+| Variance (K²), α | | −0.39 | | | −0.89 | | | −1.69 |
+
+- **In ENSO's growth season R_o dominates the skewness drop.** In ASO R_o lowers skewness
+  by 0.13 against α's 0.04; within a window the two add up to R's effect (ASO: −0.17).
+- **α acts later, in October–March**, peaking in OND–NDJ (about −0.10). R_o's winter
+  changes slightly raise skewness.
+- **The season explains why R_o's T² effect is only 1.7 times α's (#16).** In ASO, R_o's
+  T² change alone gives −0.088 and α's −0.044, a ratio of 2.0, close to the ASO
+  coefficient ratio (2.3) rather than the annual one (4). Neither part's T¹ change in ASO
+  affects skewness (+0.016, +0.001), though both change the variance.
+- **Why α dominates the variance, although R_o's linear term falls more in ASO.** Both
+  parts lower the variance in the growth season (ASO: R_o −0.25, α −0.39 K²). In winter
+  R_o's rising linear term raises it (NDJ +0.43) while α's damping lowers it (−0.89). Over
+  the year R_o's change raises the variance (+0.22 K², all in La Niña's contribution) and
+  α's lowers it (−1.69), close to R's −1.75. This is also why R's own variance effect
+  looks concentrated in ASO in `season_R.py`: in winter R_o and α offset each other. For
+  a linear RO with seasonal coefficients, the annual mean of the growth rate sets the
+  yearly decay (Liouville's formula), so a seasonal redistribution like R_o's changes the
+  amplitude much less than α's all-year damping.
+- *Checks:* with all months, both parts reproduce `term_split.py` exactly. The four
+  non-overlapping windows (NDJ, FMA, MJJ, ASO) add up for α (skewness −0.157 against
+  −0.165) but not for R_o (−0.075 against −0.172): R_o's seasons interact, so the split is
+  reliable for which months matter, not as an exact budget.
+
+*Caveats (as `season_R.py`): removing a change in some months gives a stepwise seasonal
+cycle the one-harmonic fit never produced; the RO's seasonal phase of skewness in 2080 is
+off, so this says which months matter in the RO, not necessarily in CESM2.*
+
 ## Links
 
 - Issue #14; parent #12 (`docs/reports/ro_robustness.md`); #13 (ENSO's spatial structure);
   #9 (mixed-layer depth); #3 (cloud feedback, α's spatial structure); #15 (maps of R, α and
-  R_o); #16 (term-by-term RO experiments).
+  R_o); #16 (term-by-term RO experiments); #17 (by season).
 - Paper outline (`~/ch3/paper-outline.tex`): "Skewness change from ENSO's spatial
   structure?".

@@ -1824,3 +1824,32 @@ def remove_change_in_R(fits, part, ref_year):
         fixed[name] = xr.where(is_term, x_new, x).transpose(*x.dims)
 
     return fixed
+
+
+def restrict_part_to_months(part, months, ref_year):
+    """
+    A part of R (as for remove_change_in_R) whose change since a reference
+    window is kept in some calendar months only: outside them, every window
+    gets the reference window's values. Passed to remove_change_in_R, it
+    removes the part's change in those months and leaves the other months as
+    fitted.
+
+    Args:
+        - part (xr.DataArray): the part's coefficients, dims (year, cycle,
+          param), with one cycle value per calendar month (January first)
+        - months (list of int): calendar months whose change is kept (1-12)
+        - ref_year (int): the reference window
+
+    Returns:
+        - part_months (xr.DataArray): same dims as part
+    """
+
+    ## True in the chosen months (cycle position m - 1 is calendar month m)
+    month = xr.DataArray(np.arange(1, part.sizes["cycle"] + 1), dims="cycle")
+    in_months = month.isin(months)
+
+    ## the part where in the months, its reference values elsewhere
+    part_ref = part.sel(year=ref_year, drop=True)
+    part_months = xr.where(in_months, part, part_ref).transpose(*part.dims)
+
+    return part_months
