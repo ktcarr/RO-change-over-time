@@ -298,6 +298,79 @@ Change 1870 → 2080 in CESM2, and the RO's error in it (RO − CESM2, same vari
 - **For relative SST, read only the statistics.** α uses Niño 3's fluxes, but the
   tendency of relative SST also has the tropical mean's, so those go into R_o.
 
+## Mixed-layer depth and shortwave penetration (#9)
+
+![MLD effects on variance and skewness](../../results/ro_sensitivity/mld_effects_var_skew.png)
+
+*Effects of R_o and α (net and by flux) on the variance (K²) and skewness of DJF T, for
+ac1 with the fluxes turned into warming rates with different layer depths H (script
+`mld.py`):*
+- *50 m: constant (ac1);*
+- *seasonal: CESM2's ensemble-mean Niño 3 mixed-layer depth seasonal cycle in
+  1850–1889, scaled to a 50 m mean;*
+- *seasonal + trend: that depth in every month of the record, so it also shoals under
+  warming;*
+- *each of the last two with shortwave penetration: only the shortwave absorbed above H
+  warms the layer.*
+
+*Only α (and so R_o = R + α) changes; the RO, its control, and the R experiment are
+ac1's.*
+
+| Effect in 2080 | 50 m: variance (K²) | 50 m: skewness | Seasonal: variance | Seasonal: skewness | Seasonal + trend: variance | Seasonal + trend: skewness |
+|---|---|---|---|---|---|---|
+| R_o | +0.27 | −0.20 | +0.42 | −0.15 | +0.94 | −0.04 |
+| α net | −1.09 | −0.19 | −1.16 | −0.22 | −2.83 | −0.27 |
+| α SW | −1.40 | −0.06 | −1.37 | −0.06 | −1.44 | −0.16 |
+| α LH | −0.17 | −0.10 | −0.27 | −0.15 | −1.35 | −0.11 |
+| α LW | +0.31 | −0.09 | +0.28 | −0.09 | +0.26 | −0.07 |
+
+- **A seasonal H changes little** (each effect by ≤ 0.15).
+- **A shoaling H more than doubles the net α's effect on the variance** (−2.83 K²),
+  mostly through latent heat (−1.35 K²), with R_o compensating (+0.94 K²). On skewness it
+  moves the late drop from R_o to α: α −0.27, R_o −0.04.
+- **Shortwave penetration changes every effect by ≤ 0.1.**
+- So whether the shoaling counts as part of α's change (an open decision) decides how
+  the skewness drop splits between ocean dynamics and fluxes; R's total effect doesn't
+  depend on it.
+
+## ĥ: one regression, per calendar month, or per window
+
+![h_hat cases, changes](../../results/ro_sensitivity/hhat_control_change.png)
+
+*As the control figure, for ac1 (ĥ = h − cT with one coefficient c = 0.48 for all months
+and windows) and three cases that fit c per calendar month (ac1_hmonth; c reaches 0.8–1.0
+in September–November), per window (ac1_hwin; c rises from 0.44 to 0.56), or both
+(ac1_hwin_month). The published settings fitted ĥ per calendar month.*
+
+| In 2080 | ac1 | per month | per window | both |
+|---|---|---|---|---|
+| Skewness error (RO − CESM2) | −0.22 | −0.13 | −0.21 | −0.11 |
+| Asymmetry change 2010 → 2080 (K²; CESM2 −0.46) | −0.69 | −0.51 | −0.68 | −0.50 |
+| Effect of R on variance (K²) | −1.19 | −0.58 | −0.87 | −0.22 |
+| Effect of R_o on variance (K²) | +0.27 | +0.47 | +0.53 | +0.77 |
+| Effect of α net on variance (K²) | −1.09 | −1.10 | −1.24 | −1.35 |
+| Effect of R on skewness | −0.34 | −0.33 | −0.34 | −0.31 |
+
+- **Fitting ĥ per calendar month improves the fit** (`hhat_seasonal.png`): the 2080
+  errors in asymmetry and skewness shrink by a third to two-fifths, and σ's error to
+  ≤ 0.02 K.
+  It doesn't fix the late-century phase of skewness (the RO's minimum is still in
+  October, shallower: about −0.3 instead of −0.57).
+- **Fitting ĥ per window changes nothing in the fit** but moves variance from R to R_o.
+- **The flux and skewness attributions are robust to ĥ**: α net −1.1 to −1.35 K², R on
+  skewness −0.31 to −0.34. The variance split between R and R_o is not.
+- ac1 (one regression) stays the reference case (decision pending, #12).
+
+## Seasonal constant
+
+*ac1_cseas: as ac1, with the constant given one seasonal harmonic, to test whether the
+flat constant causes the late-century phase error of skewness (`cseas_*.png`).*
+
+- **It makes the fit slightly worse:** the skewness error in 2080 is −0.26 (ac1: −0.22),
+  the cold contribution's +0.30 K² (ac1: +0.21). By calendar month, its 2080 skewness
+  keeps the October minimum and deepens it (−0.85, ac1 −0.57). The flat constant is not
+  the cause of the phase error.
+
 ## Robust and not robust
 
 **Robust** (same sign and timing in all six cases; warm and cold effects in
@@ -331,7 +404,10 @@ Change 1870 → 2080 in CESM2, and the RO's error in it (RO − CESM2, same vari
   reproduce. The shortwave effect favors El Niño before 2010 in every case (item 1),
   but in the newer schemes the rest of the RO cancels it.
 - **The sizes of R_o's and α's late effects on the variance**: R_o + α − R ranges from
-  −0.49 to +0.37 K² in 2080 (the split is additive before about 2040).
+  −0.49 to +0.37 K² in 2080 (the split is additive before about 2040), and the variance
+  split between R and R_o depends on how ĥ is fitted.
+- **How the late skewness drop splits between R_o and α**, if the shoaling of the mixed
+  layer counts as part of α's change (R_o −0.04, α −0.27, against −0.20 and −0.19).
 - **Which α coefficient carries the asymmetry**: with ac_order 1, α₂ of latent heat and
   longwave, not shortwave (`alpha_split_time.png`; not yet checked for the published α).
 
@@ -344,5 +420,9 @@ Change 1870 → 2080 in CESM2, and the RO's error in it (RO − CESM2, same vari
   with lag 2) would locate it.
 - The La Niña overshoot after 2010 with lag 2: R_o, the noise and F1 each add 0.15–0.3
   K² to La Niña by 2080.
-- Alternative variables: T₅₀ and relative SST are done (above); the mixed-layer depth
-  and shortwave penetration are in #9.
+- Alternative variables: T₅₀, relative SST, the mixed-layer depth and shortwave
+  penetration are done (above). Open: whether the shoaling counts as part of α's
+  change (#9), and which ĥ fit to use.
+- Does the change in ENSO's spatial structure (contracting toward the eastern Pacific,
+  the warm pool reaching into Niño 3) explain part of the skewness change? (Idea, in the
+  paper outline's open questions.)
