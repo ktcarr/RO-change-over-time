@@ -14,6 +14,12 @@ Cases (cases.CASES), with labels:
     - ac1_cseas: as ac1, with a seasonal constant (one harmonic)
     - ac1_hwin, ac1_hwin_month: as ac1, with h regressed on T separately in each
       window (one coefficient, or one per calendar month), not pooled over windows
+    - ac1_hmonth: as ac1, with h regressed on T for each calendar month (pooled
+      over windows)
+
+Case sets (CASE_SETS), chosen by the first command-line argument: "robustness"
+(all cases, the default) or "hhat" (ac1 and the three h_hat tests). Each set's
+figures and table are named after it (hhat_control.png, tables_hhat.txt, ...).
 
 Statistics (CESM2: mean over the 100 members; RO: mean over the 500 simulated
 copies, leaving out any that diverged, src.ro.get_diverged), in each 40-year
@@ -33,7 +39,8 @@ Effects: control minus experiment (mean over copies, leaving out those that
 diverged in either, K^2), where each
 experiment fixes one part of the RO at its 1870 value (simulate_case.py).
 
-Outputs, in SAVE_FP/ro_sensitivity/:
+Outputs, in SAVE_FP/ro_sensitivity/ (for the default set; another set's
+names start with the set's name instead of robustness_):
     - robustness_control.png/pdf: sigma, skewness, warm, cold and asymmetry
       over time,
       CESM2 and each case (top), and RO minus CESM2 (bottom)
@@ -61,10 +68,12 @@ run, so later runs only plot. After rerunning simulate_case.py or changing a
 statistic, set RECOMPUTE = True once (or delete the files).
 
 Usage (from scripts/cesm2, with SAVE_FP and CACHE_FP set):
-    python ro_sensitivity/robustness.py
+    python ro_sensitivity/robustness.py          # all cases
+    python ro_sensitivity/robustness.py hhat     # the h_hat tests
 """
 
 import os
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -98,7 +107,28 @@ CASES = dict(
         "centered, lag 2, ac 1, h_hat per window and month",
         "tab:pink",
     ),
+    ac1_hmonth=("centered, lag 2, ac 1, h_hat per month", "tab:olive"),
 )
+
+## sets of cases, each with its own figures and table (named after the set):
+## all cases, or the h_hat tests alone (one regression of h on T, or one per
+## calendar month, pooled over windows or per window)
+CASE_SETS = dict(
+    robustness=list(CASES),
+    hhat=["ac1", "ac1_hmonth", "ac1_hwin", "ac1_hwin_month"],
+)
+
+## the set to plot: the first command-line argument, or all cases
+if len(sys.argv) > 1:
+    SET_NAME = sys.argv[1]
+else:
+    SET_NAME = "robustness"
+
+## keep only that set's cases (labels and colors as above)
+set_cases = dict()
+for tag in CASE_SETS[SET_NAME]:
+    set_cases[tag] = CASES[tag]
+CASES = set_cases
 
 ## cases with the same control as another case (their alpha differs only), left
 ## out of the control's figures: ac1_alphaT's control is ac1's
@@ -543,6 +573,18 @@ stats = {}
 monthly = {}
 corrs = {}
 effects = {}
+
+## CESM2's lagged correlations with h_hat from monthly regressions, from the
+## published case's data (read even when that case isn't in the set)
+data_hmonth = xr.open_dataset(f"{OUT_DIR}/published/data.nc")
+fp = src.data.get_cache_fp(CACHE_SUBDIR, "CESM2_hmonth.nc")
+summary = src.data.load_or_compute(
+    fp,
+    lambda: compute_summary(data_hmonth, data_hmonth.attrs["T_scale"]),
+    recompute=RECOMPUTE,
+)
+_, _, corrs["CESM2_hmonth"], _ = unpack_summary(summary)
+
 for tag in CASES:
     ## the case's CESM2 data, T scale and control simulations (opened lazily:
     ## read only if a summary is computed)
@@ -558,16 +600,6 @@ for tag in CASES:
             fp, lambda: compute_summary(data, T_scale), recompute=RECOMPUTE
         )
         stats["CESM2"], monthly["CESM2"], corrs["CESM2"], _ = unpack_summary(summary)
-    else:
-        pass
-
-    ## CESM2's lagged correlations with h_hat from monthly regressions
-    if tag == "published":
-        fp = src.data.get_cache_fp(CACHE_SUBDIR, "CESM2_hmonth.nc")
-        summary = src.data.load_or_compute(
-            fp, lambda: compute_summary(data, T_scale), recompute=RECOMPUTE
-        )
-        _, _, corrs["CESM2_hmonth"], _ = unpack_summary(summary)
     else:
         pass
 
@@ -642,33 +674,35 @@ for year in [2010, 2080]:
 ## print and save the tables
 text = "\n".join(lines)
 print(text)
-with open(f"{OUT_DIR}/tables_robustness.txt", "w") as f:
+with open(f"{OUT_DIR}/tables_{SET_NAME}.txt", "w") as f:
     f.write(text + "\n")
 
 ## figure 1: statistics over time (top) and RO minus CESM2 (bottom); then the
 ## same with each curve's 1870 value removed, to compare the changes
 fig = plot_control(stats, from_start=False)
-src.plot.save_fig(fig, "robustness_control", subdir="ro_sensitivity", png=True)
+src.plot.save_fig(fig, f"{SET_NAME}_control", subdir="ro_sensitivity", png=True)
 fig = plot_control(stats, from_start=True)
-src.plot.save_fig(fig, "robustness_control_change", subdir="ro_sensitivity", png=True)
+src.plot.save_fig(fig, f"{SET_NAME}_control_change", subdir="ro_sensitivity", png=True)
 
 ## figure 2: effects over time, on the warm and cold contributions; then on the
 ## total variance and the skewness (which vary less between settings)
 fig = src.plot.plot_effects_over_time(
     effects, CASES, EXPERIMENTS, dict(warm="on warm (K$^2$)", cold="on cold (K$^2$)")
 )
-src.plot.save_fig(fig, "robustness_effects", subdir="ro_sensitivity", png=True)
+src.plot.save_fig(fig, f"{SET_NAME}_effects", subdir="ro_sensitivity", png=True)
 fig = src.plot.plot_effects_over_time(
     effects, CASES, EXPERIMENTS, dict(total="on variance (K$^2$)", skew="on skewness")
 )
-src.plot.save_fig(fig, "robustness_effects_var_skew", subdir="ro_sensitivity", png=True)
+src.plot.save_fig(
+    fig, f"{SET_NAME}_effects_var_skew", subdir="ro_sensitivity", png=True
+)
 
 ## figure 2b: the paper's decomposition (noise, R, F1, F2 and eps, their sum,
 ## the sum minus the control's change), on warm and cold, then on variance and skewness
 fig = plot_decomp(effects, dict(warm="on warm (K$^2$)", cold="on cold (K$^2$)"))
-src.plot.save_fig(fig, "robustness_decomp", subdir="ro_sensitivity", png=True)
+src.plot.save_fig(fig, f"{SET_NAME}_decomp", subdir="ro_sensitivity", png=True)
 fig = plot_decomp(effects, dict(total="on variance (K$^2$)", skew="on skewness"))
-src.plot.save_fig(fig, "robustness_decomp_var_skew", subdir="ro_sensitivity", png=True)
+src.plot.save_fig(fig, f"{SET_NAME}_decomp_var_skew", subdir="ro_sensitivity", png=True)
 
 ## figure 3: sigma (top) and skewness (bottom) by calendar month, in the
 ## first and last windows
@@ -705,7 +739,7 @@ for ax in axs[1]:
 fig.legend(
     *axs[0, 0].get_legend_handles_labels(), loc="outside right center", fontsize=8
 )
-src.plot.save_fig(fig, "robustness_seasonal", subdir="ro_sensitivity", png=True)
+src.plot.save_fig(fig, f"{SET_NAME}_seasonal", subdir="ro_sensitivity", png=True)
 
 ## figure 4: lagged correlations of T and h_hat, in the first (top) and last
 ## (bottom) windows
@@ -745,4 +779,4 @@ for i, year in enumerate([YEARS[0], YEARS[-1]]):
 for ax in axs[1]:
     ax.set_xlabel("lag (months)")
 fig.legend(*axs[0, 0].get_legend_handles_labels(), loc="outside lower center", ncols=4)
-src.plot.save_fig(fig, "robustness_lagcorr", subdir="ro_sensitivity", png=True)
+src.plot.save_fig(fig, f"{SET_NAME}_lagcorr", subdir="ro_sensitivity", png=True)
