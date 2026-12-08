@@ -80,10 +80,6 @@ def _():
     import numpy as np
     import xarray as xr
 
-    ## plotting, map projections
-    import matplotlib.pyplot as plt
-    import cartopy.crs as ccrs
-
     ## registers cmocean's colormaps with matplotlib ("cmo.balance", "cmo.amp")
     import cmocean
 
@@ -95,7 +91,7 @@ def _():
     ## older general utilities (map setup, boxes)
     import src.utils
 
-    return ccrs, np, plt, src, xr
+    return np, src, xr
 
 
 @app.cell(hide_code=True)
@@ -317,41 +313,20 @@ def _(
     REF_YEAR,
     ROWS,
     WARMING,
-    ccrs,
-    plt,
     src,
 ):
-    ## font size of all text in the map figures (points): small next to the maps
-    FONTSIZE = 10
-
-    def minmax_ticks(levels):
-        """
-        Colorbar ticks at the lowest and highest contour levels only.
-
-        Args:
-            - levels (np.ndarray): contour levels
-
-        Returns:
-            - ticks (list of float): tick positions
-        """
-
-        ## the two ends
-        ticks = [levels[0], levels[-1]]
-
-        return ticks
-
     def plot_change_maps(maps, levels, ref_cmap, label, name):
         """
-        Grid of tropical Pacific maps: one row per cloud level; columns: the
-        reference window, then each change, with the field of the change's
-        starting window as open black contours. Saves the figure (PDF and PNG).
+        This script's grid of maps (src.plot.plot_change_maps with its
+        settings): one row per cloud level; columns: the reference window, then
+        each change, with the field of the change's starting window as open
+        black contours. Saves the figure (PDF and PNG).
 
         Args:
             - maps (xr.Dataset): one variable per row (keys of ROWS), in
               plotting order, dims (year, latitude, longitude)
-            - levels (dict): "ref" (filled levels of the reference column),
-              "change" (filled levels of the change columns, per K of
-              tropical warming, an odd number of bins), "contours" (levels of the open contours)
+            - levels (dict): "ref", "change" and "contours" levels (see
+              src.plot.plot_change_maps)
             - ref_cmap (str): colormap of the reference column
             - label (str): quantity and unit, for the colorbars
             - name (str): figure file name
@@ -360,136 +335,23 @@ def _(
             - fig (matplotlib Figure): the figure
         """
 
-        ## rows: the maps' variables (cloud levels), in order
-        rows = list(maps.data_vars)
-
-        ## columns: the reference window, then the changes
-        n_col = 1 + len(CHANGES)
-
-        ## figure and maps centered on the Pacific: about 1.4 inches per row
-        ## of maps, plus 1.4 inches for titles and colorbars
-        fig = plt.figure(figsize=(10, 1.4 + 1.4 * len(rows)), layout="constrained")
-
-        ## little padding between rows and columns (inches)
-        fig.get_layout_engine().set(h_pad=0.06, w_pad=0.02, hspace=0, wspace=0.01)
-        axs = src.utils.subplots_with_proj(
-            fig,
-            proj=ccrs.PlateCarree(central_longitude=200),
-            nrows=len(rows),
-            ncols=n_col,
+        ## the shared map grid, with this script's windows, domain and box
+        fig = src.plot.plot_change_maps(
+            maps,
+            ROWS,
+            levels,
+            ref_cmap,
+            label,
+            name,
+            ref_year=REF_YEAR,
+            changes=CHANGES,
+            warming=WARMING,
+            subdir="cloud_feedback/figs",
+            box_lons=NINO3_LONS,
+            box_lats=NINO3_LATS,
+            max_lat=MAX_LAT,
+            lon_range=LON_RANGE,
         )
-        axs = axs.reshape(len(rows), n_col)
-
-        ## loop over rows (cloud levels)
-        mappables = [None] * n_col
-        for i, row in enumerate(rows):
-            ## the reference field, dims (latitude, longitude)
-            ref = maps[row].sel(year=REF_YEAR)
-
-            ## columns: (title, field, levels, colormap, field to contour or None)
-            columns = [(str(REF_YEAR), ref, levels["ref"], ref_cmap, None)]
-            for j, (late, early) in enumerate(CHANGES):
-                ## change per K of tropical warming
-                dT = WARMING[(late, early)]
-                diff = (maps[row].sel(year=late) - maps[row].sel(year=early)) / dT
-
-                ## contoured: the starting window's field (the baseline)
-                start = maps[row].sel(year=early)
-                columns.append(
-                    (
-                        f"{early} → {late}",
-                        diff,
-                        levels["change"],
-                        "cmo.balance",
-                        start,
-                    )
-                )
-
-            ## each column's map
-            for j, (title, field, lev, cmap, contours) in enumerate(columns):
-                ax = axs[i, j]
-
-                ## coastlines and domain; filled contours
-                src.utils.plot_setup_pac(ax, max_lat=MAX_LAT, lon_range=LON_RANGE)
-
-                ## no frame around the map; panels stretched to the grid cell
-                ## (taller than the map's true shape, so zonal structure is
-                ## easier to see)
-                ax.spines["geo"].set_visible(False)
-                ax.set_aspect("auto")
-                mappables[j] = src.plot.plot_field_map(ax, field, levels=lev, cmap=cmap)
-
-                ## the starting window's field as open black contours
-                ## (matplotlib dashes the negative ones when the color is single)
-                if contours is None:
-                    pass
-                else:
-                    ax.contour(
-                        contours.longitude,
-                        contours.latitude,
-                        contours,
-                        levels=levels["contours"],
-                        colors="k",
-                        linewidths=0.6,
-                        alpha=0.7,
-                        transform=ccrs.PlateCarree(),
-                    )
-
-                ## Niño 3 box: thin and magenta, so it stands apart from the black
-                ## contours ("magenta", not "m": seaborn's palette remaps "m")
-                src.utils.plot_box(
-                    ax, lons=NINO3_LONS, lats=NINO3_LATS, c="magenta", lw=0.5
-                )
-
-                ## column title on the top row
-                if i == 0:
-                    ax.set_title(title, fontsize=FONTSIZE + 1)
-
-            ## row label left of the first column
-            axs[i, 0].text(
-                -0.2,
-                0.5,
-                ROWS[row],
-                rotation=90,
-                va="center",
-                ha="center",
-                fontsize=FONTSIZE + 1,
-                transform=axs[i, 0].transAxes,
-            )
-
-        ## latitude labels on the left; longitude labels on the bottom row
-        src.plot.add_lat_labels(axs, ylocs=(-20, 20), fontsize=FONTSIZE)
-        src.plot.add_lon_labels(axs[-1], xlocs=(120, -170, -80), fontsize=FONTSIZE)
-
-        ## colorbars below, ticked at their ends only: the reference column,
-        ## then one shared by the change columns
-        colorbars = [
-            (mappables[0], axs[:, 0], levels["ref"], label, 0.8, 30),
-            (
-                mappables[1],
-                axs[:, 1:],
-                levels["change"],
-                f"Change in {label} per K of tropical warming",
-                0.5,
-                40,
-            ),
-        ]
-        for mappable, cb_axs, cb_levels, cb_label, shrink, aspect in colorbars:
-            cb = fig.colorbar(
-                mappable,
-                ax=cb_axs,
-                orientation="horizontal",
-                ticks=minmax_ticks(cb_levels),
-                shrink=shrink,
-                aspect=aspect,
-            )
-
-            ## small label and tick labels
-            cb.set_label(cb_label, fontsize=FONTSIZE)
-            cb.ax.tick_params(labelsize=FONTSIZE)
-
-        ## save PDF and PNG
-        src.plot.save_fig(fig, name, subdir="cloud_feedback/figs", png=True)
 
         return fig
 

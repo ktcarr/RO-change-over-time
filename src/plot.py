@@ -780,6 +780,214 @@ def plot_map_rows(
     return fig
 
 
+def minmax_ticks(levels):
+    """
+    Colorbar ticks at the lowest and highest contour levels only.
+
+    Args:
+        - levels (np.ndarray): contour levels
+
+    Returns:
+        - ticks (list of float): tick positions
+    """
+
+    ## the two ends
+    ticks = [levels[0], levels[-1]]
+
+    return ticks
+
+
+def plot_change_maps(
+    maps,
+    row_labels,
+    levels,
+    ref_cmap,
+    label,
+    name,
+    ref_year,
+    changes,
+    warming,
+    subdir,
+    box_lons=(210, 270),
+    box_lats=(-5, 5),
+    max_lat=29,
+    lon_range=(101, 299),
+    fontsize=10,
+):
+    """
+    Grid of tropical Pacific maps: one row per field; columns: the reference
+    window, then each change per K of tropical warming, with the field of the
+    change's starting window as open black contours (negative ones dashed).
+    Panels are stretched to their grid cells, with little space between them;
+    two horizontal colorbars below (reference, changes), ticked at their ends.
+    Saves the figure (PDF and PNG).
+
+    Args:
+        - maps (xr.Dataset): one variable per row, in plotting order, dims
+          (year, latitude, longitude)
+        - row_labels (dict): variable name -> row label (str)
+        - levels (dict): "ref" (filled levels of the reference column),
+          "change" (filled levels of the change columns, per K of tropical
+          warming, an odd number of bins), "contours" (levels of the open
+          contours)
+        - ref_cmap (str): colormap of the reference column
+        - label (str): quantity and unit, for the colorbars
+        - name (str): figure file name
+        - ref_year (int): window of the reference column
+        - changes (list of tuple): (later window, earlier window), one column
+          each
+        - warming (dict): tropical warming (K) for each change, keyed like
+          changes (src.data.get_window_warming)
+        - subdir (str): folder under SAVE_FP for the figure
+        - box_lons, box_lats (tuple): box drawn on every map (default Niño 3)
+        - max_lat (float): latitude extent (degrees, both hemispheres)
+        - lon_range (tuple): longitude extent (degrees east)
+        - fontsize (int): size of the labels (points)
+
+    Returns:
+        - fig (matplotlib Figure): the figure
+    """
+
+    ## rows: the maps' variables, in order
+    rows = list(maps.data_vars)
+
+    ## columns: the reference window, then the changes
+    n_col = 1 + len(changes)
+
+    ## figure and maps centered on the Pacific: about 3.3 inches per column and
+    ## 1.4 inches per row of maps, plus 1.4 inches for titles and colorbars
+    width = 10 * n_col / 3
+    fig = plt.figure(figsize=(width, 1.4 + 1.4 * len(rows)), layout="constrained")
+
+    ## little padding between rows and columns (inches)
+    fig.get_layout_engine().set(h_pad=0.06, w_pad=0.02, hspace=0, wspace=0.01)
+    axs = src.utils.subplots_with_proj(
+        fig,
+        proj=ccrs.PlateCarree(central_longitude=200),
+        nrows=len(rows),
+        ncols=n_col,
+    )
+    axs = axs.reshape(len(rows), n_col)
+
+    ## loop over rows (fields)
+    mappables = [None] * n_col
+    for i, row in enumerate(rows):
+        ## the reference field, dims (latitude, longitude)
+        ref = maps[row].sel(year=ref_year)
+
+        ## columns: (title, field, levels, colormap, field to contour or None)
+        columns = [(str(ref_year), ref, levels["ref"], ref_cmap, None)]
+        for late, early in changes:
+            ## change per K of tropical warming
+            dT = warming[(late, early)]
+            diff = (maps[row].sel(year=late) - maps[row].sel(year=early)) / dT
+
+            ## contoured: the starting window's field (the baseline)
+            start = maps[row].sel(year=early)
+            columns.append(
+                (f"{early} → {late}", diff, levels["change"], "cmo.balance", start)
+            )
+
+        ## each column's map
+        for j, (title, field, lev, cmap, contours) in enumerate(columns):
+            ax = axs[i, j]
+
+            ## coastlines and domain
+            src.utils.plot_setup_pac(ax, max_lat=max_lat, lon_range=lon_range)
+
+            ## no frame around the map; panels stretched to the grid cell
+            ## (taller than the map's true shape, so zonal structure is easier
+            ## to see)
+            ax.spines["geo"].set_visible(False)
+            ax.set_aspect("auto")
+
+            ## filled contours
+            mappables[j] = plot_field_map(ax, field, levels=lev, cmap=cmap)
+
+            ## the starting window's field as open black contours (matplotlib
+            ## dashes the negative ones when the color is single)
+            if contours is None:
+                pass
+            else:
+                ax.contour(
+                    contours.longitude,
+                    contours.latitude,
+                    contours,
+                    levels=levels["contours"],
+                    colors="k",
+                    linewidths=0.6,
+                    alpha=0.7,
+                    transform=ccrs.PlateCarree(),
+                )
+
+            ## the box: thin and magenta, so it stands apart from the black
+            ## contours ("magenta", not "m": seaborn's palette remaps "m")
+            src.utils.plot_box(ax, lons=box_lons, lats=box_lats, c="magenta", lw=0.5)
+
+            ## column title on the top row
+            if i == 0:
+                ax.set_title(title, fontsize=fontsize + 1)
+
+        ## row label left of the first column
+        axs[i, 0].text(
+            -0.2,
+            0.5,
+            row_labels[row],
+            rotation=90,
+            va="center",
+            ha="center",
+            fontsize=fontsize + 1,
+            transform=axs[i, 0].transAxes,
+        )
+
+    ## latitude labels on the left; longitude labels on the bottom row
+    add_lat_labels(axs, ylocs=(-20, 20), fontsize=fontsize)
+    add_lon_labels(axs[-1], xlocs=(120, -170, -80), fontsize=fontsize)
+
+    ## the change colorbar's length: as the reference's under one column (its
+    ## label on two lines, to fit), half the columns' width under several
+    if len(changes) == 1:
+        change_shrink = 0.8
+        change_aspect = 30
+        change_label = f"Change in {label}\nper K of tropical warming"
+    else:
+        change_shrink = 0.5
+        change_aspect = 40
+        change_label = f"Change in {label} per K of tropical warming"
+
+    ## colorbars below, ticked at their ends only: the reference column, then
+    ## one shared by the change columns
+    colorbars = [
+        (mappables[0], axs[:, 0], levels["ref"], label, 0.8, 30),
+        (
+            mappables[1],
+            axs[:, 1:],
+            levels["change"],
+            change_label,
+            change_shrink,
+            change_aspect,
+        ),
+    ]
+    for mappable, cb_axs, cb_levels, cb_label, shrink, aspect in colorbars:
+        cb = fig.colorbar(
+            mappable,
+            ax=cb_axs,
+            orientation="horizontal",
+            ticks=minmax_ticks(cb_levels),
+            shrink=shrink,
+            aspect=aspect,
+        )
+
+        ## small label and tick labels
+        cb.set_label(cb_label, fontsize=fontsize)
+        cb.ax.tick_params(labelsize=fontsize)
+
+    ## save PDF and PNG
+    save_fig(fig, name, subdir=subdir, png=True)
+
+    return fig
+
+
 def plot_effects_over_time(effects, cases, experiments, rows, figsize=None):
     """
     Each experiment's effect over time (one column per experiment), one row per
