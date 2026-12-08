@@ -485,6 +485,86 @@ def test_fit_tendencies_matches_fit_flux_feedback():
             )
 
 
+def test_mode_maps_match_gridpoint_fits():
+    """
+    A map built from EOF modes (get_mode_tendency and fit_tendencies for each
+    mode, then reconstruct_field with the coefficients in place of the scores)
+    equals preparing and fitting each grid point's own series directly, for SST
+    (time difference) and a flux (warming rate), with the ac1 settings. This
+    checks that every step is linear in the series, including the monthly mean
+    removal and the patterns' coslat weighting. Synthetic: random scores (3
+    modes, 3 members, 50 years from 1850) on a 2 x 3 grid, and the RO data of
+    make_windowed_record relabelled to the 40-year windows 1870 and 1880.
+    """
+
+    ## the RO data on 40-year windows, timed as get_windowed labels them
+    data = make_windowed_record(n_years=40)
+    window_time = xr.date_range("1850-01-01", freq="MS", periods=480)
+    data = data.assign_coords(time=window_time)
+
+    ## the model and fit settings of the ac1 case
+    model = src.ro.get_model(taus=2, ac_order=1)
+    fit_kwargs = src.ro.get_fit_kwargs(fit_constant=True, flat_constant=True)
+
+    ## random scores, dims (member, time, mode), monthly from January 1850
+    rng = np.random.default_rng(2)
+    time = xr.date_range("1850-01-01", freq="MS", periods=600)
+    scores = xr.DataArray(
+        rng.normal(size=(3, 600, 3)),
+        coords=dict(time=time),
+        dims=["member", "time", "mode"],
+    )
+
+    ## random patterns on a small grid, dims (mode, latitude, longitude)
+    coords = dict(latitude=[-2.5, 2.5], longitude=[200.0, 210.0, 220.0])
+    comp = xr.DataArray(
+        rng.normal(size=(3, 2, 3)),
+        coords=coords,
+        dims=["mode", "latitude", "longitude"],
+    )
+
+    ## each grid point's own series (the field), dims (member, time, lat, lon),
+    ## with the grid points along one dim "point"
+    field = src.data.reconstruct_field(xr.Dataset(dict(x=scores, x_comp=comp)))["x"]
+    points = field.stack(point=["latitude", "longitude"])
+
+    ## SST-like (time difference) and flux-like (warming rate) series
+    for kind in ["sst", "flux"]:
+
+        ## each window's prepared series, of the modes and of the points
+        tend_modes = []
+        tend_points = []
+        for year in data.year.values:
+            tend_modes.append(
+                src.ro.get_mode_tendency(scores, year, 1.3, model, kind=kind)
+            )
+            tend_points.append(
+                src.ro.get_mode_tendency(points, year, 1.3, model, kind=kind)
+            )
+
+        ## stacked along "year", the modes or points as the "series"
+        tend_modes = xr.concat(tend_modes, dim=data.year).rename(mode="series")
+        tend_points = xr.concat(tend_points, dim=data.year)
+        tend_points = tend_points.reset_index("point").rename(point="series")
+
+        ## the modes' coefficients, made into a map (coefficients x patterns)
+        coefs = src.ro.fit_tendencies(data, tend_modes, model, fit_kwargs)
+        coefs = coefs.rename(series="mode")
+
+        ## the coefficients in place of the scores: summed over modes x patterns
+        maps = xr.Dataset(dict(x=coefs, x_comp=comp))
+        maps = src.data.reconstruct_field(maps)["x"]
+
+        ## each point's coefficients, back on the grid
+        direct = src.ro.fit_tendencies(data, tend_points, model, fit_kwargs)
+        direct = direct.values.reshape((2, 3) + direct.shape[1:])
+
+        ## the same (map dims (year, cycle, param, latitude, longitude))
+        expected = np.moveaxis(direct, [0, 1], [3, 4])
+        maps = maps.transpose("year", "cycle", "param", "latitude", "longitude")
+        np.testing.assert_allclose(maps.values, expected, rtol=1e-9, atol=1e-12)
+
+
 def test_get_flux_tendency():
     """
     For forward differences, the warming rate is averaged to the half step:

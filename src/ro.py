@@ -1037,6 +1037,80 @@ def load_ro_flux_data(
     return Q
 
 
+def get_mode_tendency(scores, year, T_scale, model, kind="sst", H=50):
+    """
+    One window of a field's EOF scores (or any series along time), prepared as
+    the RO's T and fluxes are for the fit, so that fit_tendencies gives each
+    mode's T-equation coefficients, and the field's map (reconstruct_field with
+    the coefficients in place of the scores) is the fit of the local tendency:
+    divided by T_scale; cut to the window; each calendar month's mean over
+    members and times removed (as load_ro_data and load_ro_flux_data with
+    remove_median=False: the mean, unlike the median, is the same whether taken
+    of each mode or of the field); then the time difference for SST (as XRO
+    takes it of T), or the warming rate as it is for a flux (get_flux_tendency).
+    Every step is linear, so the map at a point is the same as preparing and
+    fitting that point's series.
+
+    Args:
+        - scores (xr.DataArray): dims (member, time, ...) (e.g. mode), monthly,
+          ensemble mean removed; for kind="sst" in K, for kind="flux" in W m^-2
+          positive into the ocean (e.g. load_eofs's "nhf")
+        - year (int): window center (as get_windowed's "year")
+        - T_scale (float): standard deviation of T_3 (K) (from load_ro_data)
+        - model (ro_tools.xro.XRO): model (from get_model), for the difference
+        - kind (str): "sst" (the tendency is the time difference) or "flux"
+          (the warming rate of a mixed layer of depth H)
+        - H (float): mixed-layer depth (m), for kind="flux"
+
+    Returns:
+        - tendency (xr.DataArray): non-dimensional (yr^-1), dims (member, time,
+          ...), time labelled as get_windowed labels it (from January 1850)
+
+    Raises:
+        - ValueError: for a window that runs past the end of the record, or an
+          unknown kind
+    """
+
+    ## non-dimensional: K -> T's units, or W m^-2 -> K/yr -> T's units per year
+    if kind == "sst":
+        x = scores / T_scale
+    elif kind == "flux":
+        x = src.data.flux_to_tendency(scores, H=H) / T_scale
+    else:
+        raise ValueError(f"kind must be 'sst' or 'flux', not {kind!r}")
+
+    ## the window's months, which must all be in the record
+    x = src.data.get_window(x, year, window_size=WINDOW_SIZE)
+    if x.sizes["time"] != WINDOW_SIZE:
+        raise ValueError(f"window {year} runs past the end of the record")
+    else:
+        pass
+
+    ## relabel time as get_windowed does, so it lines up with load_ro_data
+    time = xr.date_range(start="1850-01-01", freq="MS", periods=WINDOW_SIZE)
+    x = x.assign_coords(time=time)
+
+    ## each calendar month's mean over members and times, removed
+    center = x.groupby("time.month").mean(["time", "member"])
+    x = (x.groupby("time.month") - center).drop_vars("month")
+
+    ## SST: XRO's time difference (per year), along time, separately per member
+    if kind == "sst":
+        difference = ro_tools.xro.gradient(
+            x.values,
+            axis=x.get_axis_num("time"),
+            is_forward=model.is_forward,
+            ncycle=model.ncycle,
+        )
+        tendency = x.copy(data=difference)
+
+    ## a flux: its warming rate, aligned with the fit's time difference
+    else:
+        tendency = get_flux_tendency(x, model)
+
+    return tendency
+
+
 def fit_alpha(T, Q, cycle):
     """
     Heat flux feedback alpha in each window and calendar month: minus the
