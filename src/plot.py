@@ -1,5 +1,6 @@
 """
-Plotting: saving figures, maps, region boxes, contour levels, and Hovmöller grids.
+Plotting: saving figures, maps, region boxes, contour levels, Hovmöller grids,
+and scatter grids by season and window.
 """
 
 import os
@@ -13,6 +14,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 import src.constants
+import src.data
+import src.stats
 import src.utils
 
 
@@ -826,5 +829,100 @@ def plot_effects_over_time(effects, cases, experiments, rows, figsize=None):
         loc="outside lower center",
         ncols=min(len(cases), 6),
     )
+
+    return fig
+
+
+def plot_season_window_scatter(
+    x, y, xlabel, ylabel, bins, seasons, years, window_size=480, min_count=20
+):
+    """
+    Grid of scatter plots of y against x, one row per season and one column per
+    window, each with the correlation r, the least-squares slope of y on x (red
+    line), and the mean of y in bins of x (black dots, which show curvature the
+    slope misses). Each point is one seasonal mean of one member in one year of
+    the window.
+
+    Args:
+        - x (xr.DataArray): monthly values on the x axis, dims (member, time)
+        - y (xr.DataArray): monthly values on the y axis, dims (member, time),
+          same times as x
+        - xlabel (str): x-axis label (with units)
+        - ylabel (str): y-axis label (with units), after the season name
+        - bins (np.ndarray): edges of the bins of x for the binned means
+        - seasons (dict): season name (str) -> first month (int; 12 for DJF)
+        - years (list of int): window centres (src.data.get_window)
+        - window_size (int): window length (months)
+        - min_count (int): fewest points in a bin for its mean to be drawn
+
+    Returns:
+        - fig (matplotlib.figure.Figure): the figure (the caller saves it)
+    """
+
+    ## one row per season, one column per window; shared axes for comparison
+    fig, axs = plt.subplots(
+        len(seasons), len(years), figsize=(7.5, 8.5), sharex=True, sharey=True
+    )
+
+    ## loop over panels
+    for i, (season, start_month) in enumerate(seasons.items()):
+        for j, year in enumerate(years):
+            ax = axs[i, j]
+
+            ## seasonal means in this window (seasons cut by the window are
+            ## dropped)
+            x_s = src.data.get_season(
+                src.data.get_window(x, year, window_size), start_month
+            )
+            y_s = src.data.get_season(
+                src.data.get_window(y, year, window_size), start_month
+            )
+
+            ## flattened over members and years
+            x_s = x_s.values.ravel()
+            y_s = y_s.values.ravel()
+
+            ## drop any missing values (in both, so the pairs stay matched)
+            is_valid = np.isfinite(x_s) & np.isfinite(y_s)
+            x_s = x_s[is_valid]
+            y_s = y_s[is_valid]
+
+            ## points: small and transparent, rasterized to keep the PDF small
+            ax.scatter(x_s, y_s, s=1, alpha=0.15, color="tab:blue", rasterized=True)
+
+            ## least-squares line of y on x, over the range of the data
+            r, slope, intercept = src.stats.get_fit_stats(x_s, y_s)
+            x_line = np.array([x_s.min(), x_s.max()])
+            ax.plot(x_line, intercept + slope * x_line, color="tab:red", lw=1)
+
+            ## binned means (curvature the slope misses)
+            centres, means = src.stats.get_binned_means(
+                x_s, y_s, bins, min_count=min_count
+            )
+            ax.plot(centres, means, "ko", ms=2.5)
+
+            ## correlation and slope in the corner
+            ax.text(
+                0.03,
+                0.97,
+                f"r = {r:.2f}\nslope = {slope:.2f}",
+                transform=ax.transAxes,
+                va="top",
+                fontsize=7,
+            )
+
+            ## guide at zero x (no line at zero y: y may be a total, e.g. MLD)
+            ax.axvline(0, color="gray", lw=0.5)
+
+            ## titles on the top row, season labels on the left column
+            if i == 0:
+                ax.set_title(f"{year}")
+            if j == 0:
+                ax.set_ylabel(f"{season}\n{ylabel}")
+            if i == len(seasons) - 1:
+                ax.set_xlabel(xlabel)
+
+    ## tidy
+    fig.tight_layout()
 
     return fig

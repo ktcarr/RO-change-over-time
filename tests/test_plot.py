@@ -110,3 +110,35 @@ def test_plot_member_range():
 
     ## free the figure's memory
     plt.close(fig)
+
+
+def test_plot_season_window_scatter_panels():
+    """
+    plot_season_window_scatter: one panel per season and window, and the slope
+    printed in each panel matches y = 2x.
+    """
+
+    ## monthly data for 2 members, 1850-1909 (enough for windows on 1870 and 1880)
+    rng = np.random.default_rng(0)
+    time = xr.date_range("1850-01-01", periods=720, freq="MS", use_cftime=True)
+    x = xr.DataArray(
+        rng.standard_normal((2, 720)), coords=dict(member=[0, 1], time=time)
+    )
+
+    ## y exactly twice x, so every panel's slope is 2
+    y = 2 * x
+
+    ## two seasons x two windows
+    seasons = dict(DJF=12, JJA=6)
+    fig = src.plot.plot_season_window_scatter(
+        x, y, "x", "y", np.arange(-3, 3.5, 0.5), seasons, [1870, 1880], min_count=5
+    )
+
+    ## 4 panels, each with the slope 2 in its text
+    axs = fig.get_axes()
+    assert len(axs) == 4
+    for ax in axs:
+        assert "slope = 2.00" in ax.texts[0].get_text()
+
+    ## free the figure's memory
+    plt.close(fig)

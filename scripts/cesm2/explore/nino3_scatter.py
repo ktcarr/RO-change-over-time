@@ -19,6 +19,7 @@ window: 100 members x 40 years (39 for DJF, whose first and last seasons are
 cut by the window). Each panel gives the correlation r, the least-squares slope
 of y on SST (thin line), and the mean of y in bins of SST (black dots), which
 shows curvature (e.g. an El Niño / La Niña asymmetry) that the slope misses.
+The grid is drawn by src.plot.plot_season_window_scatter.
 
 Outputs, in SAVE_FP/structure/: nino3_scatter_T50.png/pdf and
 nino3_scatter_mld.png/pdf.
@@ -28,7 +29,6 @@ it reconstructs the mixed-layer depth from the consolidated fields):
     python explore/nino3_scatter.py
 """
 
-import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
 
@@ -52,162 +52,6 @@ MIN_BIN_COUNT = 20
 SUBDIR = "structure"
 
 
-def get_season_window(x, year, start_month):
-    """
-    Seasonal means of monthly data in one window, full seasons only.
-
-    Args:
-        - x (xr.DataArray): monthly data, dims (member, time)
-        - year (int): window centre (src.data.get_window)
-        - start_month (int): first month of the season (12 for DJF, ...)
-
-    Returns:
-        - x_season (xr.DataArray): one value per member and full season in the
-          window, dims (member, time)
-    """
-
-    ## cut out the window (January of year - 20 to December of year + 19)
-    window = src.data.get_window(x, year, WINDOW_SIZE)
-
-    ## 3-month means of the chosen season; seasons cut by the window are dropped
-    x_season = src.data.get_season(window, start_month)
-
-    return x_season
-
-
-def get_fit_stats(x, y):
-    """
-    Correlation, least-squares slope and intercept of y on x, pooling all points.
-
-    Args:
-        - x (np.ndarray): predictor values, 1-D
-        - y (np.ndarray): predicted values, 1-D, same length as x
-
-    Returns:
-        - r (float): Pearson correlation of x and y
-        - slope (float): least-squares slope of y on x (units of y per unit of x)
-        - intercept (float): least-squares intercept (units of y)
-    """
-
-    ## departures from the means
-    x_dev = x - x.mean()
-    y_dev = y - y.mean()
-
-    ## slope = cov(x, y) / var(x); the line passes through the means
-    slope = np.sum(x_dev * y_dev) / np.sum(x_dev**2)
-    intercept = y.mean() - slope * x.mean()
-
-    ## correlation = cov(x, y) / (std(x) std(y))
-    r = np.sum(x_dev * y_dev) / np.sqrt(np.sum(x_dev**2) * np.sum(y_dev**2))
-
-    return r, slope, intercept
-
-
-def get_binned_means(x, y, bins):
-    """
-    Mean of y in bins of x, for bins with enough points.
-
-    Args:
-        - x (np.ndarray): values that are binned, 1-D
-        - y (np.ndarray): values averaged in each bin, 1-D, same length as x
-        - bins (np.ndarray): bin edges, 1-D
-
-    Returns:
-        - centres (np.ndarray): centres of the bins kept
-        - means (np.ndarray): mean of y in each bin kept
-    """
-
-    ## bin index of each point (1 = first bin; 0 and len(bins) are outside)
-    idx = np.digitize(x, bins)
-
-    ## mean of y in each bin with at least MIN_BIN_COUNT points
-    centres = []
-    means = []
-    for i in range(1, len(bins)):
-        in_bin = idx == i
-        if in_bin.sum() >= MIN_BIN_COUNT:
-            centres.append(0.5 * (bins[i - 1] + bins[i]))
-            means.append(y[in_bin].mean())
-
-    return np.array(centres), np.array(means)
-
-
-def plot_scatter_grid(sst, y, ylabel, name):
-    """
-    4 x 3 grid of scatter plots of y against Niño 3 SST anomalies (rows:
-    seasons; columns: windows), with r, the slope and binned means; saved
-    under SAVE_FP/SUBDIR.
-
-    Args:
-        - sst (xr.DataArray): monthly Niño 3 SST anomalies (K), dims (member, time)
-        - y (xr.DataArray): monthly values plotted on the y axis, dims
-          (member, time), same times as sst
-        - ylabel (str): y-axis label (with units)
-        - name (str): file name without extension
-
-    Returns:
-        - fig (matplotlib.figure.Figure): the figure
-    """
-
-    ## one row per season, one column per window; shared axes for comparison
-    fig, axs = plt.subplots(
-        len(SEASONS), len(YEARS), figsize=(7.5, 8.5), sharex=True, sharey=True
-    )
-
-    ## loop over panels
-    for i, (season, start_month) in enumerate(SEASONS.items()):
-        for j, year in enumerate(YEARS):
-            ax = axs[i, j]
-
-            ## seasonal means in this window, flattened over members and years
-            x_s = get_season_window(sst, year, start_month).values.ravel()
-            y_s = get_season_window(y, year, start_month).values.ravel()
-
-            ## drop any missing values (in both, so the pairs stay matched)
-            is_valid = np.isfinite(x_s) & np.isfinite(y_s)
-            x_s = x_s[is_valid]
-            y_s = y_s[is_valid]
-
-            ## points: small and transparent, rasterized to keep the PDF small
-            ax.scatter(x_s, y_s, s=1, alpha=0.15, color="tab:blue", rasterized=True)
-
-            ## least-squares line of y on SST, over the range of the data
-            r, slope, intercept = get_fit_stats(x_s, y_s)
-            x_line = np.array([x_s.min(), x_s.max()])
-            ax.plot(x_line, intercept + slope * x_line, color="tab:red", lw=1)
-
-            ## binned means (curvature the slope misses)
-            centres, means = get_binned_means(x_s, y_s, SST_BINS)
-            ax.plot(centres, means, "ko", ms=2.5)
-
-            ## correlation and slope in the corner
-            ax.text(
-                0.03,
-                0.97,
-                f"r = {r:.2f}\nslope = {slope:.2f}",
-                transform=ax.transAxes,
-                va="top",
-                fontsize=7,
-            )
-
-            ## guides at zero SST anomaly
-            ax.axvline(0, color="gray", lw=0.5)
-
-            ## titles on the top row, season labels on the left column
-            if i == 0:
-                ax.set_title(f"{year}")
-            if j == 0:
-                ax.set_ylabel(f"{season}\n{ylabel}")
-            if i == len(SEASONS) - 1:
-                ax.set_xlabel("Niño 3 SST anomaly (K)")
-
-    ## tidy and save
-    fig.tight_layout()
-    src.plot.save_fig(fig, name, subdir=SUBDIR, png=True)
-
-    return fig
-
-
 if __name__ == "__main__":
 
     ## Niño 3 SST and T_50 anomalies (ensemble mean removed), dims (member, time)
@@ -221,7 +65,29 @@ if __name__ == "__main__":
     sst, t50, mld = xr.align(sst, t50, mld, join="inner")
 
     ## figure 1: T_50 against SST
-    plot_scatter_grid(sst, t50, r"$T_{50}$ anomaly (K)", "nino3_scatter_T50")
+    fig = src.plot.plot_season_window_scatter(
+        sst,
+        t50,
+        "Niño 3 SST anomaly (K)",
+        r"$T_{50}$ anomaly (K)",
+        SST_BINS,
+        SEASONS,
+        YEARS,
+        window_size=WINDOW_SIZE,
+        min_count=MIN_BIN_COUNT,
+    )
+    src.plot.save_fig(fig, "nino3_scatter_T50", subdir=SUBDIR, png=True)
 
     ## figure 2: mixed-layer depth against SST
-    plot_scatter_grid(sst, mld, "MLD (m)", "nino3_scatter_mld")
+    fig = src.plot.plot_season_window_scatter(
+        sst,
+        mld,
+        "Niño 3 SST anomaly (K)",
+        "MLD (m)",
+        SST_BINS,
+        SEASONS,
+        YEARS,
+        window_size=WINDOW_SIZE,
+        min_count=MIN_BIN_COUNT,
+    )
+    src.plot.save_fig(fig, "nino3_scatter_mld", subdir=SUBDIR, png=True)

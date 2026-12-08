@@ -813,3 +813,40 @@ def test_split_parts_adds_up_and_recovers_k():
     )
     assert k_p.dims == ("predictor",)
     np.testing.assert_allclose(parts_p.sum("part"), y, atol=1e-10)
+
+
+def test_get_fit_stats_known_line():
+    """y = 2x + 1 plus a little noise: slope 2, intercept 1, r near 1; and r is
+    exactly 1 without noise."""
+
+    ## points on a line
+    x = np.linspace(-2, 2, 101)
+    y = 2 * x + 1
+
+    ## exact line
+    r, slope, intercept = src.stats.get_fit_stats(x, y)
+    np.testing.assert_allclose([r, slope, intercept], [1, 2, 1])
+
+    ## the same line with noise
+    rng = np.random.default_rng(0)
+    y_noisy = y + 0.5 * rng.standard_normal(x.size)
+    r, slope, intercept = src.stats.get_fit_stats(x, y_noisy)
+
+    ## the correlation matches numpy's; slope and intercept near the line's
+    np.testing.assert_allclose(r, np.corrcoef(x, y_noisy)[0, 1])
+    np.testing.assert_allclose([slope, intercept], [2, 1], atol=0.2)
+
+
+def test_get_binned_means_drops_sparse_bins():
+    """Means of y = x^2 in two full bins, and a bin with too few points left out."""
+
+    ## 30 points in [0, 1), 30 in [1, 2), 2 in [2, 3)
+    x = np.concatenate([np.full(30, 0.5), np.full(30, 1.5), np.full(2, 2.5)])
+    y = x**2
+
+    ## bins of width 1; at least 20 points per bin
+    centres, means = src.stats.get_binned_means(x, y, np.arange(0, 4), min_count=20)
+
+    ## the sparse third bin is dropped
+    np.testing.assert_allclose(centres, [0.5, 1.5])
+    np.testing.assert_allclose(means, [0.25, 2.25])

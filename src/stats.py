@@ -975,3 +975,61 @@ def get_leading_eof(x, sample_dims=("member", "time")):
     frac_var = float(S[0] ** 2 / np.sum(S**2))
 
     return pc, frac_var
+
+
+def get_fit_stats(x, y):
+    """
+    Correlation, least-squares slope and intercept of y on x, pooling all points.
+
+    Args:
+        - x (np.ndarray): predictor values, 1-D
+        - y (np.ndarray): predicted values, 1-D, same length as x
+
+    Returns:
+        - r (float): Pearson correlation of x and y
+        - slope (float): least-squares slope of y on x (units of y per unit of x)
+        - intercept (float): least-squares intercept (units of y)
+    """
+
+    ## departures from the means
+    x_dev = x - x.mean()
+    y_dev = y - y.mean()
+
+    ## slope = cov(x, y) / var(x); the line passes through the means
+    slope = np.sum(x_dev * y_dev) / np.sum(x_dev**2)
+    intercept = y.mean() - slope * x.mean()
+
+    ## correlation = cov(x, y) / (std(x) std(y))
+    r = np.sum(x_dev * y_dev) / np.sqrt(np.sum(x_dev**2) * np.sum(y_dev**2))
+
+    return r, slope, intercept
+
+
+def get_binned_means(x, y, bins, min_count=20):
+    """
+    Mean of y in bins of x, for bins with enough points.
+
+    Args:
+        - x (np.ndarray): values that are binned, 1-D
+        - y (np.ndarray): values averaged in each bin, 1-D, same length as x
+        - bins (np.ndarray): bin edges, 1-D
+        - min_count (int): fewest points in a bin for its mean to be kept
+
+    Returns:
+        - centres (np.ndarray): centres of the bins kept
+        - means (np.ndarray): mean of y in each bin kept
+    """
+
+    ## bin index of each point (1 = first bin; 0 and len(bins) are outside)
+    idx = np.digitize(x, bins)
+
+    ## mean of y in each bin with at least min_count points
+    centres = []
+    means = []
+    for i in range(1, len(bins)):
+        in_bin = idx == i
+        if in_bin.sum() >= min_count:
+            centres.append(0.5 * (bins[i - 1] + bins[i]))
+            means.append(y[in_bin].mean())
+
+    return np.array(centres), np.array(means)
