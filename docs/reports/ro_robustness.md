@@ -371,6 +371,38 @@ flat constant causes the late-century phase error of skewness (`cseas_*.png`).*
   keeps the October minimum and deepens it (−0.85, ac1 −0.57). The flat constant is not
   the cause of the phase error.
 
+## Fixing the constant in the experiments
+
+*Script `scripts/cesm2/ro_sensitivity/fix_constant.py`; figure
+`results/ro_sensitivity/fix_constant_effects.png`, numbers in `fix_constant_effects.txt`.*
+
+The R, R_o and α experiments fix their terms (T, T², T³; α also h) to 1870, but the T
+equation's constant c_T (flat through the year in ac1) keeps changing in every one of them.
+With T's monthly means removed, c_T roughly balances the mean of the nonlinear terms (about
+−R₂⟨T²⟩), so fixing R₂ alone could leave an offset. The experiments were repeated with the
+constant fixed too: R with c_T fixed; R_o and α with the change in their own constants
+removed (α's constant is minus that of the flux's fit, which alpha.nc doesn't keep; R_o's is
+c_T plus α's); and c_T alone. Same seed and initial condition as the control.
+
+![fix constant](../../results/ro_sensitivity/fix_constant_effects.png)
+
+*Effects (control minus experiment, relative to 1870 terms) on DJF skewness and on the
+variance of DJF T (K²) in the 2010 and 2080 windows, mean over the 500 copies kept, with
+±1 standard error. Gray: the existing experiments (constant changing); purple: with the
+constant fixed too.*
+
+| Effect in 2080 | Skewness: existing | Skewness: constant fixed | Variance (K²): existing | Variance (K²): constant fixed |
+|---|---|---|---|---|
+| R | −0.34 | −0.35 | −1.19 | −1.13 |
+| R_o | −0.20 | −0.20 | +0.27 | +0.28 |
+| α (net flux) | −0.19 | −0.20 | −1.09 | −1.07 |
+| c_T alone | — | −0.02 | — | +0.01 |
+
+- **The constant barely matters.** Its own change since 1870 lowers 2080 skewness by 0.017,
+  and fixing it moves no skewness effect by more than 0.02.
+- **The split after 2010 holds.** The change of the skewness effect from 2010 to 2080 is
+  −0.20 (existing) vs −0.23 (constant fixed) for R_o, and −0.14 vs −0.14 for α.
+
 ## T₅₀, mixed-layer depth and ENSO's spatial structure (#13)
 
 *Diagnostics for whether the late drop in skewness, and its different R_o / α splits for
