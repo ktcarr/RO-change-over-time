@@ -37,12 +37,19 @@ CESM2 values are means over the 100 members. RO values are means over 500 simula
 deviations; `src.ro.get_diverged`). No control simulation has a diverged copy.
 
 **Effects**: an experiment fixes one part of the RO at its 1870 value. Its effect is the
-control's contribution minus the experiment's (K²), averaged over the copies that diverged
-in neither run. A positive effect means the change since 1870 made those events
-stronger.
+control's statistic minus the experiment's, per copy (the two share their noise), then
+averaged over the copies that diverged in neither run. Two statistics:
+- the variance of DJF T: the mean square about each window's median (K²), so it doesn't
+  depend on how T was centered;
+- the skewness of DJF T.
+
+A positive effect means the change since 1870 raised the statistic.
 
 Script: `scripts/cesm2/ro_sensitivity/robustness.py` (reads the caches of
-`simulate_case.py`). Numbers: `results/ro_sensitivity/tables_robustness.txt`.
+`simulate_case.py`; `python ro_sensitivity/robustness.py <set>`, with the sets
+`robustness`, the six cases above, and `tvar`, `hhat`, `cseas`). Numbers:
+`results/ro_sensitivity/tables_<set>.txt`, which also has the effects on the warm and
+cold contributions.
 
 ## The control against CESM2
 
@@ -103,9 +110,9 @@ Change in the asymmetry (warm − cold, K²), and the RO's error:
 - This is the same overshoot as in the asymmetry: every case turns El Niño-dominated
   variability into La Niña-dominated variability faster than CESM2.
 - **The values are about 15% too small** (closer to zero than the true skewness). Each
-  member's (or copy's) skewness comes from 40 DJF values, and the moment estimator
-  (`scipy.stats.skew`) is biased toward zero at that size: in a Monte Carlo of 40
-  independent values with true skewness ±0.25 or +0.5, its mean is 0.85 times the true
+  member's (or copy's) skewness comes from 39 DJF values (the full DJF seasons in
+  a 40-year window), and the moment estimator (`scipy.stats.skew`) is biased toward
+  zero at that size: in a Monte Carlo of 40 independent values with true skewness ±0.25 or +0.5, its mean is 0.85 times the true
   value. CESM2 and the RO, and controls and experiments, share the bias, so comparisons
   and effects keep their signs and ranking. Pooling members would remove it, if absolute
   values are needed.
@@ -160,94 +167,141 @@ per calendar month (dashed; published).*
 
 ## Experiment effects across cases
 
-![effects](../../results/ro_sensitivity/robustness_effects.png)
-
-Effects in 2080, warm / cold (K²):
-
-| Case | R | R_o | α net | α SW | α LH | α LW | noise | F1 |
-|---|---|---|---|---|---|---|---|---|
-| published | −0.43 / +0.06 | +0.32 / +0.34 | −1.00 / −0.39 | −0.73 / −0.70 | −0.19 / −0.02 | +0.09 / +0.19 | +0.16 / +0.18 | +0.11 / +0.16 |
-| ac3 | −0.55 / −0.06 | +0.06 / +0.30 | −0.66 / −0.59 \* | −0.66 / −0.71 | −0.07 / −0.06 | +0.08 / +0.19 | +0.09 / +0.13 | +0.14 / +0.14 |
-| ac1 | −0.81 / −0.23 | +0.00 / +0.26 | −0.59 / −0.36 | −0.51 / −0.70 | −0.13 / −0.02 | +0.06 / +0.21 | +0.14 / +0.24 | +0.16 / +0.28 |
-| ac1_alphaT | −0.81 / −0.23 | −0.01 / +0.28 | −0.64 / −0.40 | −0.54 / −0.51 | −0.16 / −0.11 | +0.08 / +0.18 | +0.14 / +0.24 | +0.16 / +0.28 |
-| fwd_ac3 | −0.49 / −0.07 | −0.01 / +0.20 | −0.50 / −0.40 | −0.53 / −0.59 | −0.04 / −0.01 | +0.06 / +0.14 | +0.13 / +0.18 | +0.09 / +0.09 |
-| fwd_ac1 | −0.68 / −0.21 | −0.06 / +0.15 | −0.47 / −0.33 | −0.44 / −0.53 | −0.09 / −0.03 | +0.05 / +0.15 | +0.15 / +0.20 | +0.12 / +0.18 |
-
-\* Not reliable: removing the change in ac3's net α makes the T³ coefficient positive
-in some months (up to +0.61 in 2080), and 211 of the 500 copies diverge in 2080 (54 in
-2070). The mean is over the survivors, a biased sample; the median would be no better.
-Elsewhere, at most 11 (copy, window) pairs diverge in any experiment (fwd_ac3, net α).
-
-### Effects on the total variance and on skewness
-
-![effects on variance and skewness](../../results/ro_sensitivity/robustness_effects_var_skew.png)
-
-*Top: effect on the total DJF variance (warm + cold contributions, K²). Bottom: effect on
-the skewness of DJF T. Each effect is control minus experiment, per copy (the two share
-their noise), then the mean over copies that diverged in neither.*
+Three figures, each with the effect on the variance of DJF T (top, K²) and on its
+skewness (bottom), one line per case. Values below are for 2080 unless stated; CESM2's
+changes since 1870 are +0.28 K² in variance and −0.28 in skewness.
 
 Range of the effects in 2080 across the six cases:
 
-| Effect of | On total variance (K²) | On skewness |
+| Effect of | On variance (K²) | On skewness |
 |---|---|---|
 | R | −0.40 to −1.19 | −0.31 to −0.35 |
+| F1 | +0.20 to +0.49 | −0.03 to +0.04 |
+| F2, ε | −0.16 to +0.08 | −0.07 to −0.01 |
+| noise | +0.24 to +0.42 | −0.02 to +0.02 |
 | R_o | +0.09 to +0.73 | −0.19 to −0.24 (published: +0.02) |
-| α net | −0.91 to −1.62 | −0.12 to −0.21 |
+| α net | −0.91 to −1.62 \* | −0.12 to −0.21 |
 | α SW | −1.09 to −1.65 | −0.02 to −0.12 |
 | α LH | −0.07 to −0.32 | −0.04 to −0.11 |
 | α LW | +0.22 to +0.31 | −0.04 to −0.09 |
-| noise, F1 | +0.20 to +0.49 | about 0 |
 
-- **The effects on skewness agree across cases much better than the warm/cold effects.**
-  R is the clearest: its effect on variance differs by a factor of 3, its effect on
-  skewness is −0.33 ± 0.02 in every case.
-- **The late drop in skewness comes mostly from R and R_o, not from shortwave.** R
-  lowers skewness by about 0.33 and R_o by about 0.2 after 2010 (every case except
-  published). The net α lowers it by 0.12–0.21, mostly through latent heat and longwave.
-  Shortwave drives the rise and fall of the variance but changes the skewness little.
-- **Noise and F1 change the variance, not the skewness**: they scale both phases.
-- Before about 2010 the effects on skewness are small (|Δ| ≲ 0.07) and alike in every
-  case.
-- For claim 3 ("the asymmetry is driven largely by surface heat fluxes"): measured by
-  skewness, about half or less of the late drop comes from the fluxes, and little of it
-  from shortwave.
+\* ac3's net α (−1.46) is not reliable: removing the change in its net α makes the T³
+coefficient positive in some months (up to +0.61 in 2080), and 211 of the 500 copies
+diverge in 2080 (54 in 2070). The mean is over the survivors, a biased sample; the
+median would be no better. Elsewhere, at most 11 (copy, window) pairs diverge in any
+experiment (fwd_ac3, net α).
 
-### Do the effects add up to the control's change?
+### The RO's parts, the interactions and the RO's error
 
-![decomposition, warm and cold](../../results/ro_sensitivity/robustness_decomp.png)
+![effects of the RO's parts](../../results/ro_sensitivity/robustness_effects_params.png)
 
-![decomposition, variance and skewness](../../results/ro_sensitivity/robustness_decomp_var_skew.png)
+*The effects of R, F1, F2 and ε, and the noise (as in the paper's RO-experiments
+figure); the control's change since 1870 minus their sum (the interactions between the
+parts); and the control's change minus CESM2's (the RO's error in the change). The six
+panels add up to CESM2's change since 1870. ac1_alphaT is left out: its RO and these
+experiments are ac1's.*
 
-*As in the paper's RO-experiments figure: the effects of the noise, R, F1, and F2 and ε
-(each control minus experiment), their sum, and the sum minus the control's change since
-1870 (the part from interactions between the parts, with the opposite sign). Top
-figure: warm and cold contributions (K²); bottom: total variance (K²) and skewness. One
-line per case (ac1_alphaT left out: these experiments are the same as ac1's). Values read
-off the figures.*
-
-- **The sum matches the control's change until about 2040** in every case (sum minus
-  control within ±0.05 K² for warm, cold and the variance). By 2080 the sum is below the
-  control's change: warm by up to 0.25 K², the variance by 0.05–0.38 K² (largest in ac1);
-  cold stays within ±0.07 K² except ac3 (−0.14). So the interactions between the parts
-  are small until 2040 and moderate at the end, mostly on El Niño.
+- **The parts add up to the control's change until about 2040.** By 2080 the control's
+  variance change is above the sum by +0.03 (published) to +0.37 K² (ac1); on skewness
+  the control's drop is larger than the sum by 0.04 (published) to 0.14 (ac3). So up to
+  about a third of the late drop in skewness comes from interactions between the parts.
 - **Why the variance peaks later (about 2020–2030) than R's effect (about 2000–2010):**
   after 2010 the effects of the noise and F1 keep growing (+0.2 to +0.5 K² by 2080) and
   hold the variance up while R's effect falls.
-- **Warm follows R. Cold rises through R until 2010; after that R's effect on cold falls
-  and the noise and F1 (+0.1 to +0.3 K² each) keep La Niña growing.** F1's effect on
-  cold is largest in ac1 (+0.28 K²), part of its La Niña overshoot.
-- **F2 and ε matter little** (|Δ| ≲ 0.1 K²).
-- **Skewness is almost all R:** R's effect is −0.31 to −0.35 of the sum's −0.32 to −0.39;
-  the noise, F1, and F2 and ε each change it by less than about 0.05. The control's
-  drop is larger: sum minus control grows slowly to about +0.03 by 2010 and +0.07 to
-  +0.14 by 2080 in the newer cases, so up to about a third of the late drop comes from
-  interactions between the parts. In the published case the sum matches the control
-  (within 0.04). All cases agree on R's effect, the published one only falling later
-  (after about 2020).
+- **Skewness is almost all R:** −0.31 to −0.35; the noise, F1, and F2 and ε each change
+  it by less than about 0.07.
+- **The RO's error in the variance change is small next to the effects** (−0.09 to
+  −0.33 K², against R and the fluxes' ±1 K²). **Its error in the skewness change is not:**
+  −0.15 to −0.21, about two-thirds of CESM2's change (−0.28) and half of R's effect.
+  This is the late overshoot seen in the control.
+
+### R_o and α
+
+![effects of R_o and alpha](../../results/ro_sensitivity/robustness_effects_Ro_alpha.png)
+
+*The effects of R_o (ocean dynamics) and of the net heat flux feedback α, and
+R_o + α − R: R = R_o − α, so this is the interaction between fixing R_o and α
+separately, against fixing them together.*
+
+- **Before about 2040 the split is clean:** R_o + α − R is within ±0.05 in every case.
+  Until 2010 the rise in variance comes from α (+0.32 to +0.46 K² in 2010), not R_o
+  (−0.09 to +0.11).
+- **By 2080 the variance split isn't additive, and its interaction differs in sign
+  between cases:** R_o + α − R ranges from −0.49 K² (published) to +0.37 K² (ac1). So the
+  sizes of R_o's and α's late effects on the variance are not robust; their signs are
+  (α lowers it by about 1 K², R_o raises it by 0.1–0.7 K²).
+- **On skewness the split is close to additive** (|R_o + α − R| ≤ 0.08, published
+  +0.13): R_o lowers skewness by about 0.2 (every case but published) and α by 0.12–0.21.
+
+### The parts of α
+
+![effects of alpha's parts](../../results/ro_sensitivity/robustness_effects_alpha_parts.png)
+
+*The effects of α's shortwave, latent heat and longwave parts, and their sum minus the
+net α's effect (sensible heat, which has no experiment of its own, plus the interactions).*
+
+- **The parts add up to the net α** within 0.18 K² in variance and 0.06 in skewness.
+- **Shortwave drives the rise and fall of the variance** (2010: +0.32 to +0.43 K²; 2080:
+  −1.09 to −1.65 K²) **but changes the skewness little** (it raises it by about 0.05 in
+  2010 and lowers it by 0.02–0.12 by 2080).
+- **Latent heat and longwave lower the skewness after 2000** (each −0.04 to −0.11 by
+  2080), while longwave raises the variance (+0.22 to +0.31 K²).
+- For claim 3 ("the asymmetry is driven largely by surface heat fluxes"): measured by
+  skewness, a quarter to two-fifths of the control's drop since 1870 comes from the
+  fluxes (net α −0.12 to −0.21 of −0.43 to −0.49), mostly latent heat and longwave,
+  little from shortwave.
+
+## Other variables as T
+
+![T variables, changes](../../results/ro_sensitivity/tvar_control_change.png)
+
+*As the control figure, for ac1 (Niño 3 SST), ac1_t50 (T₅₀: Niño 3 temperature averaged
+over the top 50 m) and ac1_rsst (relative SST: Niño 3 SST minus the 15°S–15°N mean
+SST), each compared with CESM2 in its own variable (thick gray: solid SST, dashed T₅₀,
+dotted relative SST). All three are ac1 otherwise.*
+
+Change 1870 → 2080 in CESM2, and the RO's error in it (RO − CESM2, same variable):
+
+| Statistic | SST: CESM2 | SST: RO error | T₅₀: CESM2 | T₅₀: RO error | RSST: CESM2 | RSST: RO error |
+|---|---|---|---|---|---|---|
+| warm − cold (K²) | −0.24 | −0.45 | −0.34 | −0.52 | −0.09 | −0.37 |
+| skewness | −0.28 | −0.21 | −0.29 | −0.16 | −0.21 | −0.29 |
+| σ (K) | +0.12 | −0.05 | +0.22 | −0.05 | +0.10 | −0.09 |
+
+- **The asymmetry overshoot doesn't depend on the variable.** The RO's asymmetry change is
+  two to three times CESM2's for SST and T₅₀, and about five times for relative SST
+  (whose change in CESM2 is small).
+- **Neither variable fixes the late-century seasonal phase of skewness**
+  (`tvar_seasonal.png`): CESM2's minimum is in May in all three variables; T₅₀ and
+  relative SST flatten the RO's October minimum instead of moving it.
+- **T₅₀ is the most consistent case for the flux attribution**, since α's fluxes are
+  turned into warming rates with a 50 m layer, the layer T₅₀ averages over.
+
+![T variables, R_o and alpha](../../results/ro_sensitivity/tvar_effects_Ro_alpha.png)
+
+*Effects of R_o and α, and their interaction, for the three variables (as above).*
+
+| Effect in 2080 | SST (ac1): variance (K²) | SST (ac1): skewness | T₅₀: variance (K²) | T₅₀: skewness |
+|---|---|---|---|---|
+| R | −1.19 | −0.34 | −0.94 | −0.31 |
+| R_o | +0.27 | −0.20 | +0.59 | −0.20 |
+| α net | −1.09 | −0.19 | −1.06 | −0.14 |
+| R_o + α − R | +0.37 | −0.05 | +0.47 | −0.02 |
+| α SW | −1.40 | −0.06 | −1.65 | −0.03 |
+
+- **With T₅₀ the attribution is the same as with SST:** α drives the rise (2010: +0.54 K²)
+  and the fall (2080: −1.06 K²) of the variance, shortwave most of it; on skewness, R_o
+  and α each lower it, R_o somewhat more (−0.20 against −0.14).
+- **The variance's R_o / α split has a large interaction by 2080 in T₅₀ too** (+0.47 K²),
+  so as with SST, only the signs of R_o's and α's late effects on the variance are
+  robust.
+- **For relative SST, read only the statistics.** α uses Niño 3's fluxes, but the
+  tendency of relative SST also has the tropical mean's, so those go into R_o.
 
 ## Robust and not robust
 
-**Robust** (same sign and timing in all six cases):
+**Robust** (same sign and timing in all six cases; warm and cold effects in
+`tables_robustness.txt`):
 1. **The shortwave feedback drives the rise and fall.** Until about 2010, the change in
    α_SW strengthens both kinds of events, El Niño more (2010: +0.20 to +0.28 warm,
    +0.09 to +0.11 cold). After 2010 it weakens both, by about 0.4–0.7 K² by 2080.
@@ -265,7 +319,9 @@ off the figures.*
    differences, and the late-century seasonal phase of skewness is wrong in every case.
 9. **Measured by skewness, R and R_o drive the late drop more than the fluxes**: R
    −0.31 to −0.35, R_o −0.19 to −0.24 (not in published), net α −0.12 to −0.21, of
-   which shortwave −0.02 to −0.12 (2080).
+   which shortwave −0.02 to −0.12 (2080). The same holds with T₅₀ as T.
+10. **The overshoot doesn't come from the choice of T**: it is as large with T₅₀ or
+    relative SST as with SST.
 
 **Not robust:**
 - **R_o's effect on El Niño**: +0.32 K² in the published settings, about zero in every
@@ -274,6 +330,8 @@ off the figures.*
 - **The early (pre-2010) rise in asymmetry**, which only the published settings
   reproduce. The shortwave effect favors El Niño before 2010 in every case (item 1),
   but in the newer schemes the rest of the RO cancels it.
+- **The sizes of R_o's and α's late effects on the variance**: R_o + α − R ranges from
+  −0.49 to +0.37 K² in 2080 (the split is additive before about 2040).
 - **Which α coefficient carries the asymmetry**: with ac_order 1, α₂ of latent heat and
   longwave, not shortwave (`alpha_split_time.png`; not yet checked for the published α).
 
@@ -286,5 +344,5 @@ off the figures.*
   with lag 2) would locate it.
 - The La Niña overshoot after 2010 with lag 2: R_o, the noise and F1 each add 0.15–0.3
   K² to La Niña by 2080.
-- Alternative variables (50 m temperature, relative SST, mixed-layer depth) as in #12's
-  steps.
+- Alternative variables: T₅₀ and relative SST are done (above); the mixed-layer depth
+  and shortwave penetration are in #9.

@@ -20,8 +20,9 @@ Cases (cases.CASES), with labels:
       or relative SST (Niño 3 minus the 15S-15N mean SST)
 
 Case sets (CASE_SETS), chosen by the first command-line argument: "robustness"
-(all SST cases, the default), "hhat" (ac1 and the three h_hat tests) or "tvar"
-(ac1 and the two other variables as T). Each set's figures and table are named
+(the leading schemes: published, ac3, ac1, ac1_alphaT, fwd_ac3, fwd_ac1; the
+default), "cseas" (ac1 and the seasonal constant), "hhat" (ac1 and the three
+h_hat tests) or "tvar" (ac1 and the two other variables as T). Each set's figures and table are named
 after it (hhat_control.png, tables_hhat.txt, ...).
 
 CESM2 reference: each case is compared with CESM2 in its own variable (the case
@@ -119,23 +120,18 @@ CASES = dict(
         "tab:pink",
     ),
     ac1_hmonth=("centered, lag 2, ac 1, h_hat per month", "tab:olive"),
-    ac1_t50=("centered, lag 2, ac 1, T over 50 m", "tab:purple"),
+    ac1_t50=("centered, lag 2, ac 1, $T_{50}$", "tab:purple"),
     ac1_rsst=("centered, lag 2, ac 1, relative SST", "tab:orange"),
 )
 
-## the cases with SST as T (the others are compared only in their own set)
-SST_CASES = []
-for tag in CASES:
-    if tag in ["ac1_t50", "ac1_rsst"]:
-        pass
-    else:
-        SST_CASES.append(tag)
 
 ## sets of cases, each with its own figures and table (named after the set):
-## all cases, or the h_hat tests alone (one regression of h on T, or one per
-## calendar month, pooled over windows or per window)
+## the leading schemes (the report's cases), the seasonal constant, the h_hat
+## tests (one regression of h on T, or one per calendar month, pooled over
+## windows or per window), and other variables as T
 CASE_SETS = dict(
-    robustness=SST_CASES,
+    robustness=["published", "ac3", "ac1", "ac1_alphaT", "fwd_ac3", "fwd_ac1"],
+    cseas=["ac1", "ac1_cseas"],
     hhat=["ac1", "ac1_hmonth", "ac1_hwin", "ac1_hwin_month"],
     tvar=["ac1", "ac1_t50", "ac1_rsst"],
 )
@@ -193,7 +189,7 @@ EFFECT_ROWS = dict(total="on variance (K$^2$)", skew="on skewness")
 ## CESM2's curve for each variable used as T: label and line style
 CESM2_STYLES = dict(
     sst=("CESM2", "-"),
-    ml50=("CESM2, T over 50 m", "--"),
+    ml50=("CESM2, $T_{50}$", "--"),
     rsst=("CESM2, relative SST", ":"),
 )
 
