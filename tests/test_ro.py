@@ -441,7 +441,8 @@ def test_fit_tendencies_matches_fit_flux_feedback():
     fit_tendencies (one solve per window for all series) gives each series'
     coefficients as a loop of fit_flux_feedback calls does, to roundoff, with
     the ac1 settings (centered differences, lag 2, 1 harmonic, constant with no
-    seasonal cycle) and with flat nonlinear terms (other ac_mask_idx columns).
+    seasonal cycle) and with flat nonlinear terms (other ac_mask_idx columns),
+    for every coefficient including the constant (T0).
     Synthetic data (make_windowed_record): series are dT/dt, noise, and a mix.
     """
 
@@ -474,12 +475,13 @@ def test_fit_tendencies_matches_fit_flux_feedback():
         ## all series at once
         coefs = src.ro.fit_tendencies(data, tendencies, model, fit_kwargs)
 
-        ## each series on its own (minus get_alpha gives the coefficients)
+        ## each series on its own (minus get_alpha gives the coefficients),
+        ## the constant (T0) included
         for i in range(tendencies.sizes["series"]):
             flux_fits = src.ro.fit_flux_feedback(
                 data, tendencies.isel(series=i), model, fit_kwargs
             )
-            expected = -src.ro.get_alpha(flux_fits)
+            expected = -src.ro.get_alpha(flux_fits, params=src.ro.TENDENCY_PARAMS)
             np.testing.assert_allclose(
                 coefs.isel(series=i).values, expected.values, rtol=1e-10, atol=1e-12
             )

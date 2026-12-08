@@ -1404,6 +1404,7 @@ FLUX_PARAMS = R_PARAMS + ["h"]
 
 ## each coefficient's (fit variable, entries), as in RO_TERMS
 PARAM_TERMS = dict(
+    T0=("const_Lac", dict(ranky=1)),
     T1=("Lac", dict(ranky=1, rankx=1)),
     T2=("NROT_Lac", dict(nro_form="T2")),
     T3=("NROT_Lac", dict(nro_form="T3")),
@@ -1530,6 +1531,11 @@ def get_alpha(flux_fits, params=FLUX_PARAMS):
     return alpha
 
 
+## the coefficients fit_tendencies returns: the constant (T^0 term) first,
+## then FLUX_PARAMS
+TENDENCY_PARAMS = ["T0"] + FLUX_PARAMS
+
+
 ## the RO's nonlinear forms, in fit_matrix's order (its NRO_forms)
 NRO_FORMS = ["T2", "TH", "T3", "T2H", "H2"]
 
@@ -1558,8 +1564,8 @@ def fit_tendencies(data, tendencies, model, fit_kwargs=FIT_KWARGS, t_var="T_3"):
     Returns:
         - coefs (xr.DataArray): each series' coefficients, as fitted (a flux's
           alpha is minus these, as in get_alpha), dims (series, year, cycle,
-          param), param = FLUX_PARAMS (T1, T2, T3, h); a nonlinear term not in
-          maskNT is 0
+          param), param = TENDENCY_PARAMS (T0, the constant; T1, T2, T3, h); a
+          nonlinear term not in maskNT, or the constant if not fitted, is 0
 
     Raises:
         - ValueError: if data or tendencies have NaNs (XRO drops samples by the
@@ -1667,11 +1673,20 @@ def fit_tendencies(data, tendencies, model, fit_kwargs=FIT_KWARGS, t_var="T_3"):
             else:
                 coef_year[param] = 0 * Lac.isel(rankx=0)
 
-        ## stack along "param" in FLUX_PARAMS's order
+        ## the constant (T^0 term): the last predictor, after the forms
+        if fit_kwargs.get("fit_constant", False):
+            coef_year["T0"] = Lac.isel(rankx=2 + len(forms))
+        else:
+            coef_year["T0"] = 0 * Lac.isel(rankx=0)
+
+        ## stack along "param" in TENDENCY_PARAMS's order
         stacked = []
-        for param in FLUX_PARAMS:
+        for param in TENDENCY_PARAMS:
             stacked.append(coef_year[param].drop_vars("rankx", errors="ignore"))
-        coefs.append(xr.concat(stacked, dim=xr.DataArray(FLUX_PARAMS, dims="param")))
+
+        ## the window's coefficients, labelled by param
+        param_dim = xr.DataArray(TENDENCY_PARAMS, dims="param")
+        coefs.append(xr.concat(stacked, dim=param_dim))
 
     ## stack the windows, and label the series
     coefs = xr.concat(coefs, dim=data.year)

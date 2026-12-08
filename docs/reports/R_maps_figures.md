@@ -27,7 +27,10 @@ structure of R, α and R_o".*
 
 *Change since the 2010 window of the Niño 3 means of the maps (solid), and of the ac1 case's
 own fits (dashed, under the solid lines), in the windows centred on 2010–2080, ASO mean. R =
-R_o + (−α), so the black line is the sum of the other two.*
+R_o + (−α), so the black line is the sum of the other two. The T⁰ term (σ yr⁻¹) is the T
+equation's constant, flat through the year in ac1; it likely balances the mean of the
+nonlinear terms (roughly −R₂⟨T²⟩; not checked term by term). −α's T⁰ term has no fit to compare with (alpha.nc doesn't
+keep the flux's constant).*
 
 ## ASO
 
@@ -40,6 +43,13 @@ R_o + (−α), so the black line is the sum of the other two.*
 **T term**
 
 ![T1 maps, ASO](../../results/structure/R_maps_T1_ASO.png)
+
+**T⁰ term (the constant)**
+
+![T0 maps, ASO](../../results/structure/R_maps_T0_ASO.png)
+
+*The T equation's constant (σ yr⁻¹), fitted at each grid point like the other terms (flat
+through the year, as in ac1).*
 
 **Equatorial profiles**
 

@@ -24,7 +24,8 @@ R(T) = T1 + T2 T + T3 T^2.
 
 Figures, in SAVE_FP/structure/, for each month set (MONTH_SETS; means over
 those calendar months of the fitted seasonal cycle):
-    - R_maps_T2_<set>, R_maps_T1_<set>: rows R, -α, R_o; columns 2010, then
+    - R_maps_T2_<set>, R_maps_T1_<set>, R_maps_T0_<set> (T0: the constant):
+      rows R, -α, R_o; columns 2010, then
       the change 2010 → 2080 per K of tropical warming, with the 2010 field as
       open black contours, and the Niño 3 box (src.plot.plot_change_maps, as
       the cloud feedback maps of #3);
@@ -44,8 +45,9 @@ change 2010 → 2080 per K; and R_nino3_change_mld, the analogue of the check
 figure (no fit to compare with).
 
 Check (step "check"): the maps' Niño 3 means against the ac1 fits, for every
-window, calendar month and coefficient: R against the T row of fits.nc, α
-against alpha.nc's net heat flux feedback. alpha.nc's flux is itself rebuilt
+window, calendar month and coefficient: R against the T row of fits.nc (its
+constant, the T^0 term, against const_Lac), α against alpha.nc's net heat flux
+feedback (which has no constant, so α's T^0 term is shown without a fit). alpha.nc's flux is itself rebuilt
 from the EOFs, so α should match to roundoff; fits.nc's T_3 comes from
 Th_anom.nc, not the EOFs, so R's gap measures the EOF truncation (also shown
 directly: the EOF-rebuilt Niño 3 SST against T_3). Figure R_maps_check.
@@ -109,6 +111,7 @@ LON_RANGE = (101, 299)
 MAP_LEVELS = dict(
     T2=dict(ref=np.linspace(-0.7, 0.7, 8), change=np.linspace(-0.28, 0.28, 8)),
     T1=dict(ref=np.linspace(-2.8, 2.8, 8), change=np.linspace(-0.84, 0.84, 8)),
+    T0=dict(ref=np.linspace(-0.7, 0.7, 8), change=np.linspace(-0.28, 0.28, 8)),
 )
 for _levels in MAP_LEVELS.values():
     _levels["contours"] = _levels["ref"][2:-2]
@@ -141,8 +144,16 @@ NINO3_LONS = (210, 270)
 ## the coefficients shown, with their labels and units
 PARAM_LABELS = dict(T2=r"T$^2$ term (yr$^{-1}\sigma^{-1}$)", T1=r"T term (yr$^{-1}$)")
 
+## the coefficients mapped (the T^0 term, the T equation's constant, in
+## σ yr^-1, is mapped but not in the profiles), with their labels
+MAP_PARAMS = ["T2", "T1", "T0"]
+MAP_LABELS = dict(PARAM_LABELS, T0=r"T$^0$ term ($\sigma$ yr$^{-1}$)")
+
 ## month sets drawn in the check figure, with their colors
 CHECK_SET = "ASO"
+
+## coefficients in the check figure: the constant (T^0 term) and R's three
+CHECK_PARAMS = ["T0"] + src.ro.R_PARAMS
 
 ## windows of the check figure (2010 and after: the change being studied)
 CHECK_YEARS = slice(2010, 2080)
@@ -257,7 +268,7 @@ def plot_maps(maps_set, param, set_name, warming, suffix=""):
         PLOT_VARS,
         MAP_LEVELS[param],
         "cmo.balance",
-        f"{set_name} {PARAM_LABELS[param]}",
+        f"{set_name} {MAP_LABELS[param]}",
         f"R_maps_{param}_{set_name}{suffix}",
         ref_year=REF_YEAR,
         changes=CHANGES,
@@ -338,16 +349,25 @@ def get_nino3_check(maps):
 
     Returns:
         - check (xr.Dataset): "R_map", "R_fit", "alpha_map", "alpha_fit", dims
-          (year, cycle, param) with param = src.ro.R_PARAMS
+          (year, cycle, param) with param = CHECK_PARAMS; alpha_fit's T0 is
+          missing (alpha.nc doesn't keep the flux's constant)
     """
 
     ## the case's folder and fits
     case_dir = f"{os.environ['SAVE_FP']}/ro_sensitivity/{CASE}"
     fits = xr.open_dataset(f"{case_dir}/fits.nc")
 
-    ## R from the T row, alpha from the net heat flux
+    ## R from the T row, with the T equation's constant as T0
     R_fit = src.ro.get_R_coefs(fits)
+
+    ## the constant (ranky 1: the T equation), labelled T0, dims as R_fit's
+    T0_fit = fits["const_Lac"].sel(ranky=1, drop=True)
+    T0_fit = T0_fit.expand_dims(param=["T0"]).transpose(*R_fit.dims)
+    R_fit = xr.concat([T0_fit, R_fit], dim="param")
+
+    ## alpha from the net heat flux (NaN for T0, which alpha.nc doesn't keep)
     alpha_fit = xr.open_dataset(f"{case_dir}/alpha.nc")["nhf"]
+    alpha_fit = alpha_fit.reindex(param=CHECK_PARAMS)
 
     ## the maps' Niño 3 means (cos-latitude weighted, as the indices)
     nino3 = src.utils.get_nino3(maps)
@@ -355,10 +375,10 @@ def get_nino3_check(maps):
     ## side by side, on R's coefficients (alpha.nc also has "h")
     check = xr.Dataset(
         dict(
-            R_map=nino3["R"].sel(param=src.ro.R_PARAMS),
-            R_fit=R_fit,
-            alpha_map=nino3["alpha"].sel(param=src.ro.R_PARAMS),
-            alpha_fit=alpha_fit.sel(param=src.ro.R_PARAMS),
+            R_map=nino3["R"].sel(param=CHECK_PARAMS),
+            R_fit=R_fit.sel(param=CHECK_PARAMS),
+            alpha_map=nino3["alpha"].sel(param=CHECK_PARAMS),
+            alpha_fit=alpha_fit,
         )
     )
 
@@ -431,9 +451,16 @@ def plot_check(check, sources=("map", "fit")):
         fields[source] = dict(R=R, minus_alpha=-alpha, R_o=R + alpha)
 
     ## one panel per coefficient
-    fig, axs = plt.subplots(1, 3, figsize=(9, 2.8), sharex=True, layout="constrained")
-    titles = dict(T1="T term", T2=r"T$^2$ term", T3=r"T$^3$ term")
-    for j, param in enumerate(src.ro.R_PARAMS):
+    n_panel = len(CHECK_PARAMS)
+    fig, axs = plt.subplots(
+        1, n_panel, figsize=(3 * n_panel, 2.8), sharex=True, layout="constrained"
+    )
+
+    ## panel titles
+    titles = dict(
+        T0=r"T$^0$ term (constant)", T1="T term", T2=r"T$^2$ term", T3=r"T$^3$ term"
+    )
+    for j, param in enumerate(CHECK_PARAMS):
         ax = axs[j]
 
         ## each field: map (solid) and fit (dashed), as changes since 2010
@@ -565,8 +592,8 @@ def plot_all_sets(maps, warming, suffix="", tag=""):
         ## mean over the months, in the shown windows
         maps_set = src.ro.get_month_mean(maps, months).sel(year=YEARS)
 
-        ## maps of the quadratic and linear coefficients
-        for param in ["T2", "T1"]:
+        ## maps of the quadratic, linear and constant (T0) coefficients
+        for param in MAP_PARAMS:
             fig = plot_maps(maps_set, param, set_name, warming, suffix=suffix)
             plt.close(fig)
 
@@ -635,7 +662,7 @@ if __name__ == "__main__":
         plot_all_sets(add_plot_fields(maps_mld), warming, "_mld", ", local MLD")
 
         ## the Niño 3 changes with that depth (no fit to compare with)
-        nino3 = src.utils.get_nino3(maps_mld).sel(param=src.ro.R_PARAMS)
+        nino3 = src.utils.get_nino3(maps_mld).sel(param=CHECK_PARAMS)
         nino3 = nino3.rename(R="R_map", alpha="alpha_map")
         fig = plot_check(nino3, sources=("map",))
         src.plot.save_fig(fig, "R_nino3_change_mld", subdir=SUBDIR, png=True)
@@ -652,7 +679,7 @@ if __name__ == "__main__":
         for var in ["R", "alpha"]:
             diff = np.abs(check[f"{var}_map"] - check[f"{var}_fit"])
             size = np.abs(check[f"{var}_fit"]).mean(["year", "cycle"])
-            for param in src.ro.R_PARAMS:
+            for param in CHECK_PARAMS:
                 d = float(diff.sel(param=param).max())
                 m = float(size.sel(param=param))
                 print(f"{var} {param}: max |map - fit| {d:.3g}, mean |fit| {m:.3g}")
