@@ -703,6 +703,70 @@ def reconstruct_field(eofs):
     return field
 
 
+def load_eofs_domain(varnames, lats, lons):
+    """
+    CESM2 consolidated (EOF-compressed) fields with their patterns cut to a
+    region, so a later reconstruction (reconstruct_field) covers only it.
+
+    Args:
+        - varnames (list of str): variables (see load_eofs)
+        - lats (slice): latitude range (degrees north)
+        - lons (slice): longitude range (degrees east)
+
+    Returns:
+        - forced (xr.Dataset): ensemble mean: scores (time, mode) and patterns
+          "<name>_comp" (mode, latitude, longitude) over the region
+        - anom (xr.Dataset): anomalies from it: scores (member, time, mode)
+          and patterns over the region
+    """
+
+    ## scores and patterns of the whole domain
+    forced, anom = load_eofs(varnames)
+
+    ## cut both to the region (the scores have no latitude or longitude)
+    region = dict(latitude=lats, longitude=lons)
+    forced = forced.sel(region)
+    anom = anom.sel(region)
+
+    return forced, anom
+
+
+def get_season_window_fields(eofs, varnames, year, start_month, window_size=480):
+    """
+    Seasonal-mean fields in one window, reconstructed from EOF scores.
+
+    The seasonal means are taken of the scores, then the fields are
+    reconstructed: the reconstruction is linear, so this equals the seasonal
+    means of the fields, at a third of the cost.
+
+    Args:
+        - eofs (xr.Dataset): scores and patterns (e.g. from load_eofs_domain)
+        - varnames (list of str): variables to reconstruct
+        - year (int): window centre (get_window)
+        - start_month (int): first month of the season (12 for DJF, ...)
+        - window_size (int): window length (months)
+
+    Returns:
+        - fields (xr.Dataset): the fields, dims (the scores' dims other than
+          mode, e.g. (member, time), then latitude, longitude), one value per
+          full season in the window
+    """
+
+    ## scores in the window (January of year - 20 to December of year + 19)
+    scores = get_window(eofs[varnames], year, window_size)
+
+    ## 3-month means of the chosen season, full seasons only
+    scores = get_season(scores, start_month)
+
+    ## put the patterns back, then reconstruct the fields
+    comp_names = []
+    for name in varnames:
+        comp_names.append(f"{name}_comp")
+    fields = reconstruct_field(xr.merge([scores, eofs[comp_names]])).load()
+
+    return fields
+
+
 def load_window_field(varnames, year, total=False, members=None, window_size=480):
     """
     CESM2 gridded field for the months of one RO window, reconstructed from
