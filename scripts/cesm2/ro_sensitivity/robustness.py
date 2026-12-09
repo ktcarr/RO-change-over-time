@@ -18,11 +18,13 @@ Cases (cases.CASES), with labels:
       over windows)
     - ac1_t50, ac1_rsst: as ac1, with T the Niño 3 temperature over the top 50 m,
       or relative SST (Niño 3 minus the 15S-15N mean SST)
+    - ac1_noT3: as ac1, without the T^3 term in R (and alpha)
 
 Case sets (CASE_SETS), chosen by the first command-line argument: "robustness"
 (the leading schemes: published, ac3, ac1, ac1_alphaT, fwd_ac3, fwd_ac1; the
 default), "cseas" (ac1 and the seasonal constant), "hhat" (ac1 and the three
-h_hat tests) or "tvar" (ac1 and the two other variables as T). Each set's figures and table are named
+h_hat tests), "tvar" (ac1 and the two other variables as T) or "noT3" (ac1
+and ac1_noT3, without the T^3 term; #19). Each set's figures and table are named
 after it (hhat_control.png, tables_hhat.txt, ...).
 
 CESM2 reference: each case is compared with CESM2 in its own variable (the case
@@ -81,6 +83,7 @@ Usage (from scripts/cesm2, with SAVE_FP and CACHE_FP set):
     python ro_sensitivity/robustness.py          # all cases
     python ro_sensitivity/robustness.py hhat     # the h_hat tests
     python ro_sensitivity/robustness.py tvar     # 50 m temperature, relative SST
+    python ro_sensitivity/robustness.py noT3     # no T^3 term
 """
 
 import json
@@ -122,18 +125,20 @@ CASES = dict(
     ac1_hmonth=("centered, lag 2, ac 1, h_hat per month", "tab:olive"),
     ac1_t50=("centered, lag 2, ac 1, $T_{50}$", "tab:purple"),
     ac1_rsst=("centered, lag 2, ac 1, relative SST", "tab:orange"),
+    ac1_noT3=("centered, lag 2, ac 1, no $T^3$", "tab:red"),
 )
 
 
 ## sets of cases, each with its own figures and table (named after the set):
 ## the leading schemes (the report's cases), the seasonal constant, the h_hat
 ## tests (one regression of h on T, or one per calendar month, pooled over
-## windows or per window), and other variables as T
+## windows or per window), other variables as T, and no T^3 term (#19)
 CASE_SETS = dict(
     robustness=["published", "ac3", "ac1", "ac1_alphaT", "fwd_ac3", "fwd_ac1"],
     cseas=["ac1", "ac1_cseas"],
     hhat=["ac1", "ac1_hmonth", "ac1_hwin", "ac1_hwin_month"],
     tvar=["ac1", "ac1_t50", "ac1_rsst"],
+    noT3=["ac1", "ac1_noT3"],
 )
 
 ## the set to plot: the first command-line argument, or all cases

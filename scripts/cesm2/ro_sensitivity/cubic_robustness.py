@@ -130,6 +130,8 @@ ASO_EXPERIMENTS = {
     "Ro_T1_ASO": ("Ro", ["T1"], ASO_MONTHS),
     "Ro_T3_ASO": ("Ro", ["T3"], ASO_MONTHS),
     "alpha_T1_ASO": ("alpha", ["T1"], ASO_MONTHS),
+    ## alpha's T^3 change alone (1d), the counterpart of Ro_T3_ASO
+    "alpha_T3_ASO": ("alpha", ["T3"], ASO_MONTHS),
     "R_all": ("R", None, ALL_MONTHS),
     "Ro_all": ("Ro", None, ALL_MONTHS),
     "alpha_all": ("alpha", None, ALL_MONTHS),
