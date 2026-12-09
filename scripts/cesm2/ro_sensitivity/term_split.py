@@ -30,7 +30,9 @@ Steps (first command-line argument):
       on DJF skewness and on the warm and cold contributions to the DJF
       variance; term_split_effects.txt, the same numbers, and the checks: the
       all-terms effects against the existing 1870-referenced experiments'
-      2080 minus 2010 effects
+      2080 minus 2010 effects; term_split_variance.png/pdf and
+      term_split_skewness.png/pdf, the summary groups only (summed, all
+      terms, R), for the DJF variance and skewness
 
 Period (optional second command-line argument, src.ro.PERIODS): "late" (the
 default) is 2010 -> 2080 as above; "early" repeats everything for 1870 ->
@@ -49,6 +51,8 @@ import sys
 import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
+
+import ro_tools.plot
 
 import src.data
 import src.plot
@@ -492,12 +496,98 @@ def plot_effects(effects):
         r"R$_o$",
         r"$\alpha$ (net flux)",
         "R (fixed)",
-        r"R$_o$ all + $\alpha$ T terms",
+        r"sum of R$_o$ + $\alpha$",
     ]
     axs[0].legend(handles, labels, fontsize=7, ncol=2)
 
     ## tight layout
     fig.tight_layout()
+
+    return fig
+
+
+def plot_summary(effects, stat, ylabel):
+    """
+    Bars of the effects in SHOW_YEAR on one statistic for the summary groups
+    only: R_o's and α's single terms summed and all terms together, and R
+    with the sum of its parts; ±1 standard error. A condensed plot_effects
+    for the journal.
+
+    Args:
+        - effects (dict): from get_effects
+        - stat (str): the statistic, in src.ro.EFFECT_STATS (e.g. "total",
+          the warm plus cold contribution to the DJF variance, K^2, or "skew")
+        - ylabel (str): its axis label
+
+    Returns:
+        - fig (matplotlib Figure): the figure
+    """
+
+    ## the summary groups: label -> (R_o experiment, α experiment)
+    groups = {
+        "sum of\nsingle terms": ("Ro_sum", "alpha_sum"),
+        "all terms": ("Ro_all", "alpha_all"),
+    }
+
+    ## one panel; bar positions, one group each and a last group for R
+    fig, ax = plt.subplots(figsize=(5.5, 3.4))
+    x = np.arange(len(groups) + 1)
+    width = 0.38
+
+    ## R_o's and α's bars in each group
+    for k, (name_Ro, name_alpha) in enumerate(groups.values()):
+        for offset, name, kind in [(-1, name_Ro, "Ro"), (1, name_alpha, "alpha")]:
+            effect, se = effects[name]
+            ax.bar(
+                x[k] + offset * width / 2,
+                float(effect[stat]),
+                width,
+                yerr=float(se[stat]),
+                color=BAR_COLORS[kind],
+                capsize=2,
+            )
+
+    ## the last group: R, and R_o's plus α's T-term effects
+    for offset, name in [(-1, "R"), (1, "R_sum")]:
+        effect, se = effects[name]
+        ax.bar(
+            x[-1] + offset * width / 2,
+            float(effect[stat]),
+            width,
+            yerr=float(se[stat]),
+            color=BAR_COLORS[name],
+            capsize=2,
+        )
+
+    ## zero line and axis label
+    ax.axhline(0, c="k", lw=0.8)
+    ax.set_ylabel(ylabel, fontsize=10)
+
+    ## group names
+    ax.set_xticks(x)
+    ax.set_xticklabels(list(groups) + ["R"], fontsize=10)
+
+    ## title
+    ax.set_title(
+        f"Effect in {SHOW_YEAR} of removing the change since {REF_YEAR}", fontsize=11
+    )
+
+    ## one proxy patch per color, in BAR_COLORS order, for the legend
+    handles = []
+    for color in BAR_COLORS.values():
+        handles.append(plt.Rectangle((0, 0), 1, 1, color=color))
+
+    ## their labels, then the legend
+    labels = [
+        r"R$_o$",
+        r"$\alpha$ (net flux)",
+        "R (fixed)",
+        r"sum of R$_o$ + $\alpha$",
+    ]
+    fig.legend(handles, labels, loc="lower center", fontsize=8, ncol=4, frameon=False)
+
+    ## room for the legend below the axes
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
 
     return fig
 
@@ -541,6 +631,8 @@ if __name__ == "__main__":
 
     ## the step to run
     step = sys.argv[1]
+    ## the analyses' plot style (white background, no axes frame)
+    ro_tools.plot.set_plot_style()
     if step == "simulate":
         simulate()
 
@@ -555,6 +647,17 @@ if __name__ == "__main__":
         src.plot.save_fig(
             fig, f"term_split_effects{SUFFIX}", subdir="ro_sensitivity", png=True
         )
+
+        ## the condensed figures, for the DJF variance and skewness
+        summaries = dict(
+            variance=("total", "DJF variance (K$^2$)"),
+            skewness=("skew", "DJF skewness"),
+        )
+        for label, (stat, ylabel) in summaries.items():
+            fig = plot_summary(effects, stat, ylabel)
+            src.plot.save_fig(
+                fig, f"term_split_{label}{SUFFIX}", subdir="ro_sensitivity", png=True
+            )
 
     else:
         raise ValueError(f"step must be 'simulate' or 'plot', not {step!r}")
