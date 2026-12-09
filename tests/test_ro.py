@@ -607,6 +607,42 @@ def test_fit_window_bound():
     assert "T3_bound_months" in fits
 
 
+def test_fit_no_T3():
+    """
+    With no_T3 (case ac1_noT3, #19), the fit leaves T^3 out of the T equation:
+    its coefficient is exactly zero in every window and month (so the code that
+    reads nro_form "T3" still works), and the constant, now the T equation's
+    fourth predictor, still has no seasonal cycle. Synthetic record only:
+    this doesn't check how well the fit without T^3 matches CESM2.
+    """
+
+    ## synthetic data and the settings of ac1 (flat constant), without T^3
+    data = make_windowed_record(seed=1)
+    model = src.ro.get_model(taus=2, ac_order=1)
+    fit_kwargs = src.ro.get_fit_kwargs(
+        fit_constant=True, flat_constant=True, no_T3=True
+    )
+
+    ## the masks moved with the constant
+    assert fit_kwargs["maskNT"] == ["T2"]
+    assert fit_kwargs["ac_mask_idx"] == [(0, 3), (1, 3)]
+
+    ## fit each window
+    fits = src.ro.fit_over_time(data, model, fit_kwargs)
+
+    ## T^3 coefficient exactly zero, T^2 coefficient fitted (not zero)
+    R3 = fits["NROT_Lac"].sel(nro_form="T3")
+    R2 = fits["NROT_Lac"].sel(nro_form="T2")
+
+    ## exact zero for T^3 (zero-filled, not fitted); a fitted T^2
+    assert float(np.abs(R3).max()) == 0.0
+    assert float(np.abs(R2).max()) > 0.0
+
+    ## the constant has no seasonal cycle: the same in every month
+    const = fits["const_Lac"]
+    np.testing.assert_allclose(const.std("cycle").values, 0.0, atol=1e-10)
+
+
 def test_get_alpha_at():
     """
     alpha(T) = alpha_1 + alpha_2 T + alpha_3 T^2 at T = n_sigma * a(month), with

@@ -103,6 +103,7 @@ fit_kwargs = src.ro.get_fit_kwargs(
     fit_constant=case["fit_constant"],
     flat_constant=case["flat_constant"],
     flat_nonlinear=case["flat_nonlinear"],
+    no_T3=case["no_T3"],
 )
 
 ## simulation settings: this case's noise, a synthetic ensemble the size of CESM2's

@@ -48,6 +48,8 @@ Settings:
       (Niño 3 SST minus the 15S-15N mean SST). The fluxes stay Niño 3's, so
       with "rsst" alpha leaves out the tropical mean's own fluxes, which then
       go into R_o
+    - no_T3 (bool): leave the T^3 term out of the T equation (R's, and so
+      alpha's, src.ro.get_fit_kwargs); its coefficient is then zero
 """
 
 ## the settings of the paper drafts so far: lag 1, median removed, no constant,
@@ -71,6 +73,7 @@ PUBLISHED = dict(
     sw_penetration=False,
     h_by_window=False,
     t_source="sst",
+    no_T3=False,
 )
 
 
@@ -95,6 +98,7 @@ BASE = dict(
     sw_penetration=False,
     h_by_window=False,
     t_source="sst",
+    no_T3=False,
 )
 
 
@@ -185,6 +189,12 @@ CASES = dict(
     ## the statistics, not the R / alpha split (see t_source above)
     ac1_t50=dict(ROUND2, ac_order=1, t_source="ml50"),
     ac1_rsst=dict(ROUND2, ac_order=1, t_source="rsst"),
+    ## no T^3 term (Dec 9, 2026; #19): as ac1, without the cubic term in R (and
+    ## alpha). Before 2010, R_o's falling T^1 and rising T^3 nearly cancel and
+    ## lie along the fit's T^1-T^3 trade-off; does the RO still reproduce the
+    ## variance rise and its attribution without T^3? (T^1 then absorbs about
+    ## R_1 + 3 sigma^2 R_3, so this asks whether T^3 is needed, not what it is)
+    ac1_noT3=dict(ROUND2, ac_order=1, no_T3=True),
 )
 
 

@@ -66,7 +66,16 @@ AC_MASK_CONSTANT = [(0, 4), (1, 3)]
 AC_MASK_NONLINEAR = [(0, 2), (0, 3), (1, 2)]
 
 
-def get_fit_kwargs(fit_constant=False, flat_constant=False, flat_nonlinear=False):
+## the same two masks without the T^3 term (no_T3 in get_fit_kwargs): the T
+## equation's predictors are then T, h, T^2, constant, so its constant moves
+## from position 4 to 3 (fit_matrix puts the constant after the nonlinear terms)
+AC_MASK_CONSTANT_NO_T3 = [(0, 3), (1, 3)]
+AC_MASK_NONLINEAR_NO_T3 = [(0, 2), (1, 2)]
+
+
+def get_fit_kwargs(
+    fit_constant=False, flat_constant=False, flat_nonlinear=False, no_T3=False
+):
     """
     Arguments for fit_matrix: FIT_KWARGS's nonlinear terms, optionally with a
     constant and with some coefficients' seasonal cycle removed. The defaults
@@ -77,20 +86,32 @@ def get_fit_kwargs(fit_constant=False, flat_constant=False, flat_nonlinear=False
         - flat_constant (bool): no seasonal cycle on the constant (needs
           fit_constant)
         - flat_nonlinear (bool): no seasonal cycle on the nonlinear terms
+        - no_T3 (bool): leave the T^3 term out of the T equation (its
+          coefficient is then zero in the fits)
 
     Returns:
         - fit_kwargs (dict): passed to model.fit_matrix (via fit_over_time)
     """
 
+    ## the T equation's nonlinear terms, and the masks for their positions
+    if no_T3:
+        maskNT = ["T2"]
+        mask_constant = AC_MASK_CONSTANT_NO_T3
+        mask_nonlinear = AC_MASK_NONLINEAR_NO_T3
+    else:
+        maskNT = FIT_KWARGS["maskNT"]
+        mask_constant = AC_MASK_CONSTANT
+        mask_nonlinear = AC_MASK_NONLINEAR
+
     ## the (equation, predictor) pairs whose coefficient has no seasonal cycle
     ac_mask_idx = []
     if flat_constant:
         assert fit_constant, "flat_constant needs fit_constant"
-        ac_mask_idx += AC_MASK_CONSTANT
+        ac_mask_idx += mask_constant
     else:
         pass
     if flat_nonlinear:
-        ac_mask_idx += AC_MASK_NONLINEAR
+        ac_mask_idx += mask_nonlinear
     else:
         pass
 
@@ -101,7 +122,9 @@ def get_fit_kwargs(fit_constant=False, flat_constant=False, flat_nonlinear=False
         pass
 
     ## FIT_KWARGS with these settings
-    fit_kwargs = dict(FIT_KWARGS, fit_constant=fit_constant, ac_mask_idx=ac_mask_idx)
+    fit_kwargs = dict(
+        FIT_KWARGS, fit_constant=fit_constant, ac_mask_idx=ac_mask_idx, maskNT=maskNT
+    )
 
     return fit_kwargs
 
@@ -1730,6 +1753,7 @@ def load_case(case):
         fit_constant=config["fit_constant"],
         flat_constant=config["flat_constant"],
         flat_nonlinear=config["flat_nonlinear"],
+        no_T3=config.get("no_T3", False),
     )
 
     return data, T_scale, model, fit_kwargs
