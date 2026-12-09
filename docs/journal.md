@@ -5,6 +5,59 @@ infrastructure changes. Drafted with the `research-journal` skill (`~/claude-con
 Dates in Hawaii time (HST). Figures are copies in `journal_figs/`, as they were on the entry's
 date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-over-time/issues).
 
+## Dec 8, 2026
+### My summary of RO updates
+
+#### 1. variance increases before 2010 driven by decrease in $\alpha$
+*Hypothesis*: driven by increase positive low-cloud feedback resulting from increased brightness of low clouds.
+
+**RO evidence**
+- linear component of $R$ drives change in variance
+- linear $\alpha$ decreases most in boreal summer/fall
+- linear $R_0$ increases as well, but mainly in boreal spring.
+- [fig: effect of $R_o$ and $\alpha$ changes on DJF variance, by season]
+
+**Why does $\alpha$ decrease?**  
+- decreases in $\alpha$ are dominated by the shortwave component.  
+- increases in the shortwave component are driven by low-cloud feedbacks.
+- increases in low-cloud feedback are dominated by increases in the efficiency of cloud feedbacks, rather than the low-cloud response to ENSO. 
+- Note: this is consistent with a brightening effect from increased aerosol emissions over the period
+- [fig: seasonal plot of $\alpha$ for low cloud/high cloud]
+
+#### 2. variance decrease after 2010 driven by increase in $\alpha$
+**RO evidence**
+- RO experiments show that $\alpha$ matters more overall
+- while both $R_o$ and $\alpha$ decrease in boreal summer, $R_o$ actually increases in boreal fall, opposing the net decrease in growth rate. Larger damping from $\alpha$ dominates in this season. The change in annual-mean $R_o$ is close to zero, while the change in annual-mean $\alpha$ is strongly negative.
+
+**Why does linear $\alpha$ decrease?**  
+*Not sure...* Hypotheses:
+- decrease in aerosols reverses low-cloud brightness effect from earlier period ($k$ decreases?)
+- weakening meridional/zonal gradients in eastern equatorial Pacific reduce mean low-cloud cover (reducing linear component of $\beta$ for low clouds, and strength of positive low cloud feedback). They also make it easier to initiate deep convection (strengthing the negative high/mid cloud feedback)
+
+
+#### 3. skewness decrease after 2010 driven by (i) decrease in strength of ocean feedbacks which generate ENSO asymmetry and (ii) increase in nonlinear damping strength.
+**RO results**
+- $R_o$ and $\alpha$ account for approximately equal shares in decrease in skewness
+- annual-mean changes in quadratic component $R_o$ are much larger than $\alpha$
+- while quadratic component drives $R_o$'s contribution to skewness decrease, both linear and quadratic components drive $\alpha$'s contribution: stronger damping weakens variance (reducing importance of nonlinearities overall). 
+- The decrease in $R_o$'s quadratic component is very large in springtime, when ENSO's spatial structure changes most.
+- The seasonal structure of $\alpha$'s quadratic component doesn't change much. It's seasonal contribution to skewness changes mirrors its linear component.
+
+**Why does quadratic $R_o$ decrease?**  
+*Not sure...* Hypotheses/notes:
+- eastward shift in spatial structure of ENSO during boreal spring/summer? while summer/fall changes $R_o$ matter more for skewness, the magnitude of its changes during spring are much larger, when the spatial structure of changes in ENSO are largest. perhaps the weaker shifts in boreal fall are enough to affect the nonlinear component of the growth rate? One possible culprit in the heat budget is the nonlinear dynamical heating term, which past studies suggest drives ENSO's asymmetry in the current climate. Note that in our estimates, $R_o$ doesn't go negative in the warmer climate -- negative skewness in this climate arises from stronger nonlinearity of surface heat flux damping (see below).
+
+**Why do $\alpha$ changes contribute to decreased skewness**
+*Note sure...* Hypotheses/notes:
+- past work suggests stronger nonlinear damping from latent heat flux (e.g., Tuckman et al, 2026) and shortwave feedbacks (e.g., Geng and Cai, 2026?)
+- our analysis suggests linear component also contributes, by weakening variance
+
+### open questions / to-do
+- choose seasons more carefully for $R_o$ and $\alpha$ (i.e., focus on seasons where $R_o$/$\alpha$ changes are larger in addition to overall changes in $R$)
+- hovmoller plot of $R_o$, $\alpha$, and $R$ as a function of longitude and seasonal cycle? this might help to show zonal shifts...
+- re-do splits before/after 2010 using $T_{50}$?
+- do we need more harmonics for seasonal cycle? seems like seasonal cycle may be an important part of the story
+
 ## Dec 4, 2026
 
 ### Literature notes: aerosols, k_low and the pre-2010 mean state (draft, to refine)
