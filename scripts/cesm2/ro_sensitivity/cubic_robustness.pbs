@@ -1,0 +1,26 @@
+#!/bin/bash
+## Refit case ac1's R and alpha on member groups for cubic_robustness.py
+## (step 1b of #19): array index g = 0-3 is members g, g+4, ...; g = 4 is all
+## members (a check against ac1's saved fits).
+##
+## Submit from the repo root:
+##     qsub -o /glade/derecho/scratch/kcarr/pbs_logs/ scripts/cesm2/ro_sensitivity/cubic_robustness.pbs
+## then plot with: python ro_sensitivity/cubic_robustness.py groups
+#PBS -N cubic_groups
+#PBS -A UHWM0049
+#PBS -q casper
+#PBS -l select=1:ncpus=1:mem=20GB
+#PBS -l walltime=01:00:00
+#PBS -J 0-4
+#PBS -j oe
+
+## the repo's environment and data paths (as in envs/conda-meta/state)
+REPO=/glade/u/home/kcarr/RO-change-over-time
+export DATA_FP=/glade/work/kcarr/ro_data
+export SAVE_FP=$REPO/results
+export CACHE_FP=/glade/derecho/scratch/kcarr/cache/RO-change-over-time
+export MPLBACKEND=Agg
+
+## run from scripts/cesm2, like the other scripts
+cd $REPO/scripts/cesm2
+$REPO/envs/bin/python ro_sensitivity/cubic_robustness.py fit_group $PBS_ARRAY_INDEX
