@@ -475,13 +475,16 @@ period after 2100, later than our 2080.*
   models the rise scales with stronger equatorial upper-ocean stratification (the surface
   warms before the subsurface), which strengthens ocean–atmosphere coupling. In the two
   models with single-forcing runs, falling aerosols after the mid-1980s added to it.
-- Tuckman & Yang (2026, arXiv; includes the CESM2 large ensemble under SSP3-7.0): ENSO
+- Tuckman & Yang (2026, arXiv v2 of June 29, 2026; includes the CESM2 large ensemble under SSP3-7.0): ENSO
   rises, then falls, under warming. El Niño maxima warm with the surface (little upwelling
   during El Niño), while La Niña minima, set by upwelled subsurface water, lag by decades
-  (the subtropical-cell time, about 24 years in CESM2), so the range between them widens.
+  (the subtropical-cell time; their fitted lag for CESM2 is about 27 years, bootstrap range
+  12–45 years), so the range between them widens.
   In an idealized MITgcm budget the rise comes from stratification (the Ekman feedback),
   the fall from a slower Walker circulation and stronger surface-flux damping
-  (Clausius–Clapeyron). That MITgcm has no clouds and no shortwave anomalies.
+  (Clausius–Clapeyron). That MITgcm has no clouds and no shortwave anomalies; v2's
+  discussion notes that the missing anomalous shortwave radiation probably causes
+  quantitative errors in their fitted parameters.
 - *Relation to our results:* in the RO, α carries the rise to 2010 (+0.41 of R's
   +0.43 K²; low-cloud brightening, `skewness_split_before_2010.md`), and R_o's net effect is
   about zero. The stratification signal may still be in R_o: its weaker cubic damping in
