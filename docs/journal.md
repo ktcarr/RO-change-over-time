@@ -16,9 +16,9 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
 *Hypothesis*: driven by increase positive low-cloud feedback resulting from increased brightness of low clouds.
 
 **RO evidence**
-- linear component of $R$ drives change in variance
+- $R$ drives change in variance
 - linear $\alpha$ decreases most in boreal summer/fall
-- linear $R_0$ increases as well, but mainly in boreal spring.
+- linear $R_0$ increases slightly in boreal spring, but its annual mean change is close to zero
 
 <img src="journal_figs/2026-12-08_term_split_variance_early.png" width="42%">
 
@@ -46,7 +46,7 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
 #### 2. variance decrease after 2010 driven by increase in $\alpha$
 **RO evidence**
 - RO experiments show that $\alpha$ matters more overall
-- while both $R_o$ and $\alpha$ decrease in boreal summer, $R_o$ actually increases in boreal fall, opposing the net decrease in growth rate. Larger damping from $\alpha$ dominates in this season. The change in annual-mean $R_o$ is close to zero, while the change in annual-mean $\alpha$ is strongly negative.
+- while both $R_o$ and $\alpha$ decrease in boreal summer, $R_o$ actually increases in boreal winter, opposing the net decrease in growth rate. Larger damping from $\alpha$ dominates in this season. The change in annual-mean $R_o$ is positive, while the change in annual-mean $\alpha$ is strongly negative.
 
 <img src="journal_figs/2026-12-08_season_split_effects.png" width="31%">
 
@@ -56,7 +56,7 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
 
 *For reference: as the coefficient figure in section 1, for 2010 and 2080. Source: `ro_sensitivity/season_split.py coefs`, copied Dec 8, 2026.*
 
-**Why does linear $\alpha$ decrease?**  
+**Why does linear surface heat flux damping (-$\alpha$) increase?**  
 *Not sure...* Hypotheses:
 - decrease in aerosols reverses low-cloud brightness effect from earlier period ($k$ decreases?)
 - weakening meridional/zonal gradients in eastern equatorial Pacific reduce mean low-cloud cover (reducing linear component of $\beta$ for low clouds, and strength of positive low cloud feedback). They also make it easier to initiate deep convection (strengthing the negative high/mid cloud feedback)
@@ -92,6 +92,9 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
 - hovmoller plot of $R_o$, $\alpha$, and $R$ as a function of longitude and seasonal cycle? this might help to show zonal shifts...
 - re-do splits before/after 2010 using $T_{50}$?
 - do we need more harmonics for seasonal cycle? seems like seasonal cycle may be an important part of the story
+- re-do cloud fit with a lagged instrument, so it matches $\alpha$ estimate in RO-based analysis
+- "Stronger damping weakens variance, reducing the importance of nonlinearities" is contradicted. how to explain?
+- check shortwave/longwave decomp. One way to reconcile: look at post-2010 change in shortwave, rather than 1870-2080 change.
 
 ## Dec 4, 2026
 
