@@ -27,7 +27,12 @@ Figure (SAVE_FP/tuckman_yang/nino3_caps.png/pdf):
     (a) change of max, mean, min and the subsurface since 1960-1980 (K);
     (b) distances (K): max - mean (warm side), mean - min (cold side), and mean
         minus subsurface (the vertical temperature difference the cold side might
-        follow).
+        follow); also the 1.5S-1.5N difference times w / w(first window), where w
+        is the mean upwelling at 50 m (1.5S-1.5N, Nino 3, NDJ, ensemble mean,
+        20-year causal mean). The idea: a La Nina's cooling scales with the
+        vertical temperature difference times the upwelling rate, so a weakening
+        upwelling could offset rising stratification;
+    (c) w / w(first window).
 
 Inputs: DATA_FP/cesm/{Th_emean.nc, Th_anom.nc, Th_3D.nc} and the consolidated
 equatorial temperature section (src.data.load_eofs).
@@ -159,6 +164,33 @@ def get_subsurface_narrow():
     return T_sub
 
 
+def get_upwelling_narrow():
+    """
+    Mean vertical velocity at 50 m in Nino 3, 1.5S-1.5N (the consolidated
+    equatorial section), ensemble mean, NDJ.
+
+    Returns:
+        - w (xr.DataArray): vertical velocity (CESM's units; positive upward),
+          dim "year"
+    """
+
+    ## ensemble-mean scores (time, mode) and patterns (mode, z_t, longitude)
+    forced, _ = src.data.load_eofs(["w"])
+
+    ## average the patterns over the levels either side of 50 m (45 and 55 m)
+    ## and Nino 3 longitudes; the reconstruction is linear
+    comp = forced["w_comp"].sel(z_t=slice(40, 60), longitude=NINO3_LONS)
+    comp = comp.mean(["z_t", "longitude"])
+
+    ## reconstruct: sum over modes of scores times patterns
+    w = xr.dot(forced["w"], comp, dim="mode")
+
+    ## NDJ means
+    w = get_ndj(w)
+
+    return w
+
+
 def get_window_mean(x):
     """
     20-year causal mean of an annual series.
@@ -195,6 +227,10 @@ if __name__ == "__main__":
     ext["sub_wide"] = get_window_mean(get_subsurface_wide())
     ext["sub_narrow"] = get_window_mean(get_subsurface_narrow())
 
+    ## upwelling at 50 m over the same windows, relative to the first window
+    w_bar = get_window_mean(get_upwelling_narrow())
+    w_rel = w_bar / w_bar.dropna("year").isel(year=0)
+
     ## changes since the reference period (K)
     dext = ext - ext.sel(year=REF_YEARS).mean()
 
@@ -204,6 +240,9 @@ if __name__ == "__main__":
     vert_wide = ext["mean"] - ext["sub_wide"]
     vert_narrow = ext["mean"] - ext["sub_narrow"]
 
+    ## the narrow difference scaled by the relative upwelling (K)
+    vert_w = vert_narrow * w_rel
+
     ## ---- key numbers ----
     ## distances every 20 years, and the year of each side's largest value
     for year in range(1880, 2100, 20):
@@ -211,13 +250,17 @@ if __name__ == "__main__":
             f"  {year}: max - mean {float(warm_side.sel(year=year)):.2f} K, "
             f"mean - min {float(cold_side.sel(year=year)):.2f} K, "
             f"mean - sub (5S-5N) {float(vert_wide.sel(year=year)):.2f} K, "
-            f"mean - sub (1.5S-1.5N) {float(vert_narrow.sel(year=year)):.2f} K"
+            f"mean - sub (1.5S-1.5N) {float(vert_narrow.sel(year=year)):.2f} K, "
+            f"x w/w0 {float(vert_w.sel(year=year)):.2f} K "
+            f"(w/w0 {float(w_rel.sel(year=year)):.2f})"
         )
     print(f"warm side largest in {int(warm_side.idxmax())}")
     print(f"cold side largest in {int(cold_side.idxmax())}")
 
     ## ---- figure ----
-    fig, axs = plt.subplots(2, 1, figsize=(6.5, 5.5), sharex=True)
+    fig, axs = plt.subplots(
+        3, 1, figsize=(6.5, 7.5), sharex=True, height_ratios=[1, 1, 0.6]
+    )
 
     ## (a) changes of the four curves
     ax = axs[0]
@@ -246,8 +289,21 @@ if __name__ == "__main__":
         ls=":",
         label="mean $-$ 50-80 m, 1.5S-1.5N",
     )
+    ax.plot(
+        vert_w["year"],
+        vert_w,
+        c="k",
+        ls=":",
+        label=r"mean $-$ 50-80 m, 1.5S-1.5N, $\times\ \bar w / \bar w_0$",
+    )
     ax.set_ylabel("distance (K)")
     ax.set_title("(b) Distances", loc="left", fontsize=10)
+
+    ## (c) relative upwelling
+    ax = axs[2]
+    ax.plot(w_rel["year"], w_rel, c="k", label=r"$\bar w / \bar w_0$ at 50 m")
+    ax.set_ylabel("ratio")
+    ax.set_title("(c) Upwelling, relative to the first window", loc="left", fontsize=10)
     ax.set_xlabel("year (end of the 20-yr causal window)")
     ax.set_xlim(1870, 2100)
 
