@@ -30,7 +30,7 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
 
 <img src="journal_figs/2026-12-08_season_split_coefs_compact_early.png" width="68%">
 
-*For reference: linear (top, yr⁻¹) and quadratic (bottom) coefficients of R_o, −α (net heat flux) and R = R_o + (−α) by calendar month in 1870 and 2010, their change, and the change's annual and Aug–Jan means (bars); Aug–Oct shaded. Source: `ro_sensitivity/season_split.py coefs early`, copied Dec 8, 2026.*
+*For reference: linear (top, yr⁻¹), quadratic (middle) and cubic (bottom) coefficients of R_o, −α (net heat flux) and R = R_o + (−α) by calendar month in 1870 and 2010 (T non-dimensional, in units of its standard deviation), their change, and the change's annual and Aug–Jan means (bars); Aug–Oct shaded. Source: `ro_sensitivity/season_split.py coefs early`, copied Dec 8, 2026.*
 
 **Why does $\alpha$ decrease?**  
 - decreases in $\alpha$ are dominated by the shortwave component.  
@@ -56,7 +56,7 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
 
 *For reference: as the coefficient figure in section 1, for 2010 and 2080. Source: `ro_sensitivity/season_split.py coefs`, copied Dec 8, 2026.*
 
-**Why does linear surface heat flux damping (-$\alpha$) increase?**  
+**Why does linear surface heat flux damping ($\alpha$) increase?**  
 *Not sure...* Hypotheses:
 - decrease in aerosols reverses low-cloud brightness effect from earlier period ($k$ decreases?)
 - weakening meridional/zonal gradients in eastern equatorial Pacific reduce mean low-cloud cover (reducing linear component of $\beta$ for low clouds, and strength of positive low cloud feedback). They also make it easier to initiate deep convection (strengthing the negative high/mid cloud feedback)
@@ -95,6 +95,7 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
 - re-do cloud fit with a lagged instrument, so it matches $\alpha$ estimate in RO-based analysis
 - "Stronger damping weakens variance, reducing the importance of nonlinearities" is contradicted. how to explain?
 - check shortwave/longwave decomp. One way to reconcile: look at post-2010 change in shortwave, rather than 1870-2080 change.
+- before 2010, R's linear change is ~0 in Aug–Oct (R_o's drop, about −0.5 yr⁻¹, cancels −α's rise, about +0.4), yet removing R's Aug–Oct change lowers the 2010 DJF variance by 0.16 K². By elimination this is R's cubic term: its coefficient becomes less negative (+0.15, +0.10, +0.05 yr⁻¹ in Aug, Sep, Oct; weaker damping of large events), almost all from R_o. In Aug–Oct, the linear changes alone give −0.13 K² (R_o −0.48, α +0.35); all terms give +0.16 (R_o −0.10, α +0.26); R_o's T² change alone gives −0.01, so R_o's T³ change would be about +0.38. Open: confirm with an experiment removing R_o's T³ change in Aug–Oct alone. If it holds, "R drives the variance rise" becomes α's lower linear damping (summer/fall) plus R_o's weaker cubic damping (summer), with R_o's falling linear term offsetting the latter. Why does R_o's cubic damping weaken?
 
 ## Dec 4, 2026
 

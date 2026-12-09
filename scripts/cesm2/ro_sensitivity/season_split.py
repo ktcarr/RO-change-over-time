@@ -29,7 +29,7 @@ Steps (first command-line argument):
     - coefs: SAVE_FP/ro_sensitivity/season_split_coefs.png/pdf (T^1-T^3 in
       1870, 2010, 2080 and their change) and season_split_coefs_compact.png/pdf
       (T^1 and T^2 in 2010, their change to 2080, and its annual and Aug-Jan
-      means; laid out like the effects figure)
+      means; laid out like the effects figure; for "early" also T^3)
     - simulate: SAVE_FP/ro_sensitivity/ac1_seasonsplit/sims_<experiment>.nc
       (T_3 only, float32); experiments already simulated are skipped
     - plot: SAVE_FP/ro_sensitivity/season_split_effects.png/pdf (effects in
@@ -88,8 +88,14 @@ END_YEAR = PERIOD["end_year"]
 ## the windows whose seasonal cycles are drawn
 COEF_YEARS = [1870, 2010, 2080]
 
-## the terms in the compact coefficient figure: param -> row label
+## the terms in the compact coefficient figure: param -> row label; before
+## 2010 also the cubic term, whose change (weaker cubic damping, from R_o)
+## carries R's Aug-Oct effect on the variance while R's linear change is ~0
 COMPACT_TERMS = dict(T1="Linear (T$^1$)", T2="Quadratic (T$^2$)")
+if PERIOD["name"] == "early":
+    COMPACT_TERMS["T3"] = "Cubic (T$^3$)"
+else:
+    pass
 
 ## the parts in the compact coefficient figure: name -> (label, color), in the
 ## effects figure's colors (-α is α's part of R, so R = R_o + (-α))
@@ -248,7 +254,8 @@ def plot_coefs(parts):
 
 def plot_coefs_compact(parts):
     """
-    The linear and quadratic coefficients of R_o, -α and R: their seasonal
+    The linear and quadratic (and, before 2010, cubic) coefficients of R_o,
+    -α and R: their seasonal
     cycle in REF_YEAR and in END_YEAR (left, same y scale), its change
     (middle), and that change averaged over the year and over Aug-Jan (right,
     bars). Rows: COMPACT_TERMS.
@@ -680,7 +687,7 @@ if __name__ == "__main__":
             fig, f"season_split_coefs{SUFFIX}", subdir="ro_sensitivity", png=True
         )
 
-        ## the compact version: linear and quadratic terms, REF_YEAR and change
+        ## the compact version: COMPACT_TERMS, REF_YEAR, END_YEAR and change
         fig = plot_coefs_compact(parts)
         src.plot.save_fig(
             fig,
