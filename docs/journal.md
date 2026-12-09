@@ -5,6 +5,61 @@ infrastructure changes. Drafted with the `research-journal` skill (`~/claude-con
 Dates in Hawaii time (HST). Figures are copies in `journal_figs/`, as they were on the entry's
 date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-over-time/issues).
 
+
+## Dec 9, 2026
+### on cubic v linear damping in ASO
+- There's an apparent contradiction in the attribution of 1870-2010 variance changes to seasonal changes in $R_o$ and $\alpha$: while changes in $R$ during ASO show up as important, linear changes in $R_o$ and $\alpha$ largely cancel during this season (i.e., there is less damping from surface heat fluxes, and weaker linear growth from the ocean). In some cases, the decrease in linear growth from $R_o$ is stronger than the decrease in damping from $\alpha$.
+- The explanation is that $R_o$'s change in linear growth trades off with its cubic damping, depending on how parameters are estimated. In other words, fits with a larger decrease in linear growth tend to have a larger decrease in cubic damping.
+- While there is a large trade-off between the linear and cubic terms in $R_o$, the tradeoff doesn't have a large effect on how much of the variance change is attributed to $R_o$: in all cases, $\alpha$ changes dominate over $R_o$ changes during ASO with respect to their impact on changes in DJF variance.
+
+### Integrating "capping" effect in the RO with cubic term
+**nonlinear symmetric terms connect RO to capping idea** While these results suggest that a weakening of cubic damping isn't as important for variance changes, it may be a useful way to link our results to recent work suggesting that ENSO's variance changes can be interpreted as a widening of warm \& cold "caps" on eastern equatorial SST (set by the warm pool and subsurface temperature, respectively; e.g., see Tuckman and Yang, 2026). One path forwards is to use a simplified RO which explicitly includes the caps, and see if the parameters change.  
+
+**A simple capping model** One way is to look at changes in the cubic term. An even simpler approach is to use a linear RO (stripping away complexity) and use a tanh form for the caps. Then, check whether the caps or linear growth rate terms matter more for the variance changes (our current results suggest the linear term matters more). Using relative SST may also be helpful.
+
+**Physical relationships** Cane and Zebiak suggest the capping effect could come from tanh-dependence of Tsub on thermocline depth. I'm not sure what the effect comes from in Tuckman and Yang.
+
+
+### Checking Tuckman & Yang's argument in CESM2 ([#14](https://github.com/ktcarr/RO-change-over-time/issues/14#issuecomment-7569646329))
+Checks of Tuckman & Yang (2026, arXiv v2) against CESM2. Series are 20-yr causal means, as changes from 1960–80; ΔG is the change in global-mean SST.
+
+**Do they connect the caps to the budget?** Only in words.
+- The fast El Niño / slow La Niña section motivates the switch to mean stratification.
+- Their budget composites El Niño only and is linear in T′ (only the mean Γ̄ evolves), so the caps never enter it.
+- Our cap derivation (`docs/cap_derivation.md`) is the explicit budget link they don't make. Added to the lit review (UH-postdoc `84aaee6`).
+
+**Lag-linear model.**
+- With their metric, CESM2's ENSO strength peaks in 2039.
+- Their model, refitted to CESM2 (R² = 0.44), puts the peak in 2062–2074 on an erf fit to the warming: 25–35 yr late.
+- Accelerating stratification doesn't contradict the model. Its transient term keeps growing while warming accelerates, and ENSO can peak while it grows. The tension is the timing.
+
+**Their chain of slopes (Supp. Text 3).**
+- Each link fits well (R² ≥ 0.98).
+- But the stratification proxy built from the slopes has R² = 0.86 and the wrong shape: too large in 2000–2040, too flat after 2080. Stratification is a small difference of two large changes.
+
+**Overlay.**
+- The Niño 3 subsurface (50–80 m) reaches each warming level ~10–12 yr after subtropical SST, not their 27 yr.
+- So subsurface minus tropical SST is about 2/3 of what their lag implies (−1.2 vs −1.8 K by 2100).
+
+<img src="journal_figs/2026-12-09_tuckman_yang_overlay.png" width="60%">
+
+*(a) Change since 1960–80 of subtropical Pacific SST (15–30°N/S, 130–280°E), tropical Pacific SST (5°S–5°N, 130–290°E), the Niño 3 50–80 m mean (5°S–5°N), and subtropical SST shifted 27.2 yr later. (b) Subsurface minus tropical SST, observed and with the 27.2-yr lag. Ensemble means; x axis is the end year of the 20-yr causal window. Source: `explore/tuckman_yang_checks.py`, copied Dec 9, 2026.*
+
+**Caps** (their 20-yr max/min diagnostic, with NDJ means).
+- Warm side (max − mean): largest in 2038, at the ENSO peak; falls 0.4 K by 2080.
+- Cold side (mean − min): flat at ~2.8 K from 2040 to ~2090.
+- Mean minus 50–80 m: keeps rising (+1.2 to 1.5 K since 1980) in both the 5°S–5°N and 1.5°S–1.5°N bands. So La Niña's extreme doesn't follow this vertical difference.
+
+<img src="journal_figs/2026-12-09_nino3_caps.png" width="60%">
+
+*Niño 3, NDJ. (a) Change since 1960–80 of the warmest NDJ (strongest El Niño), mean NDJ and coldest NDJ (strongest La Niña) per 20-yr causal window, each per member then averaged over the 100 members, and of the 50–80 m mean for two latitude bands. (b) Distances: max − mean, mean − min, and mean − subsurface. Source: `explore/nino3_caps.py`, copied Dec 9, 2026.*
+
+**Takeaways.**
+- The early part of their picture holds in CESM2: El Niño warms first, and the subsurface lags.
+- The decline comes from a closing warm side (El Niño failing to keep up with the mean) from ~2040, while stratification still rises. This fits the RO result that α drives the decline, and surface fluxes may explain the missing piece.
+- The cold side's link to stratification is weak at 50–80 m. It may follow deeper source water: the on-hold thermocline/T_sub test.
+
+
 ## Dec 8, 2026
 ### My summary of RO updates
 
