@@ -65,12 +65,14 @@ std of Nino 3.4 SST anomalies (ensemble mean removed), pooled over members in
 centred 40-year windows.
 
 Inputs: DATA_FP/cesm/{Th_emean.nc, Th_anom.nc, Th_3D.nc} and the CESM2-LE tos files
-(MMLEA archive, regridded to 2.5 deg). Global-mean and subtropical SST are
+(MMLEA archive, regridded to 2.5 deg). Global-mean, subtropical and tropical SST are
 cached in CACHE_FP/tuckman_yang/sst_indices.nc (reading the 100 tos files takes
 ~10 min).
 
 Outputs, in SAVE_FP/tuckman_yang/: tuckman_yang_checks.png/pdf (checks 1-2),
-tuckman_yang_proxy.png/pdf (check 3), and the key numbers printed.
+tuckman_yang_proxy.png/pdf (check 3), tuckman_yang_overlay.png/pdf (subtropical
+SST, tropical Pacific SST and the Nino 3 subsurface overlaid, and subsurface minus
+tropical surface), and the key numbers printed.
 
 Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set; submit as a PBS
 job the first time, to build the cache):
@@ -117,6 +119,11 @@ TOS_FP = pathlib.Path(
 SUBTROP_LATS = (15, 30)
 SUBTROP_LONS = slice(130, 280)
 
+## tropical Pacific for figure 3, as in Tuckman & Yang's Extended Data Fig. 2b:
+## latitudes and longitudes (deg E)
+TROP_LATS = slice(-5, 5)
+TROP_LONS = slice(130, 290)
+
 ## output folder under SAVE_FP, and cache subfolder under CACHE_FP
 SUBDIR = "tuckman_yang"
 
@@ -130,12 +137,12 @@ ERF_YEARS = np.arange(1850, 2401)
 
 def load_sst_indices():
     """
-    Global-mean and subtropical-Pacific SST of every member (area-weighted means of
-    tos over ocean points), cached on scratch.
+    Global-mean, subtropical-Pacific and tropical-Pacific SST of every member
+    (area-weighted means of tos over ocean points), cached on scratch.
 
     Returns:
-        - sst_idx (xr.Dataset): "global_sst" and "subtrop_sst" (deg C), each with
-          dims (member, time), monthly
+        - sst_idx (xr.Dataset): "global_sst", "subtrop_sst" and "trop_sst" (deg C),
+          each with dims (member, time), monthly
     """
 
     ## cached file
@@ -151,7 +158,7 @@ def load_sst_indices():
         ## one file per member, sorted as in preprocess/preprocess_cesm.py
         files = sorted(TOS_FP.glob("*.nc"))
 
-        ## loop over members, keeping the two means of each
+        ## loop over members, keeping the three means of each
         means = []
         for f in files:
 
@@ -173,9 +180,13 @@ def load_sst_indices():
             subtrop = tos.sel(lon=SUBTROP_LONS).where(in_band)
             subtrop_sst = subtrop.weighted(weights).mean(["lat", "lon"])
 
+            ## tropical Pacific box
+            trop = tos.sel(lat=TROP_LATS, lon=TROP_LONS)
+            trop_sst = trop.weighted(weights).mean(["lat", "lon"])
+
             ## load now, so the file can be closed
             member_means = xr.Dataset(
-                dict(global_sst=global_sst, subtrop_sst=subtrop_sst)
+                dict(global_sst=global_sst, subtrop_sst=subtrop_sst, trop_sst=trop_sst)
             )
             means.append(member_means.load())
 
@@ -823,3 +834,57 @@ if __name__ == "__main__":
     ## save
     fig.tight_layout()
     src.plot.save_fig(fig, "tuckman_yang_proxy", subdir=SUBDIR, png=True)
+
+    ## ---- figure 3: the lag argument, curves overlaid ----
+
+    ## tropical Pacific SST, ensemble mean, change from the reference period (K)
+    dT_trop = get_change(sst_idx["trop_sst"])
+
+    ## EP subsurface minus tropical surface (K): negative when the surface has
+    ## warmed more, i.e. when stratification has increased
+    dSub_minus_trop = dT_sub - dT_trop
+
+    ## the same difference if the subsurface simply followed subtropical SST
+    ## 27.2 yr earlier (no slopes)
+    dLag_minus_trop = dT_subtrop_lag - dT_trop
+
+    ## two panels: the curves, then their difference
+    fig, axs = plt.subplots(2, 1, figsize=(6.5, 5.5), sharex=True)
+
+    ## (a) the three warming curves, plus the lagged subtropical curve
+    ax = axs[0]
+    ax.plot(dT_subtrop["year"], dT_subtrop, c="C0", label="(i) subtropical Pacific SST")
+    ax.plot(dT_trop["year"], dT_trop, c="C3", label="(ii) tropical Pacific SST")
+    ax.plot(dT_sub["year"], dT_sub, c="k", label="(iii) Niño 3, 50-80 m")
+    ax.plot(
+        dT_subtrop_lag["year"],
+        dT_subtrop_lag,
+        c="C0",
+        ls="--",
+        label="(i) 27.2 yr earlier",
+    )
+    ax.set_title("(a) Warming", loc="left", fontsize=10)
+
+    ## (b) subsurface minus tropical surface, and the lagged version
+    ax = axs[1]
+    ax.plot(dSub_minus_trop["year"], dSub_minus_trop, c="k", label="(iii) $-$ (ii)")
+    ax.plot(
+        dLag_minus_trop["year"],
+        dLag_minus_trop,
+        c="C0",
+        ls="--",
+        label="(i) 27.2 yr earlier $-$ (ii)",
+    )
+    ax.set_title("(b) Subsurface minus tropical surface", loc="left", fontsize=10)
+    ax.set_xlabel("year (end of the 20-yr causal window)")
+    ax.set_xlim(1870, 2100)
+
+    ## shared axis labels and legends
+    for ax in axs:
+        ax.set_ylabel("change (K)")
+        ax.axhline(0, c="k", lw=0.5)
+        ax.legend(fontsize=7, loc="upper left")
+
+    ## save
+    fig.tight_layout()
+    src.plot.save_fig(fig, "tuckman_yang_overlay", subdir=SUBDIR, png=True)
