@@ -147,3 +147,96 @@ $$
 $$
 with $b$ the slope of $C_\text{mid}$ on $C_\text{hi}$. This only moves credit from mid to high cloud: $k_\text{hi} \to k_\text{hi} + b\,k_\text{mid}$, while $k_\text{lo}$, $k_\text{mid}$, the fit, $r$ and $R^2$ are unchanged. The physical reasoning is that a deep convective cloud fills both the mid and high bands, but we credit it to high cloud, since its high top is what marks it as deep. The regression can't tell the two bands apart, so this is a choice of attribution.
 
+## mixed layer heat budget derivation
+Advection terms
+$$
+\frac{\partial T}{\partial t} \propto -\mathbf{u}\cdot\nabla T = -\nabla\cdot\left(\mathbf{u}T\right) = -\frac{\partial}{\partial z}\left(wT\right) - \nabla_h \cdot\left(\mathbf{u}_h T\right),
+$$
+where the first equality comes from continuity ($\nabla\cdot\mathbf{u}=0$). The last term represents horizontal convergence of temperature fluxes.  
+
+Next, integrate each term from the surface to a level just below the bottom of the mixed layer, $-H$, assuming that $T$ is constant in the mixed layer.
+The tendency becomes:
+$$
+\int_{-H}^0 \frac{\partial T}{\partial t} \, dz = H\frac{\partial T_m}{\partial t},
+$$
+where $T_m$ is the average temperature from $-H$ to the surface (approximately equal to the constant mixed layer temperature, assuming $H$ is just below the base of the mixed layer).
+
+The vertical advection term becomes:
+$$
+\int_{-H}^0 -\frac{\partial}{\partial z}\left(wT\right) \, dz = w_e T_e,
+$$
+where $w_e=w(z=-H)$ and $T_e=T(z=-H)$ are the upwelling and temperature in the entrainment zone below the mixed layer.
+
+Before integrating horizontal advection, re-write it:
+$$
+    \nabla_h\cdot(\mathbf{u}_h T) = \mathbf{u}_h\cdot \nabla_h T + T\nabla_h\cdot \mathbf{u}_h.
+$$
+From continuity, we have $\nabla_h \cdot \mathbf{u}_h=-\frac{\partial w}{\partial z}$
+Integrating the second term over the layer (using $w(0)=0$, so $\int_{-H}^0 \partial w/\partial z\,dz = w(0) - w(-H) = -w_e$):
+$$
+   \int_{-H}^0 T\nabla_h\cdot \mathbf{u}_h\, dz = -\int_{-H}^0 T\frac{\partial w}{\partial z}\, dz \approx -T_m\int_{-H}^0 \frac{\partial w}{\partial z}\, dz = T_m w_e.
+$$
+This term enters the budget with a minus sign (from $-\nabla_h\cdot(\mathbf{u}_h T)$), giving $-w_e T_m$ below.
+
+Substituting back, we have a mixed layer budget of:
+$$
+    H\frac{\partial T_m}{\partial t} \propto w_e T_e - w_e T_m - \int_{-H}^0 \mathbf{u}_h\cdot \nabla_h T \, dz.
+$$ 
+Dropping the $m$ subscript and the $e$ subscript on $w$:
+$$
+    H\frac{\partial T}{\partial t} \propto w\left(T_e - T\right) - \int_{-H}^0 \mathbf{u}_h\cdot \nabla_h T \, dz.
+$$
+
+### Vertical terms
+Consider contribution of vertical advection to mixed layer heat budget:
+$$
+    Q_w \triangleq w\left(T_e - T\right) 
+$$
+
+#### Ekman 
+The Ekman terms those with $w'\neq 0$ and $T_e'=0$:
+$$
+    Q_{ek} = w'\left(\overline{T}_e-T\right) = w'\left(\overline{\Delta T}-T'\right),
+$$
+where $\Delta T=T_e-T$ is the difference between entrainment temperature and surface temperature (so $\overline{\Delta T}<0$). Upwelling cools the surface only while the entrained water is colder than the surface; it stops cooling once the surface has cooled to the entrainment temperature. With $T_e'=0$, the condition for cooling is:
+$$
+    T_e \leq T \iff \overline{T}_e \leq \overline{T} + T' \iff T'\geq \overline{\Delta T}.
+$$
+So the cold cap is at $T' = \overline{\Delta T}$.
+
+
+Writing $w'$ as a function of $T'$:
+$$
+    w'(T')=\beta_w T',
+$$
+where $\beta_w<0$ (warm anomalies weaken upwelling), yields, upon substitution:
+$$
+    Q_{ek} =  \beta_w T'\left(\overline{\Delta T}-T'\right)
+$$
+Both coefficients are positive: the linear one, $\beta_w\overline{\Delta T}>0$ (Ekman feedback), and the quadratic one, $-\beta_w>0$ (nonlinear heating).
+
+#### Thermocline
+The thermocline terms are those with $T_e'\neq 0$ and $w'=0$:
+$$
+    Q_{th} = \overline{w}\left(T_e-T\right) =  \overline{w}\left(\overline{T}_e+T_e'-\overline{T}-T'\right).
+$$
+Writing the entrainment temperature as a a function of eastern Pacific thermocline depth:
+$$
+    T'_e=f(h'),
+$$
+and writing eastern Pacific thermocline depth as a linear function of $T$ and $\hat{h}$:
+$$
+    h' = \hat{h} + \mu T'
+$$
+Cane and Zebiak's nonlinearity comes from assuming $f$ has a nonlinear dependence on $h'$.
+
+
+<!-- $$
+= (\overline{w}+w')\left(\overline{T}_e + T_e' - \overline{T} - T'\right)\\
+    = \overline{w}\overline{T}_e + \overline{w}T_e' - \overline{w}\overline{T}-\overline{w}T' + w'\overline{T}_e + w'T_e' - w'\overline{T} - w'T'\\
+    = \Big[\overline{w}\left(\overline{T}_e-\overline{T}\right) + w'\left(T_e-T\right)\Big] + \overline{w} T_e' - \overline{w}T' + w'\overline{T}_e-w'\overline{T}
+
+<!-- Note the average is:
+$$
+    \overline{Q}_w = \overline{w}\left(\overline{T}_e-\overline{T}\right) + \overline{w'\left(T_e'-T'\right)}
+$$ -->
