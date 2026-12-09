@@ -184,3 +184,6 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+
+# journal figure copies (local only)
+docs/journal_figs/

@@ -8,6 +8,10 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
 ## Dec 8, 2026
 ### My summary of RO updates
 
+<img src="journal_figs/2026-12-08_overview_effects.png" width="100%">
+
+*Change since 1870 in the variance (left, K²) and skewness (right) of DJF Niño 3 T in the RO control (first column), and the effect of removing the change since 1870 in R, R_o, α (net heat flux) or α's shortwave part (other columns); y axes shared within each row. Effect = control minus experiment, mean over 500 simulated copies, so each line is the part of the control's change that the removed change causes. Case ac1 (H = 50 m). Source: `ro_sensitivity/overview.py`, copied Dec 8, 2026.*
+
 #### 1. variance increases before 2010 driven by decrease in $\alpha$
 *Hypothesis*: driven by increase positive low-cloud feedback resulting from increased brightness of low clouds.
 
@@ -15,24 +19,51 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
 - linear component of $R$ drives change in variance
 - linear $\alpha$ decreases most in boreal summer/fall
 - linear $R_0$ increases as well, but mainly in boreal spring.
-- [fig: effect of $R_o$ and $\alpha$ changes on DJF variance, by season]
+
+<img src="journal_figs/2026-12-08_term_split_variance_early.png" width="42%">
+
+*Effect in 2010 on the DJF variance (K²) of removing R_o's (blue) or α's (red) change since 1870: its single terms (T¹, T², T³, α's h) removed one at a time and summed, or all together; grey: R fixed, and the sum of the R_o (all terms) and α (T terms) effects. Mean over 500 copies, ± one standard error. Source: `ro_sensitivity/term_split.py plot early`, copied Dec 8, 2026.*
+
+<img src="journal_figs/2026-12-08_season_split_effects_early.png" width="31%">
+
+*Effect in 2010 on the DJF variance (top, K²) and skewness (bottom) of removing R_o's, α's or R's change since 1870 in one running 3-month window (left, at its centre month; Aug–Oct shaded) or in longer sets (right). Source: `ro_sensitivity/season_split.py plot early`, copied Dec 8, 2026.*
+
+<img src="journal_figs/2026-12-08_season_split_coefs_compact_early.png" width="68%">
+
+*For reference: linear (top, yr⁻¹) and quadratic (bottom) coefficients of R_o, −α (net heat flux) and R = R_o + (−α) by calendar month in 1870 and 2010, their change, and the change's annual and Aug–Jan means (bars); Aug–Oct shaded. Source: `ro_sensitivity/season_split.py coefs early`, copied Dec 8, 2026.*
 
 **Why does $\alpha$ decrease?**  
 - decreases in $\alpha$ are dominated by the shortwave component.  
 - increases in the shortwave component are driven by low-cloud feedbacks.
 - increases in low-cloud feedback are dominated by increases in the efficiency of cloud feedbacks, rather than the low-cloud response to ENSO. 
+
+<img src="journal_figs/2026-12-08_cloud_response_low_jun-dec_linear.png" width="58%">
+
+*Low cloud, fractional change since 1870 in the linear coefficient of its part of α_cloud (α*, left), in its shortwave effect per % cloud (k, middle) and in its response to T (β, right); Jun–Dec mean, Niño 3; thin dashed: 10th–90th percentiles over single members. Top row of the figure in `results/cloud_feedback/cloud_feedback_story.md` section 5 (`explore/cloud_feedback/cloud_response.py`), copied Dec 8, 2026.*
+
 - Note: this is consistent with a brightening effect from increased aerosol emissions over the period
-- [fig: seasonal plot of $\alpha$ for low cloud/high cloud]
 
 #### 2. variance decrease after 2010 driven by increase in $\alpha$
 **RO evidence**
 - RO experiments show that $\alpha$ matters more overall
 - while both $R_o$ and $\alpha$ decrease in boreal summer, $R_o$ actually increases in boreal fall, opposing the net decrease in growth rate. Larger damping from $\alpha$ dominates in this season. The change in annual-mean $R_o$ is close to zero, while the change in annual-mean $\alpha$ is strongly negative.
 
+<img src="journal_figs/2026-12-08_season_split_effects.png" width="31%">
+
+*As the season-split effects in section 1, for the effect in 2080 of removing the change since 2010. Source: `ro_sensitivity/season_split.py plot`, copied Dec 8, 2026.*
+
+<img src="journal_figs/2026-12-08_season_split_coefs_compact.png" width="68%">
+
+*For reference: as the coefficient figure in section 1, for 2010 and 2080. Source: `ro_sensitivity/season_split.py coefs`, copied Dec 8, 2026.*
+
 **Why does linear $\alpha$ decrease?**  
 *Not sure...* Hypotheses:
 - decrease in aerosols reverses low-cloud brightness effect from earlier period ($k$ decreases?)
 - weakening meridional/zonal gradients in eastern equatorial Pacific reduce mean low-cloud cover (reducing linear component of $\beta$ for low clouds, and strength of positive low cloud feedback). They also make it easier to initiate deep convection (strengthing the negative high/mid cloud feedback)
+
+<img src="journal_figs/2026-12-08_cloud_response_alpha_jun-dec.png" width="69%">
+
+*Change since 1870 in the linear (top, yr⁻¹) and quadratic (bottom, K⁻¹ yr⁻¹) coefficients of α_cloud (left) and of its low, mid and High* parts, Jun–Dec, Niño 3; thin dashed: single members (10th–90th percentiles). 2010 → 2080: α₁ +0.77 (mid +0.53, low +0.22). Source: `results/cloud_feedback/cloud_feedback_story.md` section 4, copied Dec 8, 2026.*
 
 
 #### 3. skewness decrease after 2010 driven by (i) decrease in strength of ocean feedbacks which generate ENSO asymmetry and (ii) increase in nonlinear damping strength.
@@ -42,6 +73,10 @@ date. Issues: [ktcarr/RO-change-over-time](https://github.com/ktcarr/RO-change-o
 - while quadratic component drives $R_o$'s contribution to skewness decrease, both linear and quadratic components drive $\alpha$'s contribution: stronger damping weakens variance (reducing importance of nonlinearities overall). 
 - The decrease in $R_o$'s quadratic component is very large in springtime, when ENSO's spatial structure changes most.
 - The seasonal structure of $\alpha$'s quadratic component doesn't change much. It's seasonal contribution to skewness changes mirrors its linear component.
+
+<img src="journal_figs/2026-12-08_term_split_skewness.png" width="42%">
+
+*Effect in 2080 on the skewness of DJF Niño 3 T of removing R_o's (blue) or α's (red) change since 2010: its single terms (T¹, T², T³, α's h) removed one at a time and summed, or all together; grey: R fixed, and the sum of the R_o (all terms) and α (T terms) effects. Mean over 500 copies, ± one standard error. Source: `ro_sensitivity/term_split.py plot`, copied Dec 8, 2026.*
 
 **Why does quadratic $R_o$ decrease?**  
 *Not sure...* Hypotheses/notes:
@@ -159,7 +194,7 @@ where $C_i$ is the fraction of cloud coverage at the given level and $k_i$ is a 
   the low, mid and high cloud response to the Niño 3 SST anomaly over time. The coefficients
   don't really follow the patterns in the cloud climatology or in α (the cloud part of the
   shortwave feedback); not sure why.
-  <img src="journal_figs/2026-12-02_cloud_response_over_time_coefs.png" width="100%">
+  <img src="journal_figs/2026-12-02_cloud_response_over_time_coefs.png" width="69%">
   *Linear (top) and quadratic (bottom) coefficients of the cloud shortwave feedback α_cloud
   and of the low, mid and high cloud responses over Niño 3, annual mean, by 40-year window;
   dashed: 10th-90th percentiles over single members. Source:
@@ -173,7 +208,7 @@ where $C_i$ is the fraction of cloud coverage at the given level and $k_i$ is a 
   warm anomaly, so a more negative k_low means more sunlight reaches the surface per K of
   warming, a smaller (more amplifying) α, and a larger growth rate. Mid and high cloud shade
   more per % of cloud over the whole period instead.
-  <img src="journal_figs/2026-12-02_high_first_k_change.png" width="100%">
+  <img src="journal_figs/2026-12-02_high_first_k_change.png" width="54%">
   *Left: change since 1870 in k (W m⁻² %⁻¹; annual mean of the monthly values) for low cloud,
   Mid\* (mid cloud minus the part that follows high cloud) and high cloud, by 40-year window.
   Right: b, the slope of mid cloud on high cloud (% mid per % high), annual and June-December
