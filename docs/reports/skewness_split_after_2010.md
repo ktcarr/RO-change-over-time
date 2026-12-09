@@ -25,7 +25,7 @@ estimated? In particular:
 | Which depth for α: effective depth vs CESM2's mixed layer; top-50 m budget | done |
 | Which of R_o's and α's terms lower the skewness (term-by-term RO experiments) | done |
 | Seasonality of the R_o and α changes (H = 50 m) | done |
-| Literature on ENSO's variance and skewness decline | to do |
+| Literature on ENSO's variance and skewness decline | done (first pass) |
 
 **So far:**
 - In the RO, R's effect on skewness after 2010 comes from August–January, mostly
@@ -46,6 +46,12 @@ estimated? In particular:
   (ASO: −0.13 against α's −0.04); α acts later, through stronger damping in October–March
   (NDJ: −0.10). Over the year, α carries all of R's variance drop; R_o's change lowers the
   variance in the growth season and raises it in winter.
+- Literature (first pass, see "What published work found"): published mechanisms for the
+  variance drop (weaker thermocline feedback, stronger shortwave and latent damping as
+  convection reaches the east) fit α's post-2010 rise. For the skewness drop, the
+  weaker nonlinearity of the convective (wind) response would act through R_o's T² term.
+  Before 2010, the literature puts the variance rise in ocean stratification (R_o in our
+  split), while our RO puts it in α.
 
 ## SST against the top-50 m temperature
 
@@ -455,6 +461,86 @@ all months and Aug–Jan.*
 *Caveats (as `season_R.py`): removing a change in some months gives a stepwise seasonal
 cycle the one-harmonic fit never produced; the RO's seasonal phase of skewness in 2080 is
 off, so this says which months matter in the RO, not necessarily in CESM2.*
+
+## What published work found
+
+*First pass, Dec 8, 2026 (#14). Papers from the Zotero library, read in full or by
+section unless noted. This section reports the papers' findings; how they relate to our
+RO results is in the "Relation to our results" lines. Most of the CMIP studies cover the
+period after 2100, later than our 2080.*
+
+**Variance rise before 2010.**
+- Cai et al. (2023, Nat. Rev. Earth Environ.): in CMIP6, ENSO SST variance is about 10%
+  larger after 1960 than before, beyond internal variability in large ensembles. Across
+  models the rise scales with stronger equatorial upper-ocean stratification (the surface
+  warms before the subsurface), which strengthens ocean–atmosphere coupling. In the two
+  models with single-forcing runs, falling aerosols after the mid-1980s added to it.
+- Tuckman & Yang (2026, arXiv; includes the CESM2 large ensemble under SSP3-7.0): ENSO
+  rises, then falls, under warming. El Niño maxima warm with the surface (little upwelling
+  during El Niño), while La Niña minima, set by upwelled subsurface water, lag by decades
+  (the subtropical-cell time, about 24 years in CESM2), so the range between them widens.
+  In an idealized MITgcm budget the rise comes from stratification (the Ekman feedback),
+  the fall from a slower Walker circulation and stronger surface-flux damping
+  (Clausius–Clapeyron). That MITgcm has no clouds and no shortwave anomalies.
+- *Relation to our results:* in the RO, α carries the rise to 2010 (+0.41 of R's
+  +0.43 K²; low-cloud brightening, `skewness_split_before_2010.md`), and R_o's net effect is
+  about zero. The stratification signal may still be in R_o: its weaker cubic damping in
+  summer and its spring rise in the linear term are offset by its falling linear term in
+  the fall.
+
+**Variance drop after 2010.**
+- Peng, Xie & Deser (2024, Nat. Clim. Change), 2241–2290 vs 1941–1990, 15 CMIP models:
+  the eastern Pacific passes the convective threshold, mean upwelling collapses, and the
+  thermocline feedback weakens (weaker upwelling, and a larger thermal expansion
+  coefficient, so a given sea-level anomaly means a smaller subsurface temperature
+  anomaly). Thermodynamic damping strengthens, mostly from shortwave (convection over the
+  warmer eastern Pacific) and latent heat.
+- Geng et al. (2024, Nat. Commun.; supplement only read): the same transition to a
+  permanent El Niño-like state after 2100 lowers ENSO variance.
+- *Relation to our results:* stronger shortwave damping from convection matches α's linear
+  rise after 2010, which comes mostly from mid cloud (#3).
+
+**Skewness drop after 2010.**
+- Geng & Cai (2025, GRL), 14 CMIP models with positive skewness: skewness falls after
+  2100, in the third moment, not as a side effect of the variance change. Once the
+  eastern Pacific passes the convective threshold, rainfall can drop as much for cold
+  anomalies as it rises for warm ones, so the convective (and wind) response becomes less
+  asymmetric. The nonlinear SST response to the thermocline changes little.
+- Tuckman (2025, GRL), idealized MITgcm equilibrium runs: weaker ENSO in warmer climates
+  is less nonlinear, because the nonlinear advection terms shrink faster than the linear
+  ones as the anomalies get smaller.
+- Liu et al. (2023, npj Clim. Atmos. Sci.), CESM1 CO₂-removal ensemble: eastern Pacific
+  skewness falls near the CO₂ peak because the El Niño-like mean zonal SST gradient caps
+  El Niño's maximum intensity, and because larger variance divides the third moment by
+  more; the subsurface nonlinear dynamical heating that favours El Niño also weakens.
+- Kohyama, Hartmann & Battisti (2018, GRL), GFDL-ESM2M and MIROC5 under 4×CO₂: stronger
+  stratification makes the thermocline less sensitive to wind, so SST's nonlinear response
+  to the thermocline weakens, and with it both the asymmetry and (in GFDL-ESM2M) the
+  amplitude.
+- *Relation to our results:* a nonlinear wind response is part of R_o in our split, so
+  Geng & Cai's mechanism would show up as R_o's T² drop. Tuckman (2025)'s amplitude
+  argument is the one our scaling check contradicts for α's linear term (σ alone predicts
+  −0.36, the experiment gives −0.15).
+
+**Bounds on T and cubic damping (hypothesis for R_o's weaker cubic term before 2010).**
+- Battisti & Hirst (1989, J. Atmos. Sci.; abstract read, the PDF is a scan): in the
+  Zebiak–Cane model the limiting nonlinearity is how the temperature of upwelled water
+  depends on thermocline depth, and the nonlinearities act mainly as a bound on ENSO's
+  amplitude; they derive a nonlinear analog model (its exact cubic form not yet checked).
+- The nonlinear recharge oscillator of Jin (1998) and Timmermann et al. (2003), as used by
+  Kohyama et al. (2018), writes the subsurface temperature as a tanh between a warm
+  temperature T_r and a deep temperature T_r0: the two caps of our hypothesis. Kohyama &
+  Hartmann (2017, not in the library) take the gap between the near-surface and
+  below-thermocline temperatures as what sets the nonlinear warming response.
+- *Relation to our results:* wider caps would weaken cubic damping and raise variance,
+  while Kohyama et al. find that stronger stratification weakens nonlinearity and
+  amplitude through a stiffer thermocline. The two act through different channels
+  (T's saturation vs h's response to wind); the proposed CESM2 test of the caps (D₊, D₋,
+  and R_o's R₃/R₁; comment on #14) would tell them apart.
+
+**Not in the Zotero library** (DOIs to add): Kohyama & Hartmann 2017,
+10.1175/jcli-d-16-0541.1; Ham 2017, 10.1002/2017gl074842; Jin 1998,
+10.1175/1520-0469(1998)055<2458:asmftp>2.0.co;2.
 
 ## Links
 
