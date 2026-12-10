@@ -75,7 +75,7 @@ def _(mo):
 
     **Outputs** (`SAVE_FP/cloud_feedback/figs/`): `xro_sw_over_time`,
     `xro_parts_by_month`, `xro_recon_over_time`, `xro_parts_over_time`,
-    `xro_level_low`, `xro_level_mid`. Fits cached in
+    `xro_level_low`, `xro_level_mid`, `xro_h_term_over_time`. Fits cached in
     `CACHE_FP/cloud_feedback/xro_fit_robustness.nc`.
     """)
     return
@@ -802,6 +802,56 @@ def _(H_ML, SEASONS, fits_k, k, season_mean, src):
             print(
                 f"{_v} {_fit}: max |k beta - alpha*_1| = {_gap:.3f} (max |alpha*_1| {_size:.3f}) yr^-1"
             )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## The ĥ term of each part (XRO only)
+
+    $\alpha_h$: minus the XRO fit's coefficient of $\hat h$, times $T_\text{scale}$, so in K yr⁻¹
+    per unit $\hat h$ ($\hat h$ is the thermocline depth over its western-Pacific standard
+    deviation, with its dependence on $T$ removed). Positive: a deeper thermocline ($\hat h > 0$)
+    goes with less shortwave warming of the mixed layer.
+    """)
+    return
+
+
+@app.cell
+def _(
+    COLORS,
+    PARTS,
+    PART_LABELS,
+    SEASONS,
+    T_scale,
+    fits_k,
+    plt,
+    season_mean,
+    src,
+):
+    ## alpha_h of alpha_cloud and each part over time, annual and Jun-Dec, in
+    ## K yr^-1 per unit h_hat
+    _fig, _axs = plt.subplots(1, 2, figsize=(7, 2.8), sharey=True)
+    for _j, (_season, _months) in enumerate(SEASONS.items()):
+        for _part in PARTS:
+            _x = fits_k[f"part_{_part}"].sel(fit="xro", param="h") * T_scale
+            _x = season_mean(_x, _months)
+            _axs[_j].plot(_x["year"], _x, c=COLORS[_part], label=PART_LABELS[_part])
+
+        ## zero line and title
+        _axs[_j].axhline(0, c="k", lw=0.5)
+        _axs[_j].set_title(_season, fontsize=10)
+
+    ## labels and legend
+    _axs[0].set_ylabel(r"$\alpha_h$ (K yr$^{-1}$ per unit $\hat h$)")
+    _axs[1].legend(fontsize=7, loc="upper left", bbox_to_anchor=(1, 1))
+
+    ## save
+    _fig.tight_layout()
+    src.plot.save_fig(
+        _fig, "xro_h_term_over_time", subdir="cloud_feedback/figs", png=True
+    )
     return
 
 
