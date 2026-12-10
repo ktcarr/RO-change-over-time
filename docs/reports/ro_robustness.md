@@ -251,6 +251,46 @@ net α's effect (sensible heat, which has no experiment of its own, plus the int
   fluxes (net α −0.12 to −0.21 of −0.43 to −0.49), mostly latent heat and longwave,
   little from shortwave.
 
+### α's ĥ term (#1, Dec 9, 2026)
+
+α from XRO's fit has an ĥ term (the flux's part of F₁). A surface flux has no direct physical
+reason to depend on the thermocline depth, and the ĥ term might take El Niño/La Niña asymmetry
+away from α's T terms. Two questions, answered from existing runs. Effects are as above:
+control minus experiment, mean over 500 copies, on DJF skewness and on the warm and cold
+contributions to the DJF variance (K²).
+
+**Bookkeeping: which experiment holds α's ĥ term.** The R_o experiment fixes only R_o's T terms
+(T, T², T³); the α experiments fix all of α's terms, ĥ included. α's ĥ term fixed alone
+(`term_split.py`, ac1; net heat flux):
+
+| α's ĥ term fixed alone | Skewness | Warm (K²) | Cold (K²) |
+|---|---|---|---|
+| Change since 2010 removed, effect in 2080 | −0.004 | +0.015 | +0.025 |
+| Change since 1870 removed, effect in 2010 | −0.004 | −0.003 | +0.004 |
+
+Booked with R_o instead of α, it would move R_o's effect on skewness after 2010 from −0.172 to
+about −0.176 and α's from −0.165 to −0.159. `ac1_split`'s α experiments without the ĥ term
+agree: the net flux's skewness effect from 2010 to 2080 is −0.14 either way. The shortwave's
+variance effect in 2080 changes from −1.40 (ĥ fixed) to −1.18 K² (ĥ left free).
+
+**Estimation: ĥ as a predictor.** Leaving ĥ out of α's fit changes α's T terms, and R_o's by the
+same amount, since R = R_o − α and R doesn't change. The only check so far is ac1_alphaT (α
+fitted on T alone at lag 0, without an instrument). Change in the effect on skewness from 2010
+to 2080 (each experiment removes the change since 1870):
+
+| Experiment | ac1 (α with ĥ) | ac1_alphaT (α on T alone) |
+|---|---|---|
+| R_o | −0.20 | −0.22 |
+| α, net heat flux | −0.14 | −0.17 |
+| α, shortwave | −0.11 | −0.17 |
+| R (the same RO) | −0.31 | −0.31 |
+
+- **The R_o/α split of the post-2010 skewness decline doesn't depend on ĥ:** the bookkeeping is
+  negligible, and α on T alone moves R_o's share by 0.02.
+- ac1_alphaT changes two things (no ĥ, no instrument). The one-change test would keep ĥ as an
+  instrument but not as a predictor. That needs two-stage least squares, since XRO's fit needs as
+  many instruments as predictors, and would go in `ro_tools`.
+
 ## Other variables as T
 
 ![T variables, changes](../../results/ro_sensitivity/tvar_control_change.png)
