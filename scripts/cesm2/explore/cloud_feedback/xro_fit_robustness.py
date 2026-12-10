@@ -343,6 +343,14 @@ def _(
         [1.0, T_scale, T_scale**2, 1.0], coords=dict(param=["T1", "T2", "T3", "h"])
     )
     fits_k = fits / PER_K
+
+    ## the cloud responses are in % (not scaled by T_scale like the warming
+    ## rates), so per kelvin they need one more factor of T_scale: % K^-n
+    for _name in fits_k.data_vars:
+        if _name.startswith("beta_"):
+            fits_k[_name] = fits_k[_name] / T_scale
+        else:
+            pass
     return (fits_k,)
 
 
@@ -772,10 +780,10 @@ def _(
 
 
 @app.cell
-def _(H_ML, SEASONS, T_scale, fits_k, k, season_mean, src):
-    ## check: alpha* = k beta (times the warming rate of 1 W m^-2, per unit T),
+def _(H_ML, SEASONS, fits_k, k, season_mean, src):
+    ## check: alpha* = k beta times the warming rate of 1 W m^-2 (K yr^-1),
     ## exact for the by-month fit, approximate for XRO's; Jun-Dec alpha_1
-    _conv = src.data.flux_to_tendency(1.0, H=H_ML) / T_scale
+    _conv = src.data.flux_to_tendency(1.0, H=H_ML)
     for _v in ["cldlow", "cldmed"]:
         ## k by calendar month, relabelled with the fits' cycle coordinate
         _k = k.sel(predictor=_v, drop=True).rename(month="cycle")
