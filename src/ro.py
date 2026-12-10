@@ -1911,3 +1911,37 @@ def get_period(argv):
     period = dict(PERIODS[name], name=name)
 
     return period
+
+
+## the case the split-experiment scripts use unless one is named
+DEFAULT_SPLIT_CASE = "ac1"
+
+
+def get_split_case(argv):
+    """
+    The fit case of a split-experiment script, from its optional third
+    command-line argument (after the step and the period), and the suffix its
+    outputs get: none for the default case (ac1), so its names are unchanged,
+    else "_<case>".
+
+    Args:
+        - argv (list of str): the command line (sys.argv)
+
+    Returns:
+        - case (str): the case's tag (a key of cases.CASES)
+        - case_suffix (str): "" for the default case, else "_<case>"
+    """
+
+    ## the third argument if given, else the default
+    if len(argv) > 3:
+        case = argv[3]
+    else:
+        case = DEFAULT_SPLIT_CASE
+
+    ## no suffix for the default case
+    if case == DEFAULT_SPLIT_CASE:
+        case_suffix = ""
+    else:
+        case_suffix = f"_{case}"
+
+    return case, case_suffix

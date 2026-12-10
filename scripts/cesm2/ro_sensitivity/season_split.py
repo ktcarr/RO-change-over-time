@@ -45,10 +45,14 @@ default) is 2010 -> 2080 as above; "early" repeats everything for 1870 ->
 2010 (#18), with tag ac1_seasonsplit_early, season_R.py's and term_split.py's
 early experiments for reference, and output names ending in _early.
 
+Case (optional third command-line argument, src.ro.get_split_case): ac1 by
+default; another case (e.g. ac2, ac1_t50) uses its own fits and control, tags
+<case>_..., and output names ending in _<case> after the period's suffix.
+
 Usage (from scripts/cesm2, with DATA_FP and SAVE_FP set):
-    python ro_sensitivity/season_split.py coefs [early]
-    python ro_sensitivity/season_split.py simulate [early]
-    python ro_sensitivity/season_split.py plot [early]
+    python ro_sensitivity/season_split.py coefs [early [case]]
+    python ro_sensitivity/season_split.py simulate [early [case]]
+    python ro_sensitivity/season_split.py plot [early [case]]
 """
 
 import calendar
@@ -72,14 +76,18 @@ import season_R
 ## the period (late: 2010 -> 2080, early: 1870 -> 2010), from the optional
 ## second command-line argument
 PERIOD = src.ro.get_period(sys.argv)
-SUFFIX = PERIOD["suffix"]
+PERIOD_SUFFIX = PERIOD["suffix"]
 
 ## the case whose fits and control are reused, this test's folder, and the
 ## folders of the experiments it is checked against (the same period's)
-CASE = "ac1"
-TAG = "ac1_seasonsplit" + SUFFIX
-TAG_TERMS = "ac1_terms" + SUFFIX
-TAG_SEASON_R = "ac1_seasonR" + SUFFIX
+## (the case is the optional third argument; ac1 by default)
+CASE, CASE_SUFFIX = src.ro.get_split_case(sys.argv)
+TAG = f"{CASE}_seasonsplit" + PERIOD_SUFFIX
+TAG_TERMS = f"{CASE}_terms" + PERIOD_SUFFIX
+TAG_SEASON_R = f"{CASE}_seasonR" + PERIOD_SUFFIX
+
+## the suffix of the output files: the period's, then the case's (none for ac1)
+SUFFIX = PERIOD_SUFFIX + CASE_SUFFIX
 
 ## the reference window, and the window the effects are reported in
 REF_YEAR = PERIOD["ref_year"]
@@ -159,7 +167,7 @@ def get_case_dir(tag):
 
 def load_parts():
     """
-    The ac1 case's fits, and the coefficients of R, R_o and -α.
+    The case's fits (CASE), and the coefficients of R, R_o and -α.
 
     Returns:
         - fits (xr.Dataset): fitted parameters (fits.nc)

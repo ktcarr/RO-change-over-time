@@ -40,9 +40,13 @@ default) is 2010 -> 2080 as above; "early" repeats everything for 1870 ->
 check against the 1870-referenced experiments compares the same experiment
 twice, so the two must agree exactly.
 
+Case (optional third command-line argument, src.ro.get_split_case): ac1 by
+default; another case (e.g. ac2, ac1_t50) uses its own fits and control, tags
+<case>_..., and output names ending in _<case> after the period's suffix.
+
 Usage (from scripts/cesm2, with DATA_FP and SAVE_FP set):
-    python ro_sensitivity/term_split.py simulate [early]
-    python ro_sensitivity/term_split.py plot [early]
+    python ro_sensitivity/term_split.py simulate [early [case]]
+    python ro_sensitivity/term_split.py plot [early [case]]
 """
 
 import os
@@ -66,9 +70,10 @@ import cases
 ## second command-line argument
 PERIOD = src.ro.get_period(sys.argv)
 
-## the case whose fits and control are reused, and this test's folder
-CASE = "ac1"
-TAG = "ac1_terms" + PERIOD["suffix"]
+## the case whose fits and control are reused (optional third argument; ac1
+## by default), and this test's folder
+CASE, CASE_SUFFIX = src.ro.get_split_case(sys.argv)
+TAG = f"{CASE}_terms" + PERIOD["suffix"]
 
 ## the experiments' reference window: the changes after it are removed
 REF_YEAR = PERIOD["ref_year"]
@@ -76,8 +81,8 @@ REF_YEAR = PERIOD["ref_year"]
 ## the window whose effects are shown
 SHOW_YEAR = PERIOD["end_year"]
 
-## the suffix of the output files
-SUFFIX = PERIOD["suffix"]
+## the suffix of the output files: the period's, then the case's (none for ac1)
+SUFFIX = PERIOD["suffix"] + CASE_SUFFIX
 
 ## the terms of each part, by the experiment-name suffix
 RO_SUBSETS = dict(T1=["T1"], T2=["T2"], T3=["T3"], all=src.ro.R_PARAMS)

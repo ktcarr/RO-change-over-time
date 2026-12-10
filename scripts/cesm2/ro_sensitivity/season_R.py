@@ -53,9 +53,13 @@ Period (optional second command-line argument, src.ro.PERIODS): "late" (the
 default) is 2010 -> 2080 as above; "early" repeats everything for 1870 ->
 2010 (#18), with tag ac1_seasonR_early and output names ending in _early.
 
+Case (optional third command-line argument, src.ro.get_split_case): ac1 by
+default; another case (e.g. ac2, ac1_t50) uses its own fits and control, tags
+<case>_..., and output names ending in _<case> after the period's suffix.
+
 Usage (from scripts/cesm2, with DATA_FP and SAVE_FP set):
-    python ro_sensitivity/season_R.py simulate [early]   (heavy: season_R.pbs)
-    python ro_sensitivity/season_R.py plot [early]
+    python ro_sensitivity/season_R.py simulate [early [case]]   (heavy: PBS)
+    python ro_sensitivity/season_R.py plot [early [case]]
 """
 
 import calendar
@@ -74,9 +78,10 @@ import src.ro
 ## second command-line argument
 PERIOD = src.ro.get_period(sys.argv)
 
-## the case whose fits and control are reused, and this test's folder
-CASE = "ac1"
-TAG = "ac1_seasonR" + PERIOD["suffix"]
+## the case whose fits and control are reused (optional third argument; ac1
+## by default), and this test's folder
+CASE, CASE_SUFFIX = src.ro.get_split_case(sys.argv)
+TAG = f"{CASE}_seasonR" + PERIOD["suffix"]
 
 ## the reference window: R is fixed to its value here
 REF_YEAR = PERIOD["ref_year"]
@@ -84,8 +89,8 @@ REF_YEAR = PERIOD["ref_year"]
 ## the window the effects are reported in
 END_YEAR = PERIOD["end_year"]
 
-## the suffix of the output files
-SUFFIX = PERIOD["suffix"]
+## the suffix of the output files: the period's, then the case's (none for ac1)
+SUFFIX = PERIOD["suffix"] + CASE_SUFFIX
 
 ## the four standard seasons, among the running 3-month windows
 SEASON_NAMES = ["DJF", "MAM", "JJA", "SON"]
@@ -533,7 +538,7 @@ def write_table(effects, se, ctrl_change, R_1870, path):
     ## header: what each column is
     lines = [
         f"Effects in {END_YEAR} of fixing R (R_1, R_2, R_3) to its {REF_YEAR} values "
-        "in some calendar months (ac1; control - experiment; mean ± standard error "
+        f"in some calendar months ({CASE}; control - experiment; mean ± standard error "
         "over 500 copies). warm, cold, total: contributions to the variance of "
         "DJF T (K^2); skew: skewness of DJF T.",
         "",

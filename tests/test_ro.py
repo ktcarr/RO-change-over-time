@@ -930,3 +930,20 @@ def test_get_period():
     period = src.ro.get_period(["script.py", "plot", "early"])
     assert (period["ref_year"], period["end_year"]) == (1870, 2010)
     assert period["suffix"] == "_early" and period["name"] == "early"
+
+
+def test_get_split_case():
+    """
+    The split scripts' case: ac1 with no suffix by default (and when named),
+    another case with the suffix _<case>.
+    """
+
+    ## no case argument: ac1, no suffix
+    assert src.ro.get_split_case(["script.py", "plot", "early"]) == ("ac1", "")
+
+    ## ac1 named: still no suffix
+    assert src.ro.get_split_case(["script.py", "plot", "early", "ac1"]) == ("ac1", "")
+
+    ## another case: its suffix
+    case = src.ro.get_split_case(["script.py", "plot", "early", "ac2"])
+    assert case == ("ac2", "_ac2")
