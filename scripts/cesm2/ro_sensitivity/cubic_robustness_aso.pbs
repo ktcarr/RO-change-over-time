@@ -1,6 +1,6 @@
 #!/bin/bash
 ## Simulate cubic_robustness.py's Aug-Oct experiments (#19): one case per
-## array index, in the order of ASO_CASES (ac1, ac3, fwd_ac3).
+## array index, in the order of ASO_CASES (ac1, ac3, fwd_ac3, ac2, ac1_t50).
 ##
 ## Submit from the repo root:
 ##     qsub -o /glade/derecho/scratch/kcarr/pbs_logs/ scripts/cesm2/ro_sensitivity/cubic_robustness_aso.pbs
@@ -10,7 +10,7 @@
 #PBS -q casper
 #PBS -l select=1:ncpus=1:mem=20GB
 #PBS -l walltime=02:00:00
-#PBS -J 0-2
+#PBS -J 0-4
 #PBS -j oe
 
 ## the repo's environment and data paths (as in envs/conda-meta/state)
@@ -23,5 +23,5 @@ export MPLBACKEND=Agg
 ## run from scripts/cesm2, like the other scripts
 cd $REPO/scripts/cesm2
 ## the case for this array index
-CASES=(ac1 ac3 fwd_ac3)
+CASES=(ac1 ac3 fwd_ac3 ac2 ac1_t50)
 $REPO/envs/bin/python ro_sensitivity/cubic_robustness.py aso_simulate ${CASES[$PBS_ARRAY_INDEX]}

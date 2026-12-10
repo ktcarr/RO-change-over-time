@@ -49,7 +49,7 @@ Steps (first command-line argument):
       early experiments (Ro_ASO -0.102 K^2, alpha_ASO +0.262, Ro_all +0.038).
 
 Coefficients are for non-dimensional T (in units of T_scale = 1.23 K, the
-same in every case), in yr^-1.
+same in every case except ac1_t50, 1.33 K), in yr^-1.
 
 Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set):
     python ro_sensitivity/cubic_robustness.py cases
@@ -77,16 +77,22 @@ import cases
 
 ## the fit cases compared, with their labels (cases.py documents their
 ## settings): the published fit, the centered lag-2 fits with 3 and 1
-## harmonics, the forward-difference fits, and two variants of ac1 (α fitted
-## at lag 0; the constant given a seasonal cycle)
+## harmonics, the forward-difference fits, and variants of ac1 (α fitted at
+## lag 0; the constant given a seasonal cycle); then 2 harmonics (robustness to
+## the seasonal cycle's order) and T = Nino 3 top-50 m temperature (robustness
+## to the definition of T; its T_scale is 1.33 K rather than 1.23 K, so its
+## non-dimensional T^3 coefficient is (1.33 / 1.23)^2 = 1.17 times the one for
+## the same dimensional cubic damping)
 CASES = dict(
     published="published",
     ac3="ac3",
+    ac2="ac2",
     ac1="ac1",
     fwd_ac3="fwd_ac3",
     fwd_ac1="fwd_ac1",
     ac1_alphaT="ac1_alphaT",
     ac1_cseas="ac1_cseas",
+    ac1_t50="ac1_t50",
 )
 
 ## the windows compared (labeled by their centre year)
@@ -116,9 +122,10 @@ CACHE_SUBDIR = "cubic_robustness"
 ## the mixed-layer depth that turns fluxes into warming rates (m), as ac1
 H_ML = 50
 
-## the cases of the Aug-Oct experiments: ac1, and the two 3-harmonic cases at
-## the low-T^3 end of the trade-off
-ASO_CASES = ["ac1", "ac3", "fwd_ac3"]
+## the cases of the Aug-Oct experiments: ac1, the two 3-harmonic cases at the
+## low-T^3 end of the trade-off, 2 harmonics, and T = top-50 m temperature
+## (the order of the array job in cubic_robustness_aso.pbs)
+ASO_CASES = ["ac1", "ac3", "fwd_ac3", "ac2", "ac1_t50"]
 
 ## the Aug-Oct experiments: name -> (part, terms or None for all, months)
 ASO_MONTHS = [8, 9, 10]
@@ -785,7 +792,7 @@ def write_table(changes, fp):
     ## header: what the numbers are
     lines = [
         f"Change {REF_YEAR} -> {END_YEAR} in the coefficients of R, R_o and -alpha (net flux)",
-        "for non-dimensional T (T_scale = 1.23 K), yr^-1, averaged over the month set.",
+        "for non-dimensional T (T_scale = 1.23 K; ac1_t50: 1.33 K), yr^-1, averaged over the month set.",
         "",
         f"{'case':<12}{'part':<7}{'term':<6}{'Aug-Oct':>9}{'annual':>9}",
     ]
