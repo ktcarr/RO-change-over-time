@@ -880,10 +880,53 @@ values of each calendar month, centered (one-sided in the first and last 15 year
   ensembles are stationary within a window, so the test doesn't include a forced change
   in variance within the window.
 
+## Late effects from a 2010 baseline (Dec 11, 2026)
+
+![late effects, both baselines](../../results/ro_sensitivity/late_baseline.png)
+
+*Effect in 2080 of each part's change since 2010, in the eight cases of the outline's case
+comparison. Hollow: the late effects used so far (1870 baseline: the effect in 2080 minus
+that in 2010, each experiment keeping the part at its 1870 values). Filled: the experiment
+keeps the part at its 2010 values (2010 baseline), so the effect is that of the change since
+2010 alone, without the interaction with the part's pre-2010 change.*
+
+Script `ro_sensitivity/late_baseline.py` (`late_baseline.pbs`, one job per case; only the
+windows from 2010 are simulated, with the control's seeds); table
+`results/ro_sensitivity/late_baseline.txt` (with the warm and cold contributions and the
+2010 baseline's standard errors, 0.002–0.02). ac1's 2010-baseline values reproduce the
+"All months" effects of `season_R.py` and `season_split.py` (R −0.28, R_o −0.17, α −0.17 in
+skewness). Ranges over the eight cases, 1870 baseline → 2010 baseline:
+
+| Effect of | On variance (K²) | On skewness |
+|---|---|---|
+| R | −0.79 to −1.63 → −0.83 to −1.76 | −0.26 to −0.31 → −0.24 to −0.28 |
+| R_o (published left out) | +0.07 to +0.44 → +0.08 to +0.46 (ac1_hwin +0.82 → +0.68) | −0.17 to −0.20 → −0.15 to −0.19 |
+| R_o, published | +0.82 → +0.81 | +0.02 → +0.005 |
+| α, net | −1.25 to −2.10 → −1.37 to −2.33 | −0.09 to −0.17 → −0.10 to −0.20 |
+| α, shortwave | −1.45 to −2.23 → −1.60 to −2.40 | −0.06 to −0.14 → −0.03 to −0.12 |
+| α, latent heat + longwave | −0.02 to +0.46 → −0.08 to +0.33 | −0.03 to −0.09 → −0.07 to −0.13 |
+
+- **No sign changes, and nothing moves between the robust and not-robust lists.**
+- **Skewness:** R's drop is 0.01–0.04 smaller with the 2010 baseline; R_o and α stay
+  comparable (R_o at least α in 5 of the 7 non-published cases). Published's R_o stays about
+  zero, so it comes from the published settings, not from the pre-2010 interactions.
+- **The flux split of the skewness drop shifts away from shortwave:** shortwave's effect is
+  0.02–0.04 smaller and latent heat + longwave's 0.02–0.05 larger, so latent heat +
+  longwave exceed shortwave in 6 of 8 cases (not in ac1_alphaTc and ac3, where the two are
+  about equal or shortwave is larger).
+- **Variance:** the drops are larger with the 2010 baseline, R's by 0.02–0.17 K² and α's
+  and the shortwave's by 0.08–0.31 K²; the shortwave still dominates in every case.
+- **Warm and cold:** with the 2010 baseline the fluxes weaken La Niña more (net α's cold
+  effect −0.49 to −0.72 → −0.57 to −0.83 K²), so the El Niño–La Niña gap of R's effect
+  shrinks from −0.46 to −0.95 to −0.38 to −0.70 K² (warm minus cold), and that of the net
+  α from −0.13 to −0.71 to −0.07 to −0.68 K². R and α still weaken El Niño more in every case.
+- The outline's figures keep the 1870 baseline for now (Decision on #12, Dec 11, 2026).
+
 ## Robust and not robust
 
 **Robust** (same sign and timing in all six cases; warm and cold effects in
-`tables_robustness.txt`):
+`tables_robustness.txt`; the late effects also hold with a 2010 baseline, see "Late effects
+from a 2010 baseline"):
 1. **The shortwave feedback drives the rise and fall.** Until about 2010, the change in
    α_SW strengthens both kinds of events, El Niño more (2010: +0.20 to +0.28 warm,
    +0.09 to +0.11 cold). After 2010 it weakens both, by about 0.4–0.7 K² by 2080.

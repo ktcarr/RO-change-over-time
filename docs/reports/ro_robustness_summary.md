@@ -87,6 +87,23 @@ Written Dec 11, 2026. Details and figures: `ro_robustness.md` ("Robust and not r
   "α as a whole (shortwave, latent heat and longwave)" is safer than "shortwave." Either way, the claim needs a
   caveat that the RO overshoots the skewness drop by about 0.1–0.15.
 
+## With a 2010 baseline (Dec 11, 2026)
+
+The late effects above are the 1870-baseline effect in 2080 minus that in 2010. Keeping each
+part at its 2010 values instead (`ro_sensitivity/late_baseline.py`; `ro_robustness.md`,
+"Late effects from a 2010 baseline") changes no signs and moves nothing between the lists
+above:
+- **Skewness:** R −0.24 to −0.28; R_o −0.15 to −0.19 (published +0.005); net α −0.10 to
+  −0.20. R_o and α stay comparable, and published's R_o ≈ 0 is not an interaction artifact.
+- **The flux split shifts further from shortwave:** shortwave −0.03 to −0.12, latent heat +
+  longwave −0.07 to −0.13, larger than shortwave in 6 of 8 cases.
+- **Variance:** the drops are larger, R's by 0.02–0.17 K² and α's and the shortwave's by
+  0.08–0.31 K²; shortwave still dominates.
+- **Warm and cold:** R's and α's El Niño–La Niña gaps shrink (R: −0.38 to −0.70 K², against
+  −0.46 to −0.95), but both still weaken El Niño more in every case.
+
+Decision (Dec 11, 2026): the outline's figures keep the 1870 baseline for now.
+
 ## Open (#12, #14)
 
 - Whether any physically motivated setting gets the 1870 asymmetry level, its pre-2010 rise and the post-2010
