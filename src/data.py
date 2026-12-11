@@ -10,6 +10,7 @@ import pathlib
 import xarray as xr
 
 import src.constants
+import src.indices
 import src.utils
 
 ## observational datasets from the CESM Climate Variability Diagnostics Package
@@ -439,6 +440,30 @@ def load_eofs(varnames):
     return forced, anom
 
 
+## longitudes of the equatorial profiles (degrees east; 120°E-80°W), as the
+## cloud profiles of #3
+EQ_PROFILE_LONS = (120, 280)
+
+
+def get_eq_profile(x):
+    """
+    The equatorial profile of a field over EQ_PROFILE_LONS (the region "eq" of
+    load_region_avg).
+
+    Args:
+        - x (xr.DataArray or xr.Dataset): dims (..., latitude, longitude)
+
+    Returns:
+        - profile (xr.DataArray or xr.Dataset): the 5°S-5°N mean, dims (...,
+          longitude)
+    """
+
+    ## the band's mean at each longitude
+    profile = src.indices.get_eq_profile(x, lons=EQ_PROFILE_LONS)
+
+    return profile
+
+
 def load_region_avg(varname, region="34", total=False):
     """
     CESM2 anomaly (ensemble mean removed) or total field averaged over a Niño
@@ -448,12 +473,15 @@ def load_region_avg(varname, region="34", total=False):
         - varname (str): a variable in consolidated/anom.nc (e.g. "sst", "nhf"),
           a flux component (FLUX_VARNAMES), or a cloud fraction
           (CLOUD_VARNAMES); fluxes keep CESM's sign conventions (see load_F)
-        - region (str): "3" (Niño 3), "34" (Niño 3.4), or "4" (Niño 4)
+        - region (str): "3" (Niño 3), "34" (Niño 3.4), "4" (Niño 4), or "eq"
+          (the equatorial profile: the 5°S-5°N mean at each longitude in
+          EQ_PROFILE_LONS, src.indices.get_eq_profile)
         - total (bool): if False, the anomaly; if True, the total (ensemble
           mean plus anomaly), as in load_window_field
 
     Returns:
-        - x (xr.DataArray): region average, dims (member, time)
+        - x (xr.DataArray): region average, dims (member, time), plus
+          longitude for region "eq"
     """
 
     ## EOF scores and patterns of the ensemble mean and the anomalies
@@ -466,8 +494,10 @@ def load_region_avg(varname, region="34", total=False):
         region_fn = src.utils.get_nino34
     elif region == "4":
         region_fn = src.utils.get_nino4
+    elif region == "eq":
+        region_fn = get_eq_profile
     else:
-        raise ValueError(f"region must be '3', '34', or '4', not {region!r}")
+        raise ValueError(f"region must be '3', '34', '4' or 'eq', not {region!r}")
 
     ## region average of the anomaly, from the EOF scores, dims (member, time)
     x = src.utils.reconstruct_wrapper(anom[[varname, f"{varname}_comp"]], fn=region_fn)
@@ -499,7 +529,7 @@ def load_F(varname="nhf", region="34", total=False):
           "fsnsc" (clear-sky net shortwave), or "swcre" (surface shortwave cloud
           effect, fsns - fsnsc: the shortwave the clouds add, negative when they
           block sunlight)
-        - region (str): "3", "34", or "4" (see load_region_avg)
+        - region (str): "3", "34", "4" or "eq" (see load_region_avg)
         - total (bool): if False, the anomaly; if True, the total (ensemble mean
           plus anomaly; see load_region_avg)
 
@@ -544,7 +574,7 @@ def load_Q(H=50, varname="nhf", region="34"):
           series with dims (time,) on the fluxes' time axis (see load_mld)
         - varname (str): "nhf", "fsns", "flns", "lhflx", "fsnsc", or "swcre" (see
           load_F)
-        - region (str): "3", "34", or "4" (see load_region_avg)
+        - region (str): "3", "34", "4" or "eq" (see load_region_avg)
 
     Returns:
         - Q (xr.DataArray): anomalies (ensemble mean removed), K/yr, dims
@@ -608,8 +638,10 @@ def load_mld(region="3"):
         region_fn = src.utils.get_nino34
     elif region == "4":
         region_fn = src.utils.get_nino4
+    elif region == "eq":
+        region_fn = get_eq_profile
     else:
-        raise ValueError(f"region must be '3', '34', or '4', not {region!r}")
+        raise ValueError(f"region must be '3', '34', '4' or 'eq', not {region!r}")
 
     ## region average, reconstructed from the EOF scores, dims (time,)
     H = src.utils.reconstruct_wrapper(forced[["mld", "mld_comp"]], fn=region_fn)

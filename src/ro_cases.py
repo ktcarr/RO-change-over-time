@@ -1430,3 +1430,128 @@ def get_cloud_alpha(tag):
     alpha = alpha.sel(param=src.ro.R_PARAMS) / per_K
 
     return alpha
+
+
+def get_cloud_alpha_profile(tag, years):
+    """
+    Equatorial profiles of the shortwave cloud feedback alpha* and of its low
+    and mid cloud parts, and of mid cloud's response to T: at each longitude
+    of the 5°S-5°N band (src.data.EQ_PROFILE_LONS), the local series fitted on
+    the Niño 3 T as the case's alpha is (fit_case_alpha), as get_cloud_alpha
+    does over Niño 3.
+
+    The split into clouds is local: at each longitude, in each window and
+    calendar month, -swcre is regressed on that longitude's low cloud, mid
+    cloud and High* (high cloud minus its regression on mid cloud there), as
+    get_cloud_sensitivity does with the Niño 3 averages. The fit is linear, so
+    alpha*'s Niño 3 longitudes average to about get_cloud_alpha's "total" (the
+    band mean is not cos-latitude weighted); the parts don't, since k is fitted
+    at each longitude rather than once for Niño 3.
+
+    Args:
+        - tag (str): the case (a key of CASES)
+        - years (list of int): the windows (window centers) to fit
+
+    Returns:
+        - alpha (xr.Dataset): dims (year, cycle, param, longitude), param T1,
+          T2, T3, per kelvin (as get_cloud_alpha):
+            - "total" (alpha*), "cldlow", "cldmed", "cldhgh" (High*), "resid"
+              (total minus the three): positive damps T; T1 in yr^-1
+            - "beta_mid": mid cloud's response to T, C_mid = beta_1 T +
+              beta_2 T^2 + beta_3 T^3 (T1 in % K^-1, positive: more mid cloud
+              over a warm Niño 3)
+    """
+
+    ## the case's settings, and its folder (running the case if needed)
+    case = CASES[tag]
+    case_dir = ensure_case(tag)
+
+    ## its RO data (T, h_hat; non-dimensional) in the windows wanted, and T's
+    ## scale (K)
+    data = xr.open_dataset(f"{case_dir}/data.nc").load()
+    T_scale = data.attrs["T_scale"]
+    data = data.sel(year=years)
+
+    ## the fits' seasonal coordinate, and the conversion of W m^-2 to the T
+    ## equation's units (a float, or dims (year, time) if the depth varies)
+    cycle = xr.open_dataset(f"{case_dir}/fits.nc")["cycle"].load()
+    factor = get_flux_factor(case, T_scale)
+    if isinstance(factor, xr.DataArray):
+        factor = factor.sel(year=years)
+    else:
+        pass
+
+    ## swcre (W m^-2) and cloud fractions (%) along the equator, anomalies from
+    ## the ensemble mean, dims (member, time, longitude)
+    obs = xr.Dataset()
+    obs["swcre"] = src.data.load_F("swcre", region="eq")
+    for name in src.data.CLOUD_VARNAMES:
+        obs[name] = 100 * src.data.load_region_avg(name, region="eq")
+
+    ## cut into the RO's windows, the ones wanted, dims (member, year, time,
+    ## longitude)
+    obs = src.utils.get_windowed(
+        obs, window_size=src.ro.WINDOW_SIZE, stride=src.ro.STRIDE
+    )
+    obs = obs.sel(year=years)
+
+    ## remove each window and calendar month's mean, as get_cloud_sensitivity
+    ## (the regressions have no intercept)
+    center = obs.groupby("time.month").mean(["time", "member"])
+    obs = (obs.groupby("time.month") - center).drop_vars("month").load()
+
+    ## one longitude at a time (the regressions take (member, year, time))
+    names = ["total"] + src.data.CLOUD_VARNAMES + ["resid", "beta_mid"]
+    profiles = []
+    for lon in obs.longitude.values:
+        obs_x = obs.sel(longitude=lon, drop=True)
+
+        ## High*: high cloud minus its regression on mid cloud, here
+        clouds = obs_x[src.data.CLOUD_VARNAMES].copy()
+        clouds["cldhgh"], _ = src.stats.remove_regression_by_month(
+            obs_x["cldhgh"], obs_x["cldmed"]
+        )
+
+        ## k (W m^-2 %^-1, positive: more cloud, less sunlight), dims (year,
+        ## month, predictor)
+        X = clouds.to_dataarray(dim="predictor")
+        X = X.transpose("member", "year", "time", "predictor")
+        k, _ = src.stats.regress_by_month(X, -obs_x["swcre"])
+
+        ## the flux series to fit, as warming rates centered like the case's
+        Q = xr.Dataset()
+        Q["total"] = center_like_case(obs_x["swcre"] * factor, case)
+
+        ## each cloud's part, -k_i C_i, as a warming rate
+        for name in src.data.CLOUD_VARNAMES:
+            k_cloud = k.sel(predictor=name, drop=True)
+            part = -(clouds[name].groupby("time.month") * k_cloud)
+            Q[name] = center_like_case(part.drop_vars("month") * factor, case)
+
+        ## what the three clouds don't explain
+        Q["resid"] = Q["total"] - Q["cldlow"] - Q["cldmed"] - Q["cldhgh"]
+
+        ## mid cloud itself (%), whose fit is minus its response to T
+        Q["beta_mid"] = center_like_case(obs_x["cldmed"], case)
+
+        ## fit each on T as the case's alpha
+        fits_x = xr.Dataset()
+        for name in names:
+            Q_one = Q[name].transpose("member", "year", "time")
+            fits_x[name] = fit_case_alpha(case, data, Q_one, cycle=cycle)
+        profiles.append(fits_x.sel(param=src.ro.R_PARAMS))
+
+    ## stacked along longitude
+    alpha = xr.concat(profiles, dim=obs.longitude)
+
+    ## the cloud response: minus the fit (fit_case_alpha's alpha damps T)
+    alpha["beta_mid"] = -alpha["beta_mid"]
+
+    ## T's terms per kelvin: coefficient n is divided by T_scale^(n-1)
+    per_K = xr.DataArray(
+        [1.0, T_scale, T_scale**2], coords=dict(param=src.ro.R_PARAMS), dims="param"
+    )
+    alpha = alpha / per_K
+    alpha = alpha.transpose("year", "cycle", "param", "longitude")
+
+    return alpha
