@@ -1,0 +1,31 @@
+#!/bin/bash
+## Simulate the 2010-baseline experiments of late_baseline.py (#12), one PBS
+## array job per case (the index picks a tag from TAGS below, the cases of
+## late_baseline.py's CASES).
+##
+## Submit from the repo root, logs to scratch:
+##     qsub -o /glade/derecho/scratch/kcarr/pbs_logs/ scripts/cesm2/ro_sensitivity/late_baseline.pbs
+## or a subset, e.g. the first case only:  qsub -J 0-0:1 ...
+## Then, on a node:  python ro_sensitivity/late_baseline.py summarize
+#PBS -N late_baseline
+#PBS -A UHWM0049
+#PBS -q casper
+#PBS -l select=1:ncpus=1:mem=20GB
+#PBS -l walltime=02:00:00
+#PBS -J 0-7
+#PBS -j oe
+
+## the cases, in the order of CASES in late_baseline.py
+TAGS=(ac1_alphaTc ac1 ac3 fwd_ac1 ac1_hmonth ac1_hwin ac1_t50 published)
+TAG=${TAGS[$PBS_ARRAY_INDEX]}
+
+## the repo's environment and data paths (as in envs/conda-meta/state)
+REPO=/glade/u/home/kcarr/RO-change-over-time
+export DATA_FP=/glade/work/kcarr/ro_data
+export SAVE_FP=$REPO/results
+export CACHE_FP=/glade/derecho/scratch/kcarr/cache/RO-change-over-time
+export MPLBACKEND=Agg
+
+## run from scripts/cesm2, like the other scripts
+cd $REPO/scripts/cesm2
+$REPO/envs/bin/python ro_sensitivity/late_baseline.py simulate $TAG

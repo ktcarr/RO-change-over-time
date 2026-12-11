@@ -23,6 +23,10 @@ Checks of src/ro_cases.py (the RO cases: loaded, or created on demand).
     - ac1_alphaTc's alpha equals alpha_on_T.py's "T, lag 0" fit (its cache in
       CACHE_FP): two implementations of least squares on T, T^2, T^3 with
       1 harmonic and a flat constant
+    - get_experiment_fits with ref_year (late_baseline.py): the default is the
+      1870 baseline, and with ref_year=2010 on ac1's windows from 2010, R's and
+      R_o's experiments keep their 2010 coefficients in 2080 while the other
+      parts keep changing
 
 Run with the repo's environment (envs/) and DATA_FP, SAVE_FP and CACHE_FP set; the checks
 against saved results are skipped if those aren't there (they're on scratch).
@@ -582,3 +586,68 @@ def test_alphaTc_equals_alpha_on_T():
     ## align (same coordinates) and compare (yr^-1)
     case_alpha, other = xr.align(case_alpha, other, join="exact")
     np.testing.assert_allclose(case_alpha.values, other.values, atol=1e-8)
+
+
+@needs_ac1
+def test_experiment_fits_ref_year():
+    """
+    get_experiment_fits: without ref_year, the experiments keep the 1870 values
+    (as run_case's saved ones); with ref_year=2010, on ac1's windows from 2010,
+    the R experiment's R and the R_o experiment's R_o in 2080 equal their 2010
+    values, the R_o experiment's alpha still changes, and every experiment
+    equals the control in 2010.
+    """
+
+    ## ac1's saved fits and alpha (one variable per flux)
+    case = src.ro_cases.CASES["ac1"]
+    fits = xr.open_dataset(f"{SAVED_DIR}/ac1/fits.nc").load()
+    alpha = xr.open_dataset(f"{SAVED_DIR}/ac1/alpha.nc").load()
+
+    ## default baseline (1870): the experiments' parameters
+    fixed = src.ro_cases.get_experiment_fits(case, fits, alpha)
+
+    ## R in 2080 is R's 1870 value
+    R_exp = src.ro.get_R_coefs(fixed["R"])
+    R_ctrl = src.ro.get_R_coefs(fits)
+    xr.testing.assert_allclose(
+        R_exp.sel(year=2080, drop=True), R_ctrl.sel(year=1870, drop=True)
+    )
+
+    ## the windows from 2010 only
+    fits_late = fits.sel(year=slice(2010, 2080))
+    alpha_late = alpha.sel(year=slice(2010, 2080))
+
+    ## the experiments with the 2010 baseline
+    fixed = src.ro_cases.get_experiment_fits(case, fits_late, alpha_late, 2010)
+
+    ## R's experiment: R in 2080 is R's 2010 value
+    R_exp = src.ro.get_R_coefs(fixed["R"])
+    xr.testing.assert_allclose(
+        R_exp.sel(year=2080, drop=True), R_ctrl.sel(year=2010, drop=True)
+    )
+
+    ## R_o's experiment: R_o = R + alpha (net flux), in each window
+    alpha_R = alpha["nhf"].sel(param=src.ro.R_PARAMS)
+    Ro_exp = src.ro.get_R_coefs(fixed["Ro"]) + alpha_R
+    Ro_ctrl = R_ctrl + alpha_R
+
+    ## in 2080 it is R_o's 2010 value
+    xr.testing.assert_allclose(
+        Ro_exp.sel(year=2080, drop=True), Ro_ctrl.sel(year=2010, drop=True)
+    )
+
+    ## ... while alpha's change since 2010 is kept: the R_o experiment's R in
+    ## 2080 differs from R's 2010 value by alpha's change (yr^-1)
+    change = np.abs(
+        R_exp.sel(year=2080, drop=True)
+        - src.ro.get_R_coefs(fixed["Ro"]).sel(year=2080, drop=True)
+    )
+    assert float(change.max()) > 1e-3
+
+    ## every experiment equals the control in 2010 (nothing removed yet)
+    for name, fits_exp in fixed.items():
+        for var in ["Lac", "NROT_Lac", "xi_stdac"]:
+            xr.testing.assert_allclose(
+                fits_exp[var].sel(year=2010, drop=True),
+                fits[var].sel(year=2010, drop=True),
+            )

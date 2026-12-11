@@ -566,39 +566,42 @@ def get_experiment_names(case):
     return names
 
 
-def get_experiment_fits(case, fits, alpha):
+def get_experiment_fits(case, fits, alpha, ref_year=REF_YEAR):
     """
     The parameters of a case's perturbation experiments.
 
     Args:
         - case (dict): the case's settings (a value of CASES)
         - fits (xr.Dataset): fitted parameters in each window
-        - alpha (dict): flux (src.ro.FLUX_TYPES) -> its feedback, from
-          fit_case_alpha
+        - alpha (dict or xr.Dataset): flux (src.ro.FLUX_TYPES) -> its feedback,
+          from fit_case_alpha (or alpha.nc)
+        - ref_year (int): the window whose values the experiments keep
+          (REF_YEAR, 1870, for run_case; 2010 for late_baseline.py); fits and
+          alpha must include it
 
     Returns:
         - fits_fixed (dict): experiment name -> xr.Dataset of parameters, in the
           order of get_experiment_names
     """
 
-    ## terms fixed to their REF_YEAR values
+    ## terms fixed to their ref_year values
     terms = src.ro.RO_TERMS
     fits_fixed = dict(
-        noise=src.ro.fix_terms(fits, terms["noise"], ref_year=REF_YEAR),
-        R=src.ro.fix_terms(fits, terms["R"], ref_year=REF_YEAR),
-        F1=src.ro.fix_terms(fits, terms["F1"], ref_year=REF_YEAR),
-        F2_eps=src.ro.fix_terms(fits, terms["F2"] + terms["eps"], ref_year=REF_YEAR),
+        noise=src.ro.fix_terms(fits, terms["noise"], ref_year=ref_year),
+        R=src.ro.fix_terms(fits, terms["R"], ref_year=ref_year),
+        F1=src.ro.fix_terms(fits, terms["F1"], ref_year=ref_year),
+        F2_eps=src.ro.fix_terms(fits, terms["F2"] + terms["eps"], ref_year=ref_year),
     )
 
     ## the ocean part of R, R_o = R + alpha (net flux), without its changes
     part_Ro = src.ro.get_R_coefs(fits) + alpha["nhf"].sel(param=src.ro.R_PARAMS)
-    fits_fixed["Ro"] = src.ro.remove_change_in_R(fits, part_Ro, ref_year=REF_YEAR)
+    fits_fixed["Ro"] = src.ro.remove_change_in_R(fits, part_Ro, ref_year=ref_year)
 
     ## each flux's feedback (part -alpha of R, and of F1 if alpha has an h term)
     ## without its changes
     for flux_type in src.ro.FLUX_TYPES:
         fits_fixed[f"alpha_{flux_type}"] = src.ro.remove_change_in_R(
-            fits, -alpha[flux_type], ref_year=REF_YEAR
+            fits, -alpha[flux_type], ref_year=ref_year
         )
 
     ## optionally, the same with only some of alpha's coefficients
@@ -606,7 +609,7 @@ def get_experiment_fits(case, fits, alpha):
         for suffix, params in get_alpha_subsets(case).items():
             part = -alpha[flux_type].sel(param=params)
             fits_fixed[f"alpha_{flux_type}_{suffix}"] = src.ro.remove_change_in_R(
-                fits, part, ref_year=REF_YEAR
+                fits, part, ref_year=ref_year
             )
 
     return fits_fixed
