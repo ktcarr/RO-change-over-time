@@ -1,0 +1,378 @@
+"""
+Checks of src/ro_cases.py (the RO cases: loaded, or created on demand).
+
+    - config.json against the case table: older files without the newer settings
+      are accepted, different settings are refused; every case saved in SAVE_FP
+      matches the table
+    - ensure_case: runs a case only if needed (run_case is replaced by a stub
+      that writes empty files), also after files or the whole scratch folder
+      are purged
+    - run_season_experiments: an experiment older than the case's fits is
+      simulated again
+    - the code moved here from ro_sensitivity/ reproduces the saved ac1
+      results: fits, alpha, and the simulations of two windows. The other
+      windows use the same code and are covered by the full check:
+    - full check (about 10 minutes, only with RUN_SLOW=1): run_case("ac1") and
+      ac1's early seasonal experiments, every file against the saved one
+
+Run with the repo's environment (envs/) and DATA_FP and SAVE_FP set; the checks
+against saved results are skipped if those aren't there (they're on scratch).
+"""
+
+import json
+import os
+
+import numpy as np
+import pytest
+import xarray as xr
+
+import src.ro
+import src.ro_cases
+
+## the real results folder, read before any test replaces SAVE_FP
+SAVED_DIR = f"{os.environ['SAVE_FP']}/ro_sensitivity"
+
+## skip the comparisons with ac1 if its saved results are gone
+needs_ac1 = pytest.mark.skipif(
+    not os.path.exists(f"{SAVED_DIR}/ac1/config.json"), reason="no saved ac1 results"
+)
+
+
+@pytest.fixture
+def empty_folders(tmp_path, monkeypatch):
+    """
+    Point SAVE_FP and CACHE_FP to empty temporary folders.
+
+    Args:
+        - tmp_path (pathlib.Path): pytest's temporary folder
+        - monkeypatch (pytest.MonkeyPatch): undoes the changes after the test
+
+    Returns:
+        - tmp_path (pathlib.Path): the folder, with SAVE_FP in "results" and
+          CACHE_FP in "cache"
+    """
+
+    ## new environment variables for this test only
+    monkeypatch.setenv("SAVE_FP", str(tmp_path / "results"))
+    monkeypatch.setenv("CACHE_FP", str(tmp_path / "cache"))
+
+    return tmp_path
+
+
+@pytest.fixture
+def stub_run(monkeypatch):
+    """
+    Replace run_case by a stub that writes a case's files without computing.
+
+    Args:
+        - monkeypatch (pytest.MonkeyPatch): undoes the change after the test
+
+    Returns:
+        - runs (list of str): the cases run so far, filled by the stub
+    """
+
+    ## the stub notes each call here
+    runs = []
+
+    def write_empty_files(tag):
+        """
+        Write every file of a case: the settings, and the rest empty.
+
+        Args:
+            - tag (str): the case
+
+        Returns:
+            - None
+        """
+
+        ## empty files for all that's missing
+        case_dir = src.ro_cases.make_case_dir(tag)
+        for name in src.ro_cases.get_missing_files(tag):
+            open(f"{case_dir}/{name}", "w").close()
+
+        ## the settings
+        with open(f"{case_dir}/config.json", "w") as f:
+            json.dump(src.ro_cases.get_config(src.ro_cases.CASES[tag]), f)
+        runs.append(tag)
+
+    ## used by ensure_case instead of the real one
+    monkeypatch.setattr(src.ro_cases, "run_case", write_empty_files)
+
+    return runs
+
+
+def test_old_config_is_accepted():
+    """A config without the newer settings gets their old behavior (PUBLISHED)."""
+
+    ## ac1's config as saved on Nov 22, before these settings existed
+    case = src.ro_cases.CASES["ac1"]
+    saved = src.ro_cases.get_config(case)
+    for name in ["alpha_split", "mld", "sw_penetration", "t_source", "no_T3"]:
+        del saved[name]
+
+    ## the same case; but not one that uses a newer setting
+    assert src.ro_cases.get_config_differences(saved, case) == {}
+    differences = src.ro_cases.get_config_differences(
+        saved, src.ro_cases.CASES["ac1_t50"]
+    )
+    assert differences == {"t_source": ("sst", "ml50")}
+
+
+def test_saved_cases_match_the_table():
+    """Every case saved in SAVE_FP has its current settings and all its files."""
+
+    ## check each case that has been run
+    n_saved = 0
+    for tag, case in src.ro_cases.CASES.items():
+        path = f"{SAVED_DIR}/{tag}/config.json"
+        if os.path.exists(path):
+            with open(path) as f:
+                saved = json.load(f)
+
+            ## no difference in settings, no missing file
+            assert src.ro_cases.get_config_differences(saved, case) == {}, tag
+            assert src.ro_cases.get_missing_files(tag) == [], tag
+            n_saved += 1
+        else:
+            pass
+
+    ## nothing to check if scratch was purged
+    if n_saved == 0:
+        pytest.skip("no saved cases")
+    else:
+        pass
+
+
+def test_ensure_case_runs_only_if_needed(empty_folders, stub_run):
+    """Creates a new case (on scratch, linked), reuses it, reruns on request."""
+
+    ## a new case: run once, in CACHE_FP with a link in SAVE_FP
+    case_dir = src.ro_cases.ensure_case("ac1")
+    assert stub_run == ["ac1"]
+
+    ## where it is
+    assert os.path.islink(case_dir)
+    assert os.path.realpath(case_dir) == str(
+        (empty_folders / "cache" / "ro_sensitivity" / "ac1").resolve()
+    )
+
+    ## again: the saved results are used, unless recompute
+    src.ro_cases.ensure_case("ac1")
+    assert stub_run == ["ac1"]
+
+    ## on request: run again
+    src.ro_cases.ensure_case("ac1", recompute=True)
+    assert stub_run == ["ac1", "ac1"]
+
+
+def test_ensure_case_after_a_purge(empty_folders, stub_run):
+    """Reruns if one file, or the folder the link points to, was deleted."""
+
+    ## one simulation deleted
+    case_dir = src.ro_cases.ensure_case("ac1")
+    os.remove(f"{case_dir}/sims_Ro.nc")
+
+    ## it runs again
+    src.ro_cases.ensure_case("ac1")
+    assert stub_run == ["ac1", "ac1"]
+
+    ## the whole scratch folder gone: the link is left pointing to nothing
+    os.rename(os.path.realpath(case_dir), empty_folders / "purged")
+
+    ## it runs again, into the same scratch folder
+    src.ro_cases.ensure_case("ac1")
+    assert stub_run == ["ac1", "ac1", "ac1"]
+    assert src.ro_cases.get_missing_files("ac1") == []
+
+
+def test_ensure_case_stops_on_other_settings(empty_folders, stub_run, monkeypatch):
+    """An error, and no rerun, if the case's settings changed since it was saved."""
+
+    ## save ac1, then change its lag in the table
+    src.ro_cases.ensure_case("ac1")
+    changed = dict(src.ro_cases.CASES["ac1"], taus=3)
+    monkeypatch.setitem(src.ro_cases.CASES, "ac1", changed)
+
+    ## the error names the setting
+    with pytest.raises(ValueError, match="taus"):
+        src.ro_cases.ensure_case("ac1")
+    assert stub_run == ["ac1"]
+
+
+def test_month_sets():
+    """16 sets: the running windows (wrapping past December) and longer ones."""
+
+    ## number of sets, and one that wraps
+    month_sets = src.ro_cases.MONTH_SETS
+    assert len(month_sets) == 16
+    assert month_sets["NDJ"] == [11, 12, 1]
+
+    ## complementary halves
+    assert sorted(month_sets["Jun-Dec"] + month_sets["Jan-May"]) == month_sets["all"]
+
+
+@needs_ac1
+def test_fits_and_alpha_equal_saved():
+    """load_ro_data, the fit and fit_case_alpha give ac1's saved fits and alpha."""
+
+    ## ac1's settings, data and fits
+    case = src.ro_cases.CASES["ac1"]
+    model, fit_kwargs, _ = src.ro_cases.get_case_model(case)
+
+    ## refit from CESM2's indices
+    data, T_scale = src.ro.load_ro_data(
+        remove_median=case["remove_median"], h_by_month=case["h_by_month"]
+    )
+    fits = src.ro.fit_over_time(
+        data[src.ro.VARNAMES], model, fit_kwargs, fit_noise=case["fit_noise"]
+    )
+
+    ## the operators and the noise against the saved fits
+    saved = xr.open_dataset(f"{SAVED_DIR}/ac1/fits.nc")
+    for name in ["Lac", "NROT_Lac", "xi_stdac", "xi_covac"]:
+        np.testing.assert_allclose(fits[name], saved[name], rtol=1e-8, atol=1e-10)
+
+    ## the net flux's alpha against the saved one
+    Q = src.ro.load_ro_flux_data(
+        T_scale,
+        flux_types=["nhf"],
+        H=src.ro_cases.H_ML,
+        remove_median=case["remove_median"],
+    )
+
+    ## fitted as ac1's settings say (XRO's fit)
+    alpha = src.ro_cases.fit_case_alpha(case, data, Q["nhf"], cycle=fits["cycle"])
+    saved = xr.open_dataset(f"{SAVED_DIR}/ac1/alpha.nc")["nhf"]
+    xr.testing.assert_allclose(alpha, saved, rtol=1e-8, atol=1e-10)
+
+
+@needs_ac1
+def test_simulations_equal_saved():
+    """ac1's control, R_o and seasonal R_o (ASO) simulations in two windows."""
+
+    ## ac1's fits and parts in 1870 and 2010, and its settings
+    years = [1870, 2010]
+    case = src.ro_cases.CASES["ac1"]
+    model, _, sim_kwargs = src.ro_cases.get_case_model(case)
+
+    ## the saved fits, and R, R_o and -alpha from them
+    fits, parts = src.ro_cases.load_parts("ac1")
+    fits = fits.sel(year=years)
+
+    ## alpha by flux, as run_case passes it
+    alpha = xr.open_dataset(f"{SAVED_DIR}/ac1/alpha.nc").sel(year=years)
+
+    ## the control's initial condition
+    data = xr.open_dataset(f"{SAVED_DIR}/ac1/data.nc")
+    X0 = data[src.ro.VARNAMES].isel(year=0, member=0, time=0)
+
+    ## parameters: control, R_o's change removed, and removed in ASO only
+    fits_exp = src.ro_cases.get_experiment_fits(case, fits, alpha)
+    fits_season = src.ro_cases.get_season_fits(
+        fits, parts["Ro"].sel(year=years), "Ro", ref_year=1870
+    )
+
+    ## saved file -> the parameters it was simulated with
+    runs = {
+        "ac1/sims_ctrl.nc": fits,
+        "ac1/sims_Ro.nc": fits_exp["Ro"],
+        "ac1_seasonsplit_early/sims_Ro_ASO.nc": fits_season["Ro_ASO"],
+    }
+
+    ## T of each against the saved file (float32)
+    for name, fits_run in runs.items():
+        sims = src.ro.simulate_over_time(model, fits_run, X0, sim_kwargs=sim_kwargs)
+        saved = xr.open_dataset(f"{SAVED_DIR}/{name}").sel(year=years)
+        np.testing.assert_allclose(
+            sims["T_3"].transpose(*saved["T_3"].dims),
+            saved["T_3"],
+            rtol=1e-4,
+            atol=1e-5,
+            err_msg=name,
+        )
+
+
+@needs_ac1
+def test_season_experiment_older_than_fits_is_redone(empty_folders, monkeypatch):
+    """Saved seasonal experiments are kept, unless the case was run after them."""
+
+    ## ac1's saved results as this test's case, through links to its files
+    case_dir = src.ro_cases.make_case_dir("ac1")
+    for name in os.listdir(f"{SAVED_DIR}/ac1"):
+        os.symlink(f"{SAVED_DIR}/ac1/{name}", f"{case_dir}/{name}")
+
+    ## one month set, and a stub that counts simulations
+    monkeypatch.setattr(src.ro_cases, "MONTH_SETS", {"ASO": [8, 9, 10]})
+    calls = []
+
+    def simulate_nothing(model, fits, X0, sim_kwargs):
+        """
+        Stand-in for src.ro.simulate_over_time: zeros, and one more call noted.
+
+        Args:
+            - model, fits, X0, sim_kwargs: as the real function
+
+        Returns:
+            - sims (xr.Dataset): T_3 = 0 in each window
+        """
+
+        ## the windows it was asked for
+        calls.append(list(fits["year"].values))
+
+        return xr.Dataset(dict(T_3=xr.zeros_like(fits["year"], dtype=float)))
+
+    ## R in ASO, early period: simulated once, in 1870-2010 only, then kept
+    monkeypatch.setattr(src.ro, "simulate_over_time", simulate_nothing)
+    src.ro_cases.run_season_experiments("ac1", "early", part_names=["R"])
+    src.ro_cases.run_season_experiments("ac1", "early", part_names=["R"])
+
+    ## one simulation in the two calls
+    assert len(calls) == 1
+    assert (calls[0][0], calls[0][-1]) == (1870, 2010)
+
+    ## date the saved experiment before ac1's fits (2000-01-01): redone
+    path = f"{src.ro_cases.get_case_dir('ac1_seasonR_early')}/sims_ASO.nc"
+    os.utime(path, (946684800, 946684800))
+
+    ## one more simulation
+    src.ro_cases.run_season_experiments("ac1", "early", part_names=["R"])
+    assert len(calls) == 2
+
+
+@needs_ac1
+@pytest.mark.skipif(
+    os.environ.get("RUN_SLOW") != "1", reason="about 10 minutes: set RUN_SLOW=1"
+)
+def test_full_rerun_equals_saved(empty_folders):
+    """run_case and the early seasonal experiments, every file against ac1's."""
+
+    ## everything again, in temporary folders
+    src.ro_cases.run_case("ac1")
+    src.ro_cases.run_season_experiments("ac1", "early")
+
+    ## compare each netCDF file made with the saved one
+    n_compared = 0
+    for folder in ["ac1", "ac1_seasonR_early", "ac1_seasonsplit_early"]:
+        new_dir = src.ro_cases.get_case_dir(folder)
+        for name in sorted(os.listdir(new_dir)):
+            if name.endswith(".nc"):
+                new = xr.open_dataset(f"{new_dir}/{name}")
+                saved = xr.open_dataset(f"{SAVED_DIR}/{folder}/{name}")
+
+                ## the largest difference in any variable, printed with -s
+                gap = 0.0
+                for v in saved.data_vars:
+                    if np.issubdtype(saved[v].dtype, np.number):
+                        gap = max(gap, float(abs(new[v] - saved[v]).max()))
+                    else:
+                        pass
+                print(f"{folder}/{name}: largest difference {gap:.1e}", flush=True)
+
+                ## equal to roundoff
+                xr.testing.assert_allclose(new, saved, rtol=1e-4, atol=1e-5)
+                n_compared += 1
+            else:
+                pass
+
+    ## ac1: 4 files and 10 simulations; seasonal: 16 (R) and 36 (R_o, alpha)
+    assert n_compared == 14 + 16 + 36

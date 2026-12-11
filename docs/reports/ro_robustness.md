@@ -11,7 +11,7 @@ exactly. It is to keep the paper's claims to the results that are robust.
 
 ## Setup
 
-**Cases** (`scripts/cesm2/ro_sensitivity/cases.py`; all fitted in 40-year windows of the
+**Cases** (`src/ro_cases.py`; all fitted in 40-year windows of the
 100-member CESM2 ensemble, every 10 years, labeled by the window's center):
 
 | Case | Differences, instrument lag | Seasonal harmonics (ac_order) | α | Noise |

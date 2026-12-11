@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/ro.py"
+  - "src/ro_cases.py"
   - "src/XRO.py"
   - "src/XRO_utils.py"
   - "scripts/cesm2/fig_scripts/RO-*.py"

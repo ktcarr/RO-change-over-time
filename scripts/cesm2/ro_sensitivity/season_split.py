@@ -31,7 +31,8 @@ Steps (first command-line argument):
       (T^1 and T^2 in 2010, their change to 2080, and its annual and Aug-Jan
       means; laid out like the effects figure; for "early" also T^3)
     - simulate: SAVE_FP/ro_sensitivity/ac1_seasonsplit/sims_<experiment>.nc
-      (T_3 only, float32); experiments already simulated are skipped
+      (T_3 only, float32; src.ro_cases.run_season_experiments); experiments
+      already simulated are skipped
     - plot: SAVE_FP/ro_sensitivity/season_split_effects.png/pdf (effects in
       2080 on DJF skewness and on the warm and cold contributions to the DJF
       variance, by running 3-month window, R_o and α, with season_R.py's R for
@@ -49,7 +50,7 @@ Case (optional third command-line argument, src.ro.get_split_case): ac1 by
 default; another case (e.g. ac2, ac1_t50) uses its own fits and control, tags
 <case>_..., and output names ending in _<case> after the period's suffix.
 
-Usage (from scripts/cesm2, with DATA_FP and SAVE_FP set):
+Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set):
     python ro_sensitivity/season_split.py coefs [early [case]]
     python ro_sensitivity/season_split.py simulate [early [case]]
     python ro_sensitivity/season_split.py plot [early [case]]
@@ -67,11 +68,7 @@ import ro_tools.plot
 
 import src.plot
 import src.ro
-
-## the case table and season_R.py's month sets (both next to this script;
-## Python puts the script's folder on the import path)
-import cases
-import season_R
+import src.ro_cases
 
 ## the period (late: 2010 -> 2080, early: 1870 -> 2010), from the optional
 ## second command-line argument
@@ -116,8 +113,8 @@ COMPACT_PARTS = dict(
 ## the month sets averaged for the compact figure's bars: name -> label
 MEAN_SETS = {"all": "Annual\nmean", "Aug-Jan": "Aug–\nJan"}
 
-## the month sets (name -> calendar months), from season_R.py
-MONTH_SETS = season_R.MONTH_SETS
+## the month sets (name -> calendar months), as season_R.py
+MONTH_SETS = src.ro_cases.MONTH_SETS
 
 ## the running 3-month windows (the first 12 sets), and their centre months
 RUNNING_SETS = list(MONTH_SETS)[:12]
@@ -127,7 +124,7 @@ RUNNING_SETS = list(MONTH_SETS)[:12]
 SEASONS_4 = ["NDJ", "FMA", "MJJ", "ASO"]
 
 ## the terms removed alone in ASO
-ASO_TERMS = ["T1", "T2"]
+ASO_TERMS = src.ro_cases.ASO_TERMS
 
 ## the parts: label and bar/line color
 PARTS = dict(Ro=(r"R$_o$", "tab:blue"), alpha=(r"$\alpha$ (net flux)", "tab:red"))
@@ -148,56 +145,13 @@ FIG_STATS = ["total", "skew"]
 LONG_SETS = {"all": "All\nmonths", "Aug-Jan": "Aug–\nJan"}
 
 
-def get_case_dir(tag):
-    """
-    A case's folder of cached fits and simulations.
-
-    Args:
-        - tag (str): the case's tag
-
-    Returns:
-        - case_dir (str): SAVE_FP/ro_sensitivity/<tag>
-    """
-
-    ## under SAVE_FP, as in simulate_case.py
-    case_dir = f"{os.environ['SAVE_FP']}/ro_sensitivity/{tag}"
-
-    return case_dir
-
-
-def load_parts():
-    """
-    The case's fits (CASE), and the coefficients of R, R_o and -α.
-
-    Returns:
-        - fits (xr.Dataset): fitted parameters (fits.nc)
-        - parts (dict): "R", "Ro", "alpha" -> xr.DataArray, dims (year, cycle,
-          param); R and R_o have param T1-T3, -α (named "alpha", the part of R
-          that α's change is removed from) has T1-T3 and h
-    """
-
-    ## the fits, and α from the net heat flux (alpha.nc, H = 50 m)
-    case_dir = get_case_dir(CASE)
-    fits = xr.open_dataset(f"{case_dir}/fits.nc").load()
-    alpha = xr.open_dataset(f"{case_dir}/alpha.nc")["nhf"].load()
-
-    ## R, and R_o = R + α on R's terms (as simulate_case.py)
-    R = src.ro.get_R_coefs(fits)
-    parts = dict(R=R, Ro=R + alpha.sel(param=src.ro.R_PARAMS))
-
-    ## α's part of R (and of F1, through its h term) is -α
-    parts["alpha"] = -alpha
-
-    return fits, parts
-
-
 def plot_coefs(parts):
     """
     Seasonal cycles of R, R_o and -α in COEF_YEARS, and their change from
     REF_YEAR to END_YEAR: rows T^1, T^2, T^3; columns R, R_o, -α, change.
 
     Args:
-        - parts (dict): from load_parts
+        - parts (dict): from src.ro_cases.load_parts
 
     Returns:
         - fig (matplotlib Figure): the figure
@@ -270,7 +224,7 @@ def plot_coefs_compact(parts):
     Laid out like plot_effects.
 
     Args:
-        - parts (dict): from load_parts
+        - parts (dict): from src.ro_cases.load_parts
 
     Returns:
         - fig (matplotlib Figure): the figure
@@ -358,99 +312,6 @@ def plot_coefs_compact(parts):
     return fig
 
 
-def get_experiment_fits(fits, parts):
-    """
-    The experiments' parameters: each part's change since REF_YEAR removed in
-    some months (all its terms, for each month set), or in one term in ASO.
-
-    Args:
-        - fits (xr.Dataset): fitted parameters, windows from REF_YEAR on
-        - parts (dict): from load_parts, windows from REF_YEAR on
-
-    Returns:
-        - fits_fixed (dict): experiment name -> xr.Dataset of parameters
-    """
-
-    ## each part and month set
-    fits_fixed = dict()
-    for part_name in PARTS:
-        for set_name, months in MONTH_SETS.items():
-
-            ## the part's change kept in these months only, then removed
-            part = src.ro.restrict_part_to_months(
-                parts[part_name], months, ref_year=REF_YEAR
-            )
-            fits_fixed[f"{part_name}_{set_name}"] = src.ro.remove_change_in_R(
-                fits, part, ref_year=REF_YEAR
-            )
-
-        ## one term at a time, in ASO
-        for param in ASO_TERMS:
-            part = parts[part_name].sel(param=[param])
-            part = src.ro.restrict_part_to_months(
-                part, MONTH_SETS["ASO"], ref_year=REF_YEAR
-            )
-            fits_fixed[f"{part_name}_{param}_ASO"] = src.ro.remove_change_in_R(
-                fits, part, ref_year=REF_YEAR
-            )
-
-    return fits_fixed
-
-
-def simulate():
-    """
-    Simulate each experiment in the windows from REF_YEAR on, and save T_3.
-
-    Returns:
-        - None
-    """
-
-    ## the case's settings, data (for the initial condition), fits and parts
-    case = cases.CASES[CASE]
-    data = xr.open_dataset(f"{get_case_dir(CASE)}/data.nc").load()
-    fits, parts = load_parts()
-
-    ## only the windows from the reference to the end (the others aren't used)
-    fits = fits.sel(year=slice(REF_YEAR, END_YEAR))
-    for name in parts:
-        parts[name] = parts[name].sel(year=slice(REF_YEAR, END_YEAR))
-
-    ## the model and simulation settings, as in simulate_case.py
-    model = src.ro.get_model(
-        taus=case["taus"], ac_order=case["ac_order"], is_forward=case["is_forward"]
-    )
-    sim_kwargs = dict(src.ro.SIM_KWARGS, noise_scale=case["noise_scale"])
-
-    ## the same initial condition as the control
-    X0 = data[src.ro.VARNAMES].isel(year=0, member=0, time=0)
-
-    ## output folder on scratch, linked from the results folder like the others
-    out_dir = get_case_dir(TAG)
-    scratch_dir = f"/glade/derecho/scratch/kcarr/ro_sensitivity/{TAG}"
-    os.makedirs(scratch_dir, exist_ok=True)
-
-    ## the link, unless it's there already
-    if os.path.exists(out_dir):
-        pass
-    else:
-        os.symlink(scratch_dir, out_dir)
-
-    ## simulate each experiment not yet simulated (delete a file to redo it)
-    fits_fixed = get_experiment_fits(fits, parts)
-    for name, fits_exp in fits_fixed.items():
-        path = f"{out_dir}/sims_{name}.nc"
-        if os.path.exists(path):
-            print(f"exists: {name}", flush=True)
-        else:
-
-            ## T in single precision (as simulate_case.py)
-            sims = src.ro.simulate_over_time(model, fits_exp, X0, sim_kwargs=sim_kwargs)
-            sims[["T_3"]].astype(np.float32).to_netcdf(path)
-            print(f"simulated: {name}", flush=True)
-
-    return None
-
-
 def get_effect(path, sims_ctrl, T_scale):
     """
     An experiment's effect in END_YEAR, with its standard error.
@@ -488,7 +349,7 @@ def get_effects():
     """
 
     ## T's scale, and the control in the shown window
-    case_dir = get_case_dir(CASE)
+    case_dir = src.ro_cases.get_case_dir(CASE)
     T_scale = xr.open_dataset(f"{case_dir}/data.nc").attrs["T_scale"]
     sims_ctrl = xr.open_dataset(f"{case_dir}/sims_ctrl.nc").sel(year=[END_YEAR])
 
@@ -503,17 +364,17 @@ def get_effects():
 
         ## each one's effect
         for name in names:
-            path = f"{get_case_dir(TAG)}/sims_{name}.nc"
+            path = f"{src.ro_cases.get_case_dir(TAG)}/sims_{name}.nc"
             effects[name] = get_effect(path, sims_ctrl, T_scale)
 
     ## season_R.py's R experiments, for reference
     for set_name in RUNNING_SETS + list(LONG_SETS):
-        path = f"{get_case_dir(TAG_SEASON_R)}/sims_{set_name}.nc"
+        path = f"{src.ro_cases.get_case_dir(TAG_SEASON_R)}/sims_{set_name}.nc"
         effects[f"R_{set_name}"] = get_effect(path, sims_ctrl, T_scale)
 
     ## term_split.py's all-terms experiments, for the check
     for name in ["Ro_all", "alpha_all"]:
-        path = f"{get_case_dir(TAG_TERMS)}/sims_{name}.nc"
+        path = f"{src.ro_cases.get_case_dir(TAG_TERMS)}/sims_{name}.nc"
         effects[f"{name}_terms"] = get_effect(path, sims_ctrl, T_scale)
 
     return effects
@@ -689,7 +550,7 @@ if __name__ == "__main__":
     if step == "coefs":
 
         ## the seasonal cycles
-        _, parts = load_parts()
+        _, parts = src.ro_cases.load_parts(CASE)
         fig = plot_coefs(parts)
         src.plot.save_fig(
             fig, f"season_split_coefs{SUFFIX}", subdir="ro_sensitivity", png=True
@@ -705,7 +566,9 @@ if __name__ == "__main__":
         )
 
     elif step == "simulate":
-        simulate()
+        src.ro_cases.run_season_experiments(
+            CASE, PERIOD["name"], part_names=list(PARTS)
+        )
 
     elif step == "plot":
 

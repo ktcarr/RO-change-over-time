@@ -61,10 +61,7 @@ import ro_tools.plot
 import src.data
 import src.plot
 import src.ro
-
-## the case table (cases.py, next to this script; Python puts the script's
-## folder on the import path), as simulate_case.py
-import cases
+import src.ro_cases
 
 ## the period (late: 2010 -> 2080, early: 1870 -> 2010), from the optional
 ## second command-line argument
@@ -192,7 +189,7 @@ def simulate():
     """
 
     ## the case's settings and folder
-    case = cases.CASES[CASE]
+    case = src.ro_cases.CASES[CASE]
     case_dir = get_case_dir(CASE)
 
     ## its data, fits and α (net heat flux)

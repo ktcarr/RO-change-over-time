@@ -10,7 +10,7 @@ src.ro.restrict_terms_to_months), so the experiment's 2080 window has R's
 2080 values in the other months and 2010's in these. The effect of those
 months' change in R is then control minus experiment in 2080.
 
-Month sets (MONTH_SETS):
+Month sets (src.ro_cases.MONTH_SETS):
     - the 12 running 3-month windows (JFM, FMA, ..., DJF), which include the
       four standard seasons
     - Jun-Dec (the months averaged for alpha's spatial structure), Jan-May,
@@ -29,7 +29,8 @@ case (docs/reports/ro_robustness.md), so this says which months of the RO's R
 matter, not necessarily CESM2's.
 
 Steps (first command-line argument):
-    - simulate: build the experiments' parameters and simulate them; saves
+    - simulate: build the experiments' parameters and simulate them
+      (src.ro_cases.run_season_experiments); saves
       SAVE_FP/ro_sensitivity/ac1_seasonR/sims_<set>.nc (T_3 only, float32)
     - plot: the effects in 2080, and R's change from 2010 to 2080
       (SAVE_FP/ro_sensitivity/):
@@ -57,13 +58,12 @@ Case (optional third command-line argument, src.ro.get_split_case): ac1 by
 default; another case (e.g. ac2, ac1_t50) uses its own fits and control, tags
 <case>_..., and output names ending in _<case> after the period's suffix.
 
-Usage (from scripts/cesm2, with DATA_FP and SAVE_FP set):
+Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set):
     python ro_sensitivity/season_R.py simulate [early [case]]   (heavy: PBS)
     python ro_sensitivity/season_R.py plot [early [case]]
 """
 
 import calendar
-import json
 import os
 import sys
 
@@ -73,6 +73,7 @@ import xarray as xr
 
 import src.plot
 import src.ro
+import src.ro_cases
 
 ## the period (late: 2010 -> 2080, early: 1870 -> 2010), from the optional
 ## second command-line argument
@@ -113,116 +114,8 @@ OVER_TIME_SETS = {
 QUANTILES = [0.1, 0.9]
 
 
-def get_month_sets():
-    """
-    The experiments' sets of calendar months: the 12 running 3-month windows,
-    Jun-Dec, Jan-May, Aug-Jan and all months.
-
-    Returns:
-        - month_sets (dict): name (str, e.g. "JFM") -> calendar months (list
-          of int, 1-12)
-    """
-
-    ## running 3-month windows, named by their months' initials (e.g. NDJ)
-    month_sets = dict()
-    for start in range(1, 13):
-
-        ## the window's three months, wrapping past December
-        months = []
-        for k in range(3):
-            months.append((start - 1 + k) % 12 + 1)
-
-        ## the name from the initials
-        name = ""
-        for month in months:
-            name = name + calendar.month_abbr[month][0]
-        month_sets[name] = months
-
-    ## the longer sets: second half of the year, and its complement
-    month_sets["Jun-Dec"] = list(range(6, 13))
-    month_sets["Jan-May"] = list(range(1, 6))
-
-    ## ASO and NDJ together, and all months
-    month_sets["Aug-Jan"] = [8, 9, 10, 11, 12, 1]
-    month_sets["all"] = list(range(1, 13))
-
-    return month_sets
-
-
 ## the month sets, by name
-MONTH_SETS = get_month_sets()
-
-
-def get_case_dir(tag):
-    """
-    A case's folder of cached fits and simulations.
-
-    Args:
-        - tag (str): the case's tag
-
-    Returns:
-        - case_dir (str): SAVE_FP/ro_sensitivity/<tag>
-    """
-
-    ## under SAVE_FP, as in simulate_case.py
-    case_dir = f"{os.environ['SAVE_FP']}/ro_sensitivity/{tag}"
-
-    return case_dir
-
-
-def simulate():
-    """
-    Simulate each experiment (R fixed to REF_YEAR in its months) in the windows
-    from REF_YEAR on, and save T_3.
-
-    Returns:
-        - None
-    """
-
-    ## the case's settings (from simulate_case.py)
-    case_dir = get_case_dir(CASE)
-    with open(f"{case_dir}/config.json") as f:
-        case = json.load(f)
-
-    ## its data (for the initial condition) and fitted parameters
-    data = xr.open_dataset(f"{case_dir}/data.nc")
-    fits = xr.open_dataset(f"{case_dir}/fits.nc")
-
-    ## only the windows from the reference to the end (the others aren't used)
-    fits = fits.sel(year=slice(REF_YEAR, END_YEAR))
-
-    ## the model and simulation settings, as in simulate_case.py
-    model = src.ro.get_model(
-        taus=case["taus"], ac_order=case["ac_order"], is_forward=case["is_forward"]
-    )
-    sim_kwargs = dict(src.ro.SIM_KWARGS, noise_scale=case["noise_scale"])
-
-    ## the same initial condition as the control
-    X0 = data[src.ro.VARNAMES].isel(year=0, member=0, time=0)
-
-    ## output folder (a symlink to scratch, like the other case folders)
-    out_dir = get_case_dir(TAG)
-    os.makedirs(out_dir, exist_ok=True)
-
-    ## one experiment per month set
-    for name, months in MONTH_SETS.items():
-
-        ## experiments already simulated are skipped (delete the file to redo)
-        path = f"{out_dir}/sims_{name}.nc"
-        if os.path.exists(path):
-            print(f"exists: {name}", flush=True)
-        else:
-
-            ## R's terms in these months, fixed to the reference window
-            terms = src.ro.restrict_terms_to_months(
-                src.ro.RO_TERMS["R"], fits["cycle"], months
-            )
-            fits_exp = src.ro.fix_terms(fits, terms, ref_year=REF_YEAR)
-
-            ## simulate, and keep T in single precision (as simulate_case.py)
-            sims = src.ro.simulate_over_time(model, fits_exp, X0, sim_kwargs=sim_kwargs)
-            sims[["T_3"]].astype(np.float32).to_netcdf(path)
-            print(f"simulated: {name}", flush=True)
+MONTH_SETS = src.ro_cases.MONTH_SETS
 
 
 def get_effects():
@@ -244,7 +137,7 @@ def get_effects():
     """
 
     ## T's scale (K per unit of non-dimensional T)
-    case_dir = get_case_dir(CASE)
+    case_dir = src.ro_cases.get_case_dir(CASE)
     T_scale = xr.open_dataset(f"{case_dir}/data.nc").attrs["T_scale"]
 
     ## the control, in the windows simulated for the experiments
@@ -254,7 +147,7 @@ def get_effects():
     ## each experiment's effect in each window
     diff_list = []
     for name in MONTH_SETS:
-        sims = xr.open_dataset(f"{get_case_dir(TAG)}/sims_{name}.nc")
+        sims = xr.open_dataset(f"{src.ro_cases.get_case_dir(TAG)}/sims_{name}.nc")
         sims = sims.sel(year=slice(REF_YEAR, END_YEAR))
 
         ## paired effect of each copy in each window (NaN where diverged)
@@ -489,7 +382,7 @@ def plot_dR():
     """
 
     ## the case's fits and data
-    case_dir = get_case_dir(CASE)
+    case_dir = src.ro_cases.get_case_dir(CASE)
     fits = xr.open_dataset(f"{case_dir}/fits.nc")
     data = xr.open_dataset(f"{case_dir}/data.nc")
 
@@ -606,7 +499,7 @@ if __name__ == "__main__":
     ## the step to run
     step = sys.argv[1]
     if step == "simulate":
-        simulate()
+        src.ro_cases.run_season_experiments(CASE, PERIOD["name"], part_names=["R"])
     elif step == "plot":
 
         ## the effects in every window, and in END_YEAR

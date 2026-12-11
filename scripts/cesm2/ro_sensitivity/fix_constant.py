@@ -47,10 +47,7 @@ import xarray as xr
 
 import src.plot
 import src.ro
-
-## the case table (cases.py, next to this script; Python puts the script's
-## folder on the import path), as simulate_case.py
-import cases
+import src.ro_cases
 
 ## the case whose fits and control are reused, and this test's folder
 CASE = "ac1"
@@ -111,7 +108,7 @@ def get_alpha_with_constant(data, T_scale, model, fit_kwargs, case):
         - T_scale (float): standard deviation of T_3 (K)
         - model (ro_tools.xro.XRO): the model
         - fit_kwargs (dict): the fit settings
-        - case (dict): the case's settings (cases.CASES)
+        - case (dict): the case's settings (src.ro_cases.CASES)
 
     Returns:
         - alpha (xr.DataArray): dims (year, cycle, param), param =
@@ -169,7 +166,7 @@ def simulate():
     """
 
     ## the case's settings and folder
-    case = cases.CASES[CASE]
+    case = src.ro_cases.CASES[CASE]
     case_dir = get_case_dir(CASE)
 
     ## its data (with T's scale) and fits

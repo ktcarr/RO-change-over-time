@@ -45,7 +45,14 @@ Still to decide, as a 2×2:
   seasonal and nonlinear terms). `roundtrip.py` tests what each method does to the fit when the
   true RO is known.
 
-## Cases (`cases.py`)
+## Cases (`src/ro_cases.py`)
+
+The case table and the steps that fit and simulate a case are in `src/ro_cases.py`.
+`src.ro_cases.ensure_case("ac1")` uses a case's saved results, or creates them if they're
+missing; it stops if they were made with other settings. It can't detect changes in the code or
+data: rerun the case with `simulate_case.py <tag>` (or `recompute=True`) after those.
+New cases are saved under `CACHE_FP/ro_sensitivity/` (scratch) with a link in
+`SAVE_FP/ro_sensitivity/`.
 
 | tag | taus | centering | constant | nonlinear terms | ĥ | noise |
 |---|---|---|---|---|---|---|

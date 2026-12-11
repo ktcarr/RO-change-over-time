@@ -3,7 +3,7 @@ Diagnostics of the RO sensitivity tests, from the cache written by
 simulate_case.py and roundtrip.py (nothing is refitted or resimulated, so this
 runs in about a minute on the current node).
 
-Each comparison group of cases.GROUPS (e.g. round1, round2) gets its own
+Each comparison group of src.ro_cases.GROUPS (e.g. round1, round2) gets its own
 outputs, with the group's name as a suffix (cases that haven't finished are
 left out). Outputs, in SAVE_FP/ro_sensitivity/:
     - compare_<group>.png/pdf: changes over time in CESM2 and the RO, one row per case:
@@ -37,10 +37,7 @@ import xarray as xr
 
 import src.data
 import src.ro
-
-## the case table (cases.py, next to this script; Python puts the script's
-## folder on the import path)
-import cases
+import src.ro_cases
 
 
 ## where the cache is, and where the outputs go
@@ -76,7 +73,7 @@ def load_case(tag):
     Read one case's cache.
 
     Args:
-        - tag (str): case tag (a key of cases.CASES)
+        - tag (str): case tag (a key of src.ro_cases.CASES)
 
     Returns:
         - case (dict): "config" (dict), "data" (CESM2 T_3, h_hat), "T_scale"
@@ -821,7 +818,7 @@ def roundtrip_tables(tag, rt):
 
 ## every case whose simulations have finished
 all_cases = {}
-for tag in cases.CASES:
+for tag in src.ro_cases.CASES:
     if os.path.exists(f"{OUT_DIR}/{tag}/sims_{list(EXPERIMENTS)[-1]}.nc"):
         all_cases[tag] = load_case(tag)
     else:
@@ -879,7 +876,7 @@ for label, case in [("CESM2", first)] + list(all_cases.items()):
         seasonal[label][year] = dict(sdT=sdT, skT=skT)
 
 ## each comparison group: its finished cases, figures and tables
-for group, group_tags in cases.GROUPS.items():
+for group, group_tags in src.ro_cases.GROUPS.items():
     tags = []
     for tag in group_tags:
         if tag in all_cases:

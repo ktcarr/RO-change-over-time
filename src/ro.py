@@ -1928,7 +1928,7 @@ def get_split_case(argv):
         - argv (list of str): the command line (sys.argv)
 
     Returns:
-        - case (str): the case's tag (a key of cases.CASES)
+        - case (str): the case's tag (a key of src.ro_cases.CASES)
         - case_suffix (str): "" for the default case, else "_<case>"
     """
 

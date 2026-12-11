@@ -1,7 +1,7 @@
 """
 Sensitivity of the heat flux attribution to the mixed-layer depth H that turns
 the surface fluxes into warming rates (Q = F / (rho Cp H)) when fitting alpha.
-The cases (cases.GROUPS["mld"]) have round 3's settings with alpha from XRO's
+The cases (src.ro_cases.GROUPS["mld"]) have round 3's settings with alpha from XRO's
 fit, and differ only in H (src.ro.get_mld):
     - "50 m" (ac1_split): constant
     - "seasonal" (ac1_mld_seas): CESM2's ensemble-mean Niño 3 seasonal cycle in

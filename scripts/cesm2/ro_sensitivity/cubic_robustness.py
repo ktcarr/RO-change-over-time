@@ -70,12 +70,9 @@ import xarray as xr
 import src.data
 import src.plot
 import src.ro
+import src.ro_cases
 
-## the case table (next to this script; Python puts the script's folder on the
-## import path)
-import cases
-
-## the fit cases compared, with their labels (cases.py documents their
+## the fit cases compared, with their labels (src/ro_cases.py documents their
 ## settings): the published fit, the centered lag-2 fits with 3 and 1
 ## harmonics, the forward-difference fits, and variants of ac1 (α fitted at
 ## lag 0; the constant given a seasonal cycle); then 2 harmonics (robustness to
@@ -571,7 +568,7 @@ def simulate_aso(tag):
     """
 
     ## the case's settings, data (for the initial condition), fits and parts
-    case = cases.CASES[tag]
+    case = src.ro_cases.CASES[tag]
     data = xr.open_dataset(f"{get_case_dir(tag)}/data.nc").load()
     fits, parts = load_experiment_parts(tag)
 

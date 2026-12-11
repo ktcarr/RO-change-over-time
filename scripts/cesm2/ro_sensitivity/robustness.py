@@ -4,7 +4,7 @@ large the RO's errors against CESM2 are compared with the changes we want to
 explain. Reads the caches of simulate_case.py (nothing is refitted or
 resimulated).
 
-Cases (cases.CASES), with labels:
+Cases (src.ro_cases.CASES), with labels:
     - published: the paper drafts' settings (lag 1 with centered differences,
       ac_order 3, alpha one fit per month, hand-tuned noise)
     - ac3, ac1: centered differences, lag 2, ac_order 3 or 1, alpha from XRO's
