@@ -54,6 +54,9 @@ Settings of a case:
       form as R, i.e. harmonics and, with flat_nonlinear, flat nonlinear terms
       (src.ro.fit_alpha_harmonic), so R_o = R + alpha has R's form; otherwise
       one fit per calendar month (src.ro.fit_alpha)
+    - alpha_constant (bool): with alpha_harmonic, also fit a constant without
+      a seasonal cycle (dropped from alpha); T^2 has a nonzero mean, so
+      without it alpha_2 takes up the mean of the flux and is biased low
     - ac_order (int): number of harmonics of every seasonal coefficient (the
       operator, the nonlinear terms, the noise and alpha) (src.ro.get_model)
     - is_forward (bool): forward time differences (else centered)
@@ -108,6 +111,7 @@ PUBLISHED = dict(
     fit_noise=False,
     noise_scale=1.45,
     alpha_harmonic=False,
+    alpha_constant=False,
     ac_order=3,
     is_forward=False,
     nonpositive_T3=False,
@@ -133,6 +137,7 @@ BASE = dict(
     fit_noise=True,
     noise_scale=1.0,
     alpha_harmonic=True,
+    alpha_constant=False,
     ac_order=3,
     is_forward=False,
     nonpositive_T3=False,
@@ -264,6 +269,14 @@ CASES = dict(
     ac1_noconst=dict(ROUND2, ac_order=1, fit_constant=False, flat_constant=False),
     ac1_resnoise=dict(ROUND2, ac_order=1, fit_noise=False, noise_scale=1.45),
     ac1_alphamonth=dict(ROUND2, ac_order=1, alpha_xro=False, alpha_harmonic=False),
+    ## alpha on T alone (Dec 11, 2026; #12): as ac1 (same RO and control), with
+    ## alpha fitted on T, T^2 and T^3 by least squares (no h_hat, no lagged
+    ## instruments), 1 harmonic and a constant without seasonal cycle. With
+    ## lag-2 instruments, leaving out h_hat biases alpha, since T two months
+    ## earlier is correlated with h_hat (ro_sensitivity/alpha_on_T.py)
+    ac1_alphaTc=dict(
+        ROUND2, ac_order=1, alpha_xro=False, alpha_harmonic=True, alpha_constant=True
+    ),
 )
 
 
@@ -490,6 +503,7 @@ def fit_case_alpha(case, data, Q, cycle):
             cycle=cycle,
             ac_order=model.ac_order,
             flat_nonlinear=case["flat_nonlinear"],
+            fit_constant=case["alpha_constant"],
         )
     else:
         alpha = src.ro.fit_alpha(data["T_3"], Q, cycle=cycle)

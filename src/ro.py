@@ -1340,14 +1340,19 @@ def get_harmonics(month, ac_order=3):
     return basis
 
 
-def fit_alpha_harmonic(T, Q, cycle, ac_order=3, flat_nonlinear=False):
+def fit_alpha_harmonic(
+    T, Q, cycle, ac_order=3, flat_nonlinear=False, fit_constant=False
+):
     """
     Heat flux feedback alpha with the same functional form as the RO's R: the
     linear coefficient's seasonal cycle has ac_order harmonics, and the
     nonlinear coefficients either have the same seasonal cycle or none
     (flat_nonlinear, matching get_fit_kwargs(flat_nonlinear=True)). One least-
     squares fit per window, pooling members, times and all calendar months:
-        Q = -[alpha_1(t) T + alpha_2(t) T^2 + alpha_3(t) T^3]
+        Q = -[alpha_1(t) T + alpha_2(t) T^2 + alpha_3(t) T^3] [+ c]
+    with fit_constant, c is a constant without a seasonal cycle, fitted with
+    the other coefficients and then dropped. It matters because T has zero
+    mean but T^2 doesn't: without c, the mean of Q loads onto alpha_2.
     Then alpha(T) = alpha_1 + alpha_2 T + alpha_3 T^2 damps T, as in fit_alpha,
     and R_o = R + alpha has the same form as R.
 
@@ -1360,6 +1365,8 @@ def fit_alpha_harmonic(T, Q, cycle, ac_order=3, flat_nonlinear=False):
           per calendar month), where alpha is evaluated
         - ac_order (int): number of harmonics (as in get_model)
         - flat_nonlinear (bool): no seasonal cycle on alpha_2 and alpha_3
+        - fit_constant (bool): also fit a constant c, the same in every month
+          (not returned)
 
     Returns:
         - alpha (xr.DataArray): coefficients alpha_1, alpha_2, alpha_3, dims
@@ -1386,6 +1393,14 @@ def fit_alpha_harmonic(T, Q, cycle, ac_order=3, flat_nonlinear=False):
         for j in range(n_basis):
             X.append(T**i * basis.isel(harmonic=j))
             labels.append((param, j))
+
+    ## the constant: a predictor equal to 1 at every sample, labeled "const"
+    ## so that the loop over R_PARAMS below leaves it out of alpha
+    if fit_constant:
+        X.append(xr.ones_like(T))
+        labels.append(("const", 0))
+    else:
+        pass
     X = xr.concat(X, dim="predictor")
 
     ## pool members and times into one sample dim "s", window first

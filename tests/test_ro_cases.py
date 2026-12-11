@@ -20,6 +20,9 @@ Checks of src/ro_cases.py (the RO cases: loaded, or created on demand).
       split of low cloud's change into k and beta is the product rule's
     - full check (about 10 minutes, only with RUN_SLOW=1): run_case("ac1") and
       ac1's early seasonal experiments, every file against the saved one
+    - ac1_alphaTc's alpha equals alpha_on_T.py's "T, lag 0" fit (its cache in
+      CACHE_FP): two implementations of least squares on T, T^2, T^3 with
+      1 harmonic and a flat constant
 
 Run with the repo's environment (envs/) and DATA_FP, SAVE_FP and CACHE_FP set; the checks
 against saved results are skipped if those aren't there (they're on scratch).
@@ -40,6 +43,9 @@ SAVED_DIR = f"{os.environ['SAVE_FP']}/ro_sensitivity"
 
 ## robustness.py's cached statistics and effects, one file per case
 ROBUSTNESS_DIR = f"{os.environ['CACHE_FP']}/ro_sensitivity/robustness"
+
+## alpha_on_T.py's cached alpha, every way of fitting it, for ac1's data
+ALPHA_ON_T_PATH = f"{os.environ['CACHE_FP']}/alpha_on_T/alpha.nc"
 
 ## xro_fit_robustness.py's cached fits of the cloud feedback
 CLOUD_FITS_PATH = f"{os.environ['CACHE_FP']}/cloud_feedback/xro_fit_robustness.nc"
@@ -548,3 +554,31 @@ def test_full_rerun_equals_saved(empty_folders):
 
     ## ac1: 4 files and 10 simulations; seasonal: 16 (R) and 36 (R_o, alpha)
     assert n_compared == 14 + 16 + 36
+
+
+@pytest.mark.skipif(
+    not (
+        os.path.exists(f"{SAVED_DIR}/ac1_alphaTc/config.json")
+        and os.path.exists(ALPHA_ON_T_PATH)
+    ),
+    reason="no saved ac1_alphaTc or no alpha_on_T cache",
+)
+def test_alphaTc_equals_alpha_on_T():
+    """
+    ac1_alphaTc's alpha (src.ro.fit_alpha_harmonic with a constant) equals the
+    "T, lag 0" fit of alpha_on_T.py, for every flux, window, month and
+    coefficient. Both fit the same data (ac1's), so they should agree to
+    rounding.
+    """
+
+    ## the case's alpha, one variable per flux -> dims (flux, year, cycle, param)
+    case_alpha = xr.open_dataset(f"{SAVED_DIR}/ac1_alphaTc/alpha.nc")
+    case_alpha = case_alpha.to_dataarray("flux")
+
+    ## alpha_on_T's fit, without the h term (NaN for this fit)
+    other = xr.open_dataarray(ALPHA_ON_T_PATH).sel(fit="T, lag 0", drop=True)
+    other = other.sel(param=list(src.ro.R_PARAMS))
+
+    ## align (same coordinates) and compare (yr^-1)
+    case_alpha, other = xr.align(case_alpha, other, join="exact")
+    np.testing.assert_allclose(case_alpha.values, other.values, atol=1e-8)

@@ -356,6 +356,46 @@ def test_fit_alpha_harmonic():
     )
 
 
+def test_fit_alpha_harmonic_constant():
+    """
+    With fit_constant, recovers known coefficients from noise-free fluxes that
+    have a constant offset; without it, the offset biases alpha_2 (T^2 has a
+    nonzero mean, so it absorbs the mean of the flux).
+    """
+
+    ## random T in one window: 10 members x 4 years of monthly times
+    rng = np.random.default_rng(1)
+    time = xr.date_range("1850-01-01", periods=48, freq="MS")
+
+    ## dims (member, year, time)
+    coords = dict(member=np.arange(10), year=[1870], time=time)
+    T = xr.DataArray(rng.normal(size=(10, 1, 48)), coords=coords)
+
+    ## the fits' seasonal-cycle coordinate, the middle of each month
+    cycle = xr.DataArray((np.arange(12) + 0.5) / 12, dims="cycle")
+
+    ## flat coefficients and a constant offset of 0.3 in the flux
+    Q = -(1.0 * T + 0.1 * T**2 - 0.05 * T**3) + 0.3
+
+    ## with the constant: every coefficient recovered, in every month
+    alpha = src.ro.fit_alpha_harmonic(T, Q, cycle, ac_order=1, fit_constant=True)
+
+    ## each coefficient, the same in every month and window
+    np.testing.assert_allclose(alpha.sel(param="T1").values, 1.0, atol=1e-12)
+    np.testing.assert_allclose(alpha.sel(param="T2").values, 0.1, atol=1e-12)
+    np.testing.assert_allclose(alpha.sel(param="T3").values, -0.05, atol=1e-12)
+
+    ## the constant is not returned as a coefficient
+    assert list(alpha.param.values) == list(src.ro.R_PARAMS)
+
+    ## without it, T^2 takes up the offset: for normal T its regression on T^2
+    ## is 0.3 E[T^2] / E[T^4] = 0.1, so alpha_2 (minus the coefficient on T^2)
+    ## falls by about 0.1 (-0.13 with this sample)
+    alpha = src.ro.fit_alpha_harmonic(T, Q, cycle, ac_order=1, fit_constant=False)
+    bias = alpha.sel(param="T2").mean() - 0.1
+    assert float(bias) < -0.05
+
+
 def make_windowed_record(n_members=3, n_years=20, seed=0):
     """
     Synthetic windowed RO data: a damped, nonlinear T and h with noise, in two
