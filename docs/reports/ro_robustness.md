@@ -668,6 +668,67 @@ tested.
 **Suggestion:** pursue this as a question, since the answer decides whether the R_o / α
 split of the skewness drop needs a choice of mixed-layer depth at all.
 
+## Harmonics and the instrument's lag: round-trip biases (Dec 11, 2026)
+
+Do more seasonal harmonics, or forward differences with a lag-1 instrument (stronger after
+the spring barrier), bias the fit more than ac1? From the round trips already saved
+(`roundtrip.py`, `results/ro_sensitivity/<case>/roundtrip.nc`). The RO fitted to CESM2 in
+1870 and in 2080 is taken as the truth. It is simulated 5 times at CESM2's sample size
+(100 members × 40 years) and refitted with the same settings, h left as simulated. Bias =
+mean refit over the 5 seeds minus the truth, in each calendar month. R₁, R₂ and R₃ are
+the T equation's linear, quadratic and cubic coefficients (yr⁻¹, T in units of its
+standard deviation).
+
+**Bias in each window** (largest |bias| over months; 1870 / 2080):
+
+| Case | R₂ | R₃ | Linear terms (annual-mean bias) |
+|---|---|---|---|
+| ac1 (centered, lag 2, 1 harmonic) | 0.08 / 0.16 (Jul) | 0.04 / 0.06 | R₁ −0.03 / +0.04 |
+| ac2 (2 harmonics) | 0.27 / 0.24 (May–Jul, too high) | 0.07 / 0.04 | |
+| ac3 (3 harmonics) | 0.30 / 0.27 | 0.34 (Jun–Aug) / 0.09 | |
+| fwd_ac1 (forward, lag 1, 1 harmonic) | 0.15 / 0.09 | 0.06 / 0.05 | R₁ −0.14 / −0.20 (true 0.19 / −0.03), F₁ −0.13 / −0.12, F₂ −0.16 / −0.18 |
+
+The biases are 5–8 times the spread over seeds, so they are not sampling noise. The
+README's "ac1 recovers R₂ and R₃ within 0.07 in every month" holds in 1870 only; in 2080
+ac1's R₂ is 0.16 too high in July.
+
+**Bias in the change from 1870 to 2080**, which is what the experiments depend on: the
+refitted change minus the true change, rms over months (largest month in brackets):
+
+| Case | R₁ | R₂ | R₃ |
+|---|---|---|---|
+| ac1 | 0.09 (0.16) | 0.06 (0.09) | 0.05 (0.09) |
+| fwd_ac1 | 0.08 (0.13) | 0.07 (0.12) | 0.02 (0.03) |
+| ac2 | 0.13 (0.22) | 0.07 (0.14) | 0.05 (0.10) |
+| ac3 | 0.43 (0.89) | 0.13 (0.25) | 0.17 (0.43) |
+| fwd_ac3 | 0.31 (0.61) | 0.13 (0.27) | 0.09 (0.21) |
+
+True annual-mean changes: R₁ and R₂ −0.2 to −0.5, R₃ +0.1 to +0.3. Standard error of the
+mean refitted change: 0.02–0.04 for the 1-harmonic cases, up to 0.13 (ac2's R₁) and 0.17
+(ac3's R₁).
+
+- **With 1 harmonic, centered (lag 2) and forward (lag 1) differences are about equally
+  biased in the change.** Forward's bias is in the level of the linear terms (R₁, F₁, F₂
+  too weak), nearly the same in both windows, so it mostly cancels in the change. It does
+  not cancel in levels (σ about 0.06 K too low throughout in the forward cases).
+- **A lag-1 instrument doesn't fix the extra harmonics:** fwd_ac3 is about as biased as
+  ac3. The problem is the number of seasonal coefficients for the sample size more than
+  the instrument's lag.
+- **ac2's level bias in R₂ mostly cancels in the change** (rms 0.07, like ac1), so its
+  seasonal experiments are a fair comparison. Its R₁ and R₃ changes are noisy with 5
+  seeds (standard error about 0.1).
+- So for the paper's claims (changes over time and their seasonal attribution) the
+  choice between centered lag 2 and forward lag 1 matters little at 1 harmonic; for
+  levels, forward's bias matters more. A stronger instrument without forward's bias
+  would be lags 2 and 3 together (overidentified two-stage least squares; not in ro_tools).
+- Caveats: 5 seeds, two windows. The round trip sees only the biases that its
+  simulation reproduces (it does show forward's level bias). There is no fwd_ac2 case,
+  and ac1_lag1 (centered, lag 1) has no round trip.
+- Seasonal experiments for 2010 → 2080 with 2 harmonics (`season_R.py`,
+  `season_split.py`, `term_split.py` with `late ac2`) are running (Dec 11); until now
+  ac2's seasonal experiments covered only 1870 → 2010
+  (`skewness_split_before_2010_ac2.md`).
+
 ## Robust and not robust
 
 **Robust** (same sign and timing in all six cases; warm and cold effects in
