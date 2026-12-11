@@ -385,6 +385,49 @@ table `results/ro_sensitivity/published_vs_ac1.txt`). R_o's effect on skewness, 
   R between R_o, α and their interaction (published leaves −0.14 in the interaction, ac1
   +0.04).
 
+### Why published matches CESM2's early rise in asymmetry (Dec 11, 2026)
+
+The same 14 one-change cases, read for the control's asymmetry (warm − cold, K²: the
+variance from DJF values above each window's 75th percentile minus that from values
+below its 25th, both about the window's median, mean over members or copies) and the
+skewness of DJF T. "1870" is the value in the 1870 window, the other columns its changes.
+R₂ is the fitted T² coefficient of R, annual mean (yr⁻¹, T in units of its standard
+deviation). Script `ro_sensitivity/centering.py`, table `results/ro_sensitivity/centering.txt`
+(part A, with every case).
+
+| Case | Asym. 1870 | 1870 → 2010 | 2010 → 2080 | Skewness 2010 → 2080 | R₂ in 1870 / 2010 / 2080 |
+|---|---|---|---|---|---|
+| CESM2 | 0.26 | +0.22 | −0.46 | −0.26 | |
+| published | 0.43 | +0.17 | −0.68 | −0.42 | 0.35 / 0.29 / 0.03 |
+| pub_mean (mean removed) | 0.27 | +0.04 | −0.38 | −0.22 | 0.24 / 0.18 / 0.04 |
+| pub_center (mean removed + constant) | 0.45 | +0.08 | −0.60 | −0.33 | 0.40 / 0.30 / 0.09 |
+| pub_const (+ constant) | 0.49 | +0.12 | −0.63 | −0.36 | 0.41 / 0.32 / 0.09 |
+| pub_lag2, pub_ac1, pub_hconst, pub_fitnoise | 0.39–0.49 | +0.17 to +0.19 | −0.64 to −0.79 | −0.35 to −0.47 | |
+| ac1_median | 0.35 | +0.06 | −0.72 | −0.42 | 0.39 / 0.31 / −0.13 |
+| ac1_noconst | 0.20 | +0.02 | −0.43 | −0.26 | 0.19 / 0.14 / −0.06 |
+| ac1 | 0.36 | +0.00 | −0.69 | −0.42 | 0.35 / 0.26 / −0.07 |
+
+- **The early rise comes from removing the median, not from the fit.** Lag 1, 3
+  harmonics, ĥ per month and the noise each keep it (+0.17 to +0.19); removing the mean
+  instead drops it to +0.04. From the ac1 end, removing the median alone gives only +0.06:
+  it works together with the missing constant.
+- **How:** with the median removed, T's mean is the mean − median offset, which follows
+  CESM2's own skewness (+0.04σ in 1870, +0.07σ in 2010, −0.02σ in 2080). Without a
+  constant, the fit absorbs it mostly into R₂ (T² has the largest mean of the
+  predictors): published's R₂ is 0.11 above pub_mean's in 1870 and 2010, and about the
+  same in 2080, when the offset is gone. So the published fit's nonlinearity partly
+  follows CESM2's skewness through the centering, not only the dynamics.
+- **What it costs:** the higher R₂ makes the asymmetry grow with the variance until 2010,
+  as in CESM2, but also makes the 1870 asymmetry too large (0.43 against 0.26) and the late
+  drop too large (−0.68 against −0.46), since the extra R₂ is gone by 2080.
+- **No case gets all three** (the 1870 level, the early rise, the late drop): the
+  mean-removed cases without a constant (pub_mean, ac1_noconst) get the level and the late
+  drop (ac1_noconst: −0.43 and skewness −0.26, against −0.46 and −0.26) but not the rise.
+  So published's closer match to the warm and cold changes is a compensation, not
+  evidence for its dynamics.
+- Not explained here: published's deeper ĥ autocorrelation in 1870 (ĥ per month with
+  lag 1).
+
 ## Other variables as T
 
 ![T variables, changes](../../results/ro_sensitivity/tvar_control_change.png)
@@ -771,6 +814,52 @@ Skewness of DJF T:
 - Not run: 3 harmonics for 2010 → 2080. ac2's seasonal experiments for 1870 → 2010 are in
   `skewness_split_before_2010_ac2.md` (there R_o's changes move one to two months earlier).
 
+## Removing the ensemble mean (Dec 11, 2026)
+
+Wu et al. (2025, ERL 20, 104077) find that removing the ensemble mean of a large ensemble
+lowers ENSO's amplitude and its forced change, against a running mean or a quadratic
+trend: each member is part of the mean it is measured from, and the mean carries a residual
+they relate to ENSO's rectification. Here the anomalies are each member minus the
+100-member mean at each month; each window and calendar month's mean (ac1) or median
+(published) over members and years is then removed. After the ensemble mean, the mean over
+members is zero at every month, so removing the window's mean changes nothing (the fitting
+data's mean T is 0.000); removing the median shifts T (previous section).
+
+CESM2's DJF Niño 3 SST with five centerings (script `ro_sensitivity/centering.py`, part
+B; total SST reconstructed from the EOFs). Same statistics as above, in K² except skewness;
+the variance is the mean square about the window's median; the running means take 31
+values of each calendar month, centered (one-sided in the first and last 15 years):
+
+1. **ensemble mean**: removed at each month (ours);
+2. **leave-one-out**: the mean of the other 99 members removed;
+3. **member running mean**: each member's running mean removed from its total SST;
+4. **ensemble mean + member running mean**: 1, then each member's running mean of its
+   anomaly removed (each member's own decadal variability, rectified part included);
+5. **running ensemble mean**: the running mean of the ensemble mean removed from each
+   member's total SST.
+
+| Centering | Variance 1870 | 1870 → 2010 | 2010 → 2080 | Asym. 1870 → 2010 | 2010 → 2080 | Skewness 2010 → 2080 |
+|---|---|---|---|---|---|---|
+| 1. ensemble mean | 1.51 | +0.71 | −0.42 | +0.21 | −0.46 | −0.26 |
+| 2. leave-one-out | 1.54 | +0.72 | −0.43 | +0.22 | −0.47 | −0.26 |
+| 3. member running mean | 1.53 | +0.70 | −0.42 | +0.26 | −0.54 | −0.29 |
+| 4. ensemble mean + member running mean | 1.49 | +0.71 | −0.41 | +0.21 | −0.46 | −0.26 |
+| 5. running ensemble mean | 1.54 | +0.71 | −0.43 | +0.27 | −0.52 | −0.29 |
+
+- **The member's own share of the mean lowers the variance by about 2%** (2 against 1)
+  and leaves its changes unchanged (within 0.01 K²).
+- **Each member's own decadal variability doesn't matter** (4 against 1).
+- **3 and 5 differ from 1 by up to 0.08 K² in the asymmetry** because they keep the
+  ensemble mean's month-to-month departures from its running mean. Those have a standard
+  deviation of 0.15–0.16 K, against 0.11–0.13 K from sampling alone (the spread over
+  members / √100): the rest is forced (1870 window: Krakatoa, 1883) or, in 2080, likely the
+  one-sided running mean at the end of the record. So 3 and 5 are not cleaner: they count
+  forced and sampling departures as ENSO.
+- **Not checked: the RO's parameters.** The common error subtracted from every member
+  (about 0.1σ) should change the linear coefficients by about 1/N and R₂, R₃ by terms of
+  order 1/N too. A direct test: remove the ensemble mean of each 100-copy round-trip
+  ensemble (known parameters, no forcing) and refit.
+
 ## Robust and not robust
 
 **Robust** (same sign and timing in all six cases; warm and cold effects in
@@ -807,7 +896,9 @@ Skewness of DJF T:
 - **The size of the net flux's asymmetry in 2080** (see item 2).
 - **The early (pre-2010) rise in asymmetry**, which only the published settings
   reproduce. The shortwave effect favors El Niño before 2010 in every case (item 1),
-  but in the newer schemes the rest of the RO cancels it.
+  but in the newer schemes the rest of the RO cancels it. The published settings get it
+  from removing the median without a constant, which ties R₂ to CESM2's own skewness and
+  costs the 1870 level and the late drop ("Why published matches CESM2's early rise").
 - **The sizes of R_o's and α's late effects on the variance**: R_o + α − R ranges from
   −0.49 to +0.37 K² in 2080 (the split is additive before about 2040), and the variance
   split between R and R_o depends on how ĥ is fitted.
@@ -818,11 +909,10 @@ Skewness of DJF T:
 
 ## Open points for the next steps of #12
 
-- The early asymmetry rise: why do the lag-2 and forward schemes miss it while the
-  published one gets it? The published scheme differs from ac3 in several ways at once:
-  lag 1, α fitted per month, the noise (residuals × 1.45), no constant, the median
-  removed, and ĥ regressed per month. The one-change cases now exist (`pub_*`, Dec 11);
-  so far they have only been read for R_o's late skewness effect, not the early asymmetry.
+- The early asymmetry rise: published gets it from the median and the missing constant
+  (Dec 11); open whether any physically motivated setting gets the level, the rise and
+  the late drop together.
+- Removing the ensemble mean: its effect on the fitted parameters (round-trip test above).
 - The La Niña overshoot after 2010 with lag 2: R_o, the noise and F1 each add 0.15–0.3
   K² to La Niña by 2080.
 - Alternative variables: T₅₀, relative SST, the mixed-layer depth and shortwave
