@@ -17,7 +17,7 @@ How do recharge oscillator parameters change over time in a large ensemble? What
   - ```cesm2```: analysis of the CESM2 large ensemble (the main focus of the paper; see below)
     - ```preprocess```: build $T$, $h$ indices and consolidated (EOF-compressed) fields from raw CESM2-LENS output
     - ```fig_scripts```: one script per paper (or thesis) figure, named after its LaTeX label
-    - ```outline_figs```: figures of the Dec 2026 paper outline, for any RO case (```--case```; cases in ```src/ro_cases.py```)
+    - ```outline_figs```: figures of the Dec 2026 paper outline, for any RO case (```--case```; cases in ```src/ro_cases.py```); ```make_figures.sh [--to-ch3] [case ...]``` draws them all
     - ```explore```: exploratory notebooks not needed to reproduce the paper's results
   - ```mpi```: analysis of the MPI grand ensemble (earlier phase of the project)
   - ```obs```: analysis and download of observational/reanalysis data
