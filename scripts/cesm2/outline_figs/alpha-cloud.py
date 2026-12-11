@@ -26,7 +26,7 @@ and alpha-cloud.txt (June-December and annual means in 1870, and their changes).
 
 Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set); about 1
 minute, plus ~4 to run the case if it isn't saved:
-    python outline_figs/alpha-cloud.py [--case ac1]
+    python outline_figs/alpha-cloud.py [--case ac1_alphaTc]
 """
 
 import argparse
@@ -356,7 +356,9 @@ if __name__ == "__main__":
 
     ## the case, from the command line
     parser = argparse.ArgumentParser()
-    parser.add_argument("--case", default="ac1", choices=list(src.ro_cases.CASES))
+    parser.add_argument(
+        "--case", default="ac1_alphaTc", choices=list(src.ro_cases.CASES)
+    )
     tag = parser.parse_args().case
 
     ## the fits (running the case if needed), in kelvin units

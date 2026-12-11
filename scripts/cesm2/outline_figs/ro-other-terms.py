@@ -20,7 +20,7 @@ ro-other-terms.txt (all lines in 2010 and 2080).
 Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set); simulates
 the F_2 and eps experiments first if they aren't saved (~1 minute), and the case
 itself if needed (~4 minutes):
-    python outline_figs/ro-other-terms.py [--case ac1]
+    python outline_figs/ro-other-terms.py [--case ac1_alphaTc]
 """
 
 import argparse
@@ -142,7 +142,9 @@ if __name__ == "__main__":
 
     ## the case, from the command line
     parser = argparse.ArgumentParser()
-    parser.add_argument("--case", default="ac1", choices=list(src.ro_cases.CASES))
+    parser.add_argument(
+        "--case", default="ac1_alphaTc", choices=list(src.ro_cases.CASES)
+    )
     tag = parser.parse_args().case
 
     ## effects (running what's missing), then the figure

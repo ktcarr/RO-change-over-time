@@ -24,7 +24,7 @@ ro-experiments.txt (all lines in 2010 and 2080).
 
 Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set); fits and
 simulates the case first if it has no saved results (~4 minutes):
-    python outline_figs/ro-experiments.py [--case ac1]
+    python outline_figs/ro-experiments.py [--case ac1_alphaTc]
 """
 
 import argparse
@@ -171,7 +171,9 @@ if __name__ == "__main__":
 
     ## the case, from the command line
     parser = argparse.ArgumentParser()
-    parser.add_argument("--case", default="ac1", choices=list(src.ro_cases.CASES))
+    parser.add_argument(
+        "--case", default="ac1_alphaTc", choices=list(src.ro_cases.CASES)
+    )
     tag = parser.parse_args().case
 
     ## effects (running the case if needed), then the figure

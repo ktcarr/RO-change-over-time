@@ -27,8 +27,9 @@ import xarray as xr
 import src.plot
 import src.ro
 
-## the case and its folder of fits and simulations
-CASE = "ac1"
+## the case (the default, alpha on T alone; ac1 until Dec 11, 2026) and its
+## folder of fits and simulations
+CASE = "ac1_alphaTc"
 CASE_DIR = f"{os.environ['SAVE_FP']}/ro_sensitivity/{CASE}"
 
 ## the experiments shown: name in simulate_case.py -> (label, color)
@@ -114,7 +115,7 @@ def plot_overview(effects):
     axs[-1, 0].set_xticks([1870, 1940, 2010, 2080])
 
     ## title and layout
-    fig.suptitle("Effect of removing the change since 1870 (ac1)", fontsize=12)
+    fig.suptitle(f"Effect of removing the change since 1870 ({CASE})", fontsize=12)
     fig.tight_layout()
 
     return fig
@@ -133,7 +134,7 @@ def write_table(effects, path):
     """
 
     ## header
-    lines = ["change since 1870 (ctrl) and effects of removing it (ac1)"]
+    lines = [f"change since 1870 (ctrl) and effects of removing it ({CASE})"]
     lines.append("experiment   stat   " + "  ".join(f"{y:>7d}" for y in TABLE_YEARS))
 
     ## one line per experiment and statistic

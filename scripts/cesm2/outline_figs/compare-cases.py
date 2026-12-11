@@ -37,15 +37,18 @@ import src.plot
 import src.ro
 import src.ro_cases
 
-## the cases, top to bottom: tag -> what differs from the reference, ac1
+## the cases, top to bottom: tag -> label. The reference is the default case,
+## ac1_alphaTc (alpha on T alone, least squares, with a constant). ac1 differs
+## from it only in alpha (XRO's fit: with h_hat, lag-2 instruments); the rows
+## below ac1 differ from ac1 in one setting, so they keep ac1's alpha
 CASES = dict(
-    ac1="Reference (ac1)",
-    ac3="3 harmonics",
-    fwd_ac1="Forward differences",
-    ac1_hmonth=r"$\hat{h}$ by month",
-    ac1_hwin=r"$\hat{h}$ by window",
-    ac1_alphaT=r"$\alpha$ fitted on $T$ alone",
-    ac1_t50="$T$: top 50 m",
+    ac1_alphaTc=r"Reference ($\alpha$ on $T$)",
+    ac1=r"$\alpha$ with $\hat{h}$, lag 2 (ac1)",
+    ac3="ac1, 3 harmonics",
+    fwd_ac1="ac1, forward differences",
+    ac1_hmonth=r"ac1, $\hat{h}$ by month",
+    ac1_hwin=r"ac1, $\hat{h}$ by window",
+    ac1_t50="ac1, $T$: top 50 m",
     published="Published settings",
 )
 

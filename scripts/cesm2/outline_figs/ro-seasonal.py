@@ -24,7 +24,7 @@ Outputs, in SAVE_FP/outline/<case>/: ro-seasonal.pdf/png, and ro-seasonal.txt
 Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set); simulates
 the case's experiments first if they aren't saved (~4 minutes for the case, then
 ~10 minutes):
-    python outline_figs/ro-seasonal.py [--case ac1]
+    python outline_figs/ro-seasonal.py [--case ac1_alphaTc]
 """
 
 import argparse
@@ -208,7 +208,9 @@ if __name__ == "__main__":
 
     ## the case, from the command line
     parser = argparse.ArgumentParser()
-    parser.add_argument("--case", default="ac1", choices=list(src.ro_cases.CASES))
+    parser.add_argument(
+        "--case", default="ac1_alphaTc", choices=list(src.ro_cases.CASES)
+    )
     tag = parser.parse_args().case
 
     ## effects for each period (simulating the experiments if needed)

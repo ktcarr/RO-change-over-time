@@ -5,7 +5,7 @@
 ##
 ## Usage (from any folder, on a Casper compute node):
 ##     bash make_figures.sh [--to-ch3] [case ...]
-##   case: keys of CASES in src/ro_cases.py; ac1 if none are given
+##   case: keys of CASES in src/ro_cases.py; ac1_alphaTc (the default case) if none are given
 ##   --to-ch3: also copy the PDFs to figs/dec2026/ in ch3 (~/ch3, or CH3_FP if
 ##       set). Commits nothing there. The outline's \rocase macro picks the case
 ##
@@ -38,7 +38,7 @@ done
 
 ## default case: the reference settings (#1)
 if [ ${#cases[@]} -eq 0 ]; then
-    cases=(ac1)
+    cases=(ac1_alphaTc)
 fi
 
 ## the figure scripts run from scripts/cesm2, one folder up from this file
