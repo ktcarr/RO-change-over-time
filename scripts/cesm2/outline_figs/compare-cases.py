@@ -43,6 +43,7 @@ CASES = dict(
     ac3="3 harmonics",
     fwd_ac1="Forward differences",
     ac1_hmonth=r"$\hat{h}$ by month",
+    ac1_hwin=r"$\hat{h}$ by window",
     ac1_alphaT=r"$\alpha$ fitted on $T$ alone",
     ac1_t50="$T$: top 50 m",
     published="Published settings",

@@ -1,6 +1,6 @@
 # Which RO results are robust? (#12)
 
-*Report for question #12. Rewritten as understanding changes. Last update: Dec 7, 2026.*
+*Report for question #12. Rewritten as understanding changes. Last update: Dec 11, 2026.*
 
 ## Question
 
@@ -225,7 +225,8 @@ separately, against fixing them together.*
 
 - **Before about 2040 the split is clean:** R_o + α − R is within ±0.05 in every case.
   Until 2010 the rise in variance comes from α (+0.32 to +0.46 K² in 2010), not R_o
-  (−0.09 to +0.11).
+  (−0.09 to +0.11). With ĥ refitted in every window, R_o lowers it (−0.29 K²; see
+  "ĥ: one regression, per calendar month, or per window").
 - **By 2080 the variance split isn't additive, and its interaction differs in sign
   between cases:** R_o + α − R ranges from −0.49 K² (published) to +0.37 K² (ac1). So the
   sizes of R_o's and α's late effects on the variance are not robust; their signs are
@@ -287,9 +288,102 @@ to 2080 (each experiment removes the change since 1870):
 
 - **The R_o/α split of the post-2010 skewness decline doesn't depend on ĥ:** the bookkeeping is
   negligible, and α on T alone moves R_o's share by 0.02.
-- ac1_alphaT changes two things (no ĥ, no instrument). The one-change test would keep ĥ as an
-  instrument but not as a predictor. That needs two-stage least squares, since XRO's fit needs as
-  many instruments as predictors, and would go in `ro_tools`.
+- ac1_alphaT changes two things (no ĥ, no instrument). The one-change test, ĥ as an instrument
+  but not as a predictor, is done in the next section ("T, lag 2, h inst.").
+
+### Ways to fit α (Dec 11, 2026)
+
+![effects by fit of alpha](../../results/ro_sensitivity/alpha_on_T.png)
+
+ac1's RO and control, with α (net heat flux and shortwave) refitted six ways
+(`ro_sensitivity/alpha_on_T.py`; table `results/ro_sensitivity/alpha_on_T.txt`). Every fit
+has 1 annual harmonic per term and, unless stated, a constant without a seasonal cycle:
+
+- **h, lag 2**: predictors T, T², T³ and ĥ; the predictors 2 months earlier as instruments
+  (ac1's fit; reproduces ac1's α within 0.007 yr⁻¹);
+- **h, lag 0**: the same predictors, least squares;
+- **T, lag 2**: T, T², T³ only, their values 2 months earlier as instruments;
+- **T, lag 2, h inst.**: as T, lag 2, with ĥ 2 months earlier as a further instrument
+  (two-stage least squares);
+- **T, lag 0**: T, T², T³ only, least squares;
+- **T, lag 0, no const**: the same without the constant (ac1_alphaT's fit).
+
+Effect on DJF skewness, change from 2010 to 2080 (control minus experiment, mean over 500
+copies; "other" = net minus shortwave):
+
+| Fit | α, net | R_o | α, shortwave | α, other fluxes |
+|---|---|---|---|---|
+| h, lag 2 (ac1) | −0.14 | −0.20 | −0.12 | −0.09 |
+| h, lag 0 | −0.16 | −0.25 | −0.13 | −0.07 |
+| T, lag 2 | −0.15 | −0.12 | −0.11 | −0.13 |
+| T, lag 2, h inst. | −0.16 | −0.06 | −0.13 | −0.14 |
+| T, lag 0 | −0.17 | −0.19 | −0.14 | −0.09 |
+| T, lag 0, no const | −0.18 | −0.21 | −0.17 | −0.05 |
+
+- **α's own late effect on skewness hardly depends on the fit** (−0.14 to −0.18). R_o's does:
+  it is −0.19 to −0.25 except in the two T-only fits with lag-2 instruments (−0.06, −0.12).
+- **Why those two differ: an omitted-variable bias.** T two months earlier is correlated with
+  ĥ now (−0.23 to −0.33 by window, against −0.05 to +0.10 at lag 0), and Q regresses on ĥ
+  (γ ≈ 0.7–0.8 yr⁻¹ for the net flux, with T in units of its standard deviation). Without ĥ
+  as a predictor, the lag-2 instrument loads part of γĥ onto the T terms: α₁ of the net flux
+  in 1870 is 0.74 (T, lag 2) against 0.97–1.05 in the other fits. At lag 0 the instrument is
+  nearly uncorrelated with ĥ, so leaving ĥ out barely changes α. γ is a regression
+  coefficient, not a claim that the flux responds to ĥ; including it only keeps that
+  correlation out of the T terms.
+- **Without the constant, α₂ is biased low**, because T² has a nonzero mean (net flux α₂ in
+  2080: 0.17 without, 0.30 with). This moves skewness between the shortwave and the other
+  fluxes (shortwave −0.17 against −0.14), not between α and R_o.
+- **An equivalent view of R_o:** fitting R with lag-2 instruments, then R_o by fitting
+  dT/dt − Q − F₁ĥ on T, T², T³ (and the constant) with the same instruments, gives
+  R_o = R + α exactly (checked to 1e-13 in 1870, 2010, 2080) when α is fitted with those
+  same instruments and predictors. So the choice of α's fit is the choice of R_o's.
+- Candidate default: **T, lag 0** with the constant (α on T alone, as in the appendix
+  derivation; least squares, so no omitted-ĥ bias through the instrument).
+
+### Why published gives R_o no part in the late skewness drop (Dec 11, 2026)
+
+![published vs ac1](../../results/ro_sensitivity/published_vs_ac1.png)
+
+In the published settings R_o's effect on skewness from 2010 to 2080 is +0.02; in ac1,
+−0.20. The two differ in seven settings. 14 cases change one setting, or one group, at a time
+from either end (`src/ro_cases.py`, tags `pub_*` and `ac1_*`; `ro_sensitivity/published_vs_ac1.py`,
+table `results/ro_sensitivity/published_vs_ac1.txt`). R_o's effect on skewness, 2080 minus 2010:
+
+| Case | Change | R_o |
+|---|---|---|
+| published | | +0.02 |
+| pub_const | + constant | +0.05 |
+| pub_mean | mean removed, not median | +0.01 |
+| pub_lag2 | lag 2 instruments | −0.03 |
+| pub_ac1 | 1 harmonic | −0.05 |
+| pub_hconst | ĥ from one regression | +0.01 |
+| pub_fitnoise | memory-corrected noise | +0.03 |
+| pub_alphaxro | α from XRO's fit (with ĥ) | −0.07 |
+| pub_center | mean removed + constant | −0.11 |
+| pub_fit | lag 2 + 1 harmonic + XRO's α | −0.11 |
+| ac1_noconst | ac1 without the constant | −0.08 |
+| ac1_median | ac1, median removed | −0.17 |
+| ac1_lag1 | ac1, lag 1 | −0.17 |
+| ac3 | ac1, 3 harmonics | −0.17 |
+| ac1_hmonth | ac1, ĥ per month | −0.18 |
+| ac1_resnoise | ac1, residual noise × 1.45 | −0.19 |
+| ac1_alphamonth | ac1, α per month on T | −0.21 |
+| ac1 | | −0.20 |
+
+- **No single setting explains it.** From published, each change alone moves R_o by at most
+  −0.09 (α from XRO's fit).
+- **Two groups each recover about half:** centering (mean removed and a constant;
+  pub_center −0.11) and the fit (lag 2, 1 harmonic, XRO's α; pub_fit −0.11). From the ac1
+  end, only the constant matters on its own (ac1_noconst −0.08); the rest stay within 0.04
+  of ac1.
+- **The constant matters only together with removing the mean**: added alone to published
+  (median removed) it does nothing (+0.05), but in ac1 removing it halves R_o's effect.
+- **The α fit is not the main cause**: per calendar month on T (published's α) versus
+  XRO's fit changes R_o's effect by 0.01 at the ac1 end (ac1_alphamonth) and by 0.09 at the
+  published end (pub_alphaxro).
+- R itself changes less: −0.28 (published) against −0.31 (ac1). What moves is the split of
+  R between R_o, α and their interaction (published leaves −0.14 in the interaction, ac1
+  +0.04).
 
 ## Other variables as T
 
@@ -396,10 +490,51 @@ in September–November), per window (ac1_hwin; c rises from 0.44 to 0.56), or b
   ≤ 0.02 K.
   It doesn't fix the late-century phase of skewness (the RO's minimum is still in
   October, shallower: about −0.3 instead of −0.57).
-- **Fitting ĥ per window changes nothing in the fit** but moves variance from R to R_o.
+- **Fitting ĥ per window changes nothing in the fit** but moves variance from R to R_o,
+  in both periods. ĥ = h − cT, so a c that changes between windows moves F₁c from F₁ĥ
+  into R. Effects on the variance of DJF T in 2010 (K², change since 1870 removed;
+  `tables_hhat.txt`):
+
+  | In 2010 | ac1 | per month | per window | both |
+  |---|---|---|---|---|
+  | R | +0.43 | +0.41 | +0.26 | +0.26 |
+  | R_o | +0.04 | +0.05 | −0.29 | −0.24 |
+  | α, net heat flux | +0.41 | +0.39 | +0.51 | +0.47 |
+  | α, shortwave | +0.43 | +0.35 | +0.45 | +0.36 |
+
+  The early rise still comes from α, more clearly than in ac1, but per window R_o lowers
+  the variance before 2010 instead of leaving it unchanged. The skewness effects don't
+  change (2010: within 0.02; 2080: R −0.31 to −0.34, R_o −0.16 to −0.20, α −0.14 to
+  −0.19).
 - **The flux and skewness attributions are robust to ĥ**: α net −1.1 to −1.35 K², R on
   skewness −0.31 to −0.34. The variance split between R and R_o is not.
 - ac1 (one regression) stays the reference case (decision pending, #12).
+
+### ĥ in units of thermocline displacement (Dec 11, 2026)
+
+![h units](../../results/ro_sensitivity/h_units.png)
+
+ĥ comes from sea level, so its rise over time could partly be thermal expansion rather than
+thermocline displacement, and that would show up as a rise in F₁ (outline Fig. S9). ac1
+refitted with ĥ multiplied by a factor s per window (`ro_sensitivity/h_units.py`; table
+`results/ro_sensitivity/h_units.txt`): sea level as is (s = 1); corrected for the warming's
+thermal expansion of the top 70 m (s = 0.93 by 2080); or converted with the stratification
+(the density difference between 305 m and the top 50 m; s = 0.85 by 2080). Effects on the
+variance of DJF T in 2080 (K², change since 1870 removed):
+
+| Experiment | sea level | expansion | stratification |
+|---|---|---|---|
+| F₁ (annual mean in 2080, yr⁻¹) | 2.37 | 2.55 | 2.81 |
+| F₁ | +0.49 | +0.56 | +0.65 |
+| ĥ's noise | +0.42 | +0.34 | +0.18 |
+| F₂ | −0.06 | −0.09 | −0.19 |
+| F₁, F₂ and ĥ's noise together | +0.60 | +0.61 | +0.62 |
+
+- **The correction makes F₁'s rise steeper, not flatter**: rescaling ĥ by s divides F₁ by s
+  and multiplies F₂ and ĥ's noise by s, and s falls over time.
+- **Only the joint effect of F₁, F₂ and ĥ's noise is independent of ĥ's units** (+0.60 to
+  +0.62 K²); how it splits among them is not. The effects on skewness are all small
+  (|effect| ≤ 0.05).
 
 ## Seasonal constant
 
@@ -561,6 +696,11 @@ split of the skewness drop needs a choice of mixed-layer depth at all.
 **Not robust:**
 - **R_o's effect on El Niño**: +0.32 K² in the published settings, about zero in every
   other case. The published story's ocean contribution to El Niño comes from its scheme.
+- **R_o's share of the late skewness drop**: about zero in published, −0.17 to −0.21 in
+  ac1 and its one-change variants; no single published setting causes the gap (centering
+  and the fit each account for about half; "Why published gives R_o no part", above). It
+  also shrinks to −0.06 to −0.12 if α is fitted on T alone with lag-2 instruments, which
+  is biased ("Ways to fit α").
 - **The size of the net flux's asymmetry in 2080** (see item 2).
 - **The early (pre-2010) rise in asymmetry**, which only the published settings
   reproduce. The shortwave effect favors El Niño before 2010 in every case (item 1),
@@ -578,8 +718,8 @@ split of the skewness drop needs a choice of mixed-layer depth at all.
 - The early asymmetry rise: why do the lag-2 and forward schemes miss it while the
   published one gets it? The published scheme differs from ac3 in several ways at once:
   lag 1, α fitted per month, the noise (residuals × 1.45), no constant, the median
-  removed, and ĥ regressed per month. A one-change-at-a-time test (e.g. published
-  with lag 2) would locate it.
+  removed, and ĥ regressed per month. The one-change cases now exist (`pub_*`, Dec 11);
+  so far they have only been read for R_o's late skewness effect, not the early asymmetry.
 - The La Niña overshoot after 2010 with lag 2: R_o, the noise and F1 each add 0.15–0.3
   K² to La Niña by 2080.
 - Alternative variables: T₅₀, relative SST, the mixed-layer depth and shortwave
