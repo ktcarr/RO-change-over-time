@@ -239,6 +239,31 @@ CASES = dict(
     ## variance rise and its attribution without T^3? (T^1 then absorbs about
     ## R_1 + 3 sigma^2 R_3, so this asks whether T^3 is needed, not what it is)
     ac1_noT3=dict(ROUND2, ac_order=1, no_T3=True),
+    ## one change at a time between published and ac1 (Dec 11, 2026; #12): which
+    ## setting makes R_o's effect on the late skewness drop vanish in published?
+    ## First published with one of ac1's settings (pub_*). The constant is
+    ## flat, as in ac1; the noise settings change together, since the factor
+    ## 1.45 was tuned for the uncorrected noise
+    pub_lag2=dict(PUBLISHED, taus=2),
+    pub_mean=dict(PUBLISHED, remove_median=False),
+    pub_const=dict(PUBLISHED, fit_constant=True, flat_constant=True),
+    pub_hconst=dict(PUBLISHED, h_by_month=False),
+    pub_fitnoise=dict(PUBLISHED, fit_noise=True, noise_scale=1.0),
+    pub_alphaxro=dict(PUBLISHED, alpha_xro=True),
+    pub_ac1=dict(PUBLISHED, ac_order=1),
+    ## no single one does, so two groups: how T is centered (mean removed, and
+    ## a constant that balances the mean of T^2), and how R and alpha are fitted
+    pub_center=dict(
+        PUBLISHED, remove_median=False, fit_constant=True, flat_constant=True
+    ),
+    pub_fit=dict(PUBLISHED, taus=2, ac_order=1, alpha_xro=True),
+    ## then ac1 with one of published's settings (two of them exist already:
+    ## ac3, three harmonics, and ac1_hmonth, h_hat by calendar month)
+    ac1_lag1=dict(ROUND2, ac_order=1, taus=1),
+    ac1_median=dict(ROUND2, ac_order=1, remove_median=True),
+    ac1_noconst=dict(ROUND2, ac_order=1, fit_constant=False, flat_constant=False),
+    ac1_resnoise=dict(ROUND2, ac_order=1, fit_noise=False, noise_scale=1.45),
+    ac1_alphamonth=dict(ROUND2, ac_order=1, alpha_xro=False, alpha_harmonic=False),
 )
 
 

@@ -9,7 +9,8 @@
 ## -J 18-19 the mixed-layer depth; -J 20-20 the seasonal constant; -J 21-22
 ## the mixed-layer depth with shortwave penetration; -J 23-24 h_hat fitted in
 ## each window; -J 25-25 h_hat by calendar month, pooled over windows;
-## -J 26-27 T as the 50 m temperature or relative SST; -J 28-28 no T^3 term)
+## -J 26-27 T as the 50 m temperature or relative SST; -J 28-28 no T^3 term;
+## -J 29-42 one change, or one group, at a time between published and ac1)
 ## or only the simulations (no round trip):  qsub -v STEPS=simulate ...
 #PBS -N ro_sensitivity
 #PBS -A UHWM0049
@@ -30,7 +31,10 @@ TAGS=(published mean_noconst nlseas_hmonth nlseas_hconst nlflat_hmonth nlflat_hc
       ac1_hwin ac1_hwin_month
       ac1_hmonth
       ac1_t50 ac1_rsst
-      ac1_noT3)
+      ac1_noT3
+      pub_lag2 pub_mean pub_const pub_hconst pub_fitnoise pub_alphaxro pub_ac1
+      ac1_lag1 ac1_median ac1_noconst ac1_resnoise ac1_alphamonth
+      pub_center pub_fit)
 TAG=${TAGS[$PBS_ARRAY_INDEX]}
 
 ## the repo's environment and data paths (as in envs/conda-meta/state)
