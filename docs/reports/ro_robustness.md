@@ -724,10 +724,52 @@ mean refitted change: 0.02–0.04 for the 1-harmonic cases, up to 0.13 (ac2's R�
 - Caveats: 5 seeds, two windows. The round trip sees only the biases that its
   simulation reproduces (it does show forward's level bias). There is no fwd_ac2 case,
   and ac1_lag1 (centered, lag 1) has no round trip.
-- Seasonal experiments for 2010 → 2080 with 2 harmonics (`season_R.py`,
-  `season_split.py`, `term_split.py` with `late ac2`) are running (Dec 11); until now
-  ac2's seasonal experiments covered only 1870 → 2010
-  (`skewness_split_before_2010_ac2.md`).
+
+### Seasonal attribution after 2010 with 2 harmonics (Dec 11, 2026)
+
+![ac2 seasonal split](../../results/ro_sensitivity/season_split_effects_ac2.png)
+
+Does a second harmonic move the 2010 → 2080 attribution earlier in the year (into the
+spring and summer, when ENSO's pattern shifts east; #13, #14)? `season_R.py`,
+`season_split.py` and `term_split.py` with `late ac2` (tables
+`season_R_effects_ac2.txt`, `season_split_effects_ac2.txt`; ac1's without the suffix).
+Effect in 2080 of removing the change since 2010 in one 3-month window only (control
+minus experiment, mean over 500 copies, standard errors ≤ 0.01). The windows overlap, so
+the rows show timing; they don't add up to the total. Both cases fit α with XRO's fit
+(with ĥ).
+
+Whole R, variance of DJF T (K²):
+
+| | MJJ | JJA | JAS | ASO | SON | OND | All months |
+|---|---|---|---|---|---|---|---|
+| ac1 | −0.24 | −0.46 | −0.64 | −0.73 | −0.74 | −0.61 | −1.75 |
+| ac2 | −0.05 | −0.09 | −0.27 | −0.65 | −0.99 | −0.83 | −1.22 |
+
+Skewness of DJF T:
+
+| | MJJ | JJA | JAS | ASO | SON | OND | NDJ | All months |
+|---|---|---|---|---|---|---|---|---|
+| R, ac1 | −0.02 | −0.09 | −0.15 | −0.17 | −0.15 | −0.09 | −0.05 | −0.27 |
+| R, ac2 | −0.05 | −0.10 | −0.16 | −0.20 | −0.18 | −0.10 | −0.02 | −0.28 |
+| R_o, ac1 | −0.02 | −0.08 | −0.13 | −0.13 | −0.09 | +0.01 | +0.08 | −0.17 |
+| R_o, ac2 | −0.06 | −0.12 | −0.17 | −0.19 | −0.10 | +0.07 | +0.17 | −0.14 |
+| α, ac1 | +0.01 | 0.00 | −0.02 | −0.04 | −0.07 | −0.10 | −0.10 | −0.17 |
+| α, ac2 | +0.08 | +0.10 | +0.09 | −0.01 | −0.10 | −0.15 | −0.15 | −0.14 |
+
+- **No shift into spring with 2 harmonics.** R's skewness drop has the same timing (peak
+  ASO in both); its variance drop moves *later* (ac2: almost all from ASO–OND; ac1: much
+  of it already from JJA–JAS).
+- **R_o's skewness effect starts in June–September in both**, a little larger in summer
+  with 2 harmonics (JJA −0.12 against −0.08) and more positive in early winter; similar
+  totals. The summer timing, when ENSO's pattern shifts east, is robust to the number of
+  harmonics.
+- **α's seasonal pattern depends on the harmonics:** with 2, α raises skewness in
+  May–September (+0.08 to +0.10) and lowers it more in October–January; with 1, summer is
+  near zero. The totals are similar (−0.14, −0.17). ac2's summer R₂ is too high by about
+  0.25 in each window of the round trip (above; it largely cancels in the change), so
+  its summer α should be read with caution.
+- Not run: 3 harmonics for 2010 → 2080. ac2's seasonal experiments for 1870 → 2010 are in
+  `skewness_split_before_2010_ac2.md` (there R_o's changes move one to two months earlier).
 
 ## Robust and not robust
 
