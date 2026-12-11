@@ -380,6 +380,28 @@ def test_case_effects_equal_robustness():
 
 
 @needs_ac1
+def test_F2_and_eps_add_up_to_their_joint_effect():
+    """
+    ac1's F2 and eps removed one at a time (get_other_term_effects) give about
+    the effect of removing both (run_case's F2_eps) in the windows up to 2030,
+    while the RO's changes are small. Later the terms interact: the mismatch in
+    the variance grows smoothly to 0.07 K^2 in 2080, as in the other splits.
+    """
+
+    ## effects of each, and of both
+    effects = src.ro_cases.get_other_term_effects("ac1")
+    total = effects["F2"] + effects["eps"]
+
+    ## within 0.01 (K^2, and skewness), against 0.7 for the control's change
+    for stat in src.ro.EFFECT_STATS:
+        gap = abs(total[stat] - effects["F2_eps"][stat])
+        assert float(gap.sel(year=slice(None, 2030)).max()) < 0.01, stat
+
+    ## and they aren't zero: the experiments do change something
+    assert float(abs(effects["eps"]["total"]).max()) > 0.03
+
+
+@needs_ac1
 @pytest.mark.parametrize("period", ["early", "late"])
 def test_season_effects_equal_season_split(period):
     """ac1's seasonal effects equal season_split.py's table (3 decimals)."""

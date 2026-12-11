@@ -40,16 +40,17 @@ import src.ro_cases
 ROWS = dict(total="Variance change (K$^2$)", skew="Skewness change")
 
 ## the lines: name in get_case_effects -> (label, matplotlib line style); each
-## keeps its color in every column
+## keeps its color in every column. C0-C9 are the colors of seaborn's colorblind
+## palette, which ro_tools.plot.set_plot_style sets; both "other" lines share one
 LINES = dict(
     cesm2=("CESM2", dict(c="0.65", lw=4)),
     ctrl=("RO control", dict(c="k", lw=1.8)),
-    R=("$R$", dict(c="tab:purple", lw=1.8)),
-    other_terms=("Other terms", dict(c="tab:green", lw=1.8)),
-    alpha_nhf=(r"$\alpha$", dict(c="tab:red", lw=1.8)),
-    Ro=("$R_o$", dict(c="tab:blue", lw=1.8)),
-    alpha_fsns=("Shortwave", dict(c="tab:orange", lw=1.8)),
-    other_fluxes=("Other fluxes", dict(c="tab:cyan", lw=1.8)),
+    R=("$R$", dict(c="C4", lw=1.8)),
+    other_terms=("Other terms", dict(c="C9", lw=1.8)),
+    alpha_nhf=(r"$\alpha$", dict(c="C3", lw=1.8)),
+    Ro=("$R_o$", dict(c="C0", lw=1.8)),
+    alpha_fsns=("Shortwave", dict(c="C2", lw=1.8)),
+    other_fluxes=("Other fluxes", dict(c="C9", lw=1.8)),
 )
 
 ## the leftovers of the splits, all drawn the same way

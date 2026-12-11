@@ -42,11 +42,12 @@ import src.ro_cases
 ## the statistic shown (src.ro.EFFECT_STATS): variance of DJF T
 STAT = "total"
 
-## the parts: name -> (label, color), colors as in ro-experiments.py
+## the parts: name -> (label, color); C0 and C3 are the blue and the vermillion of
+## seaborn's colorblind palette (set by ro_tools.plot.set_plot_style)
 PARTS = dict(
-    R=("$R$", "tab:purple"),
-    Ro=("$R_o$", "tab:blue"),
-    alpha=(r"$\alpha$", "tab:red"),
+    R=("$R$", "k"),
+    Ro=("$R_o$", "C0"),
+    alpha=(r"$\alpha$", "C3"),
 )
 
 ## the periods (src.ro.PERIODS), left to right
@@ -89,13 +90,14 @@ def plot_season_effects(effects):
         - fig (matplotlib.figure.Figure): the figure
     """
 
-    ## curves and narrow bars for each period
+    ## curves and narrow bars for each period, at a size that needs no shrinking
+    ## on the page, so the text prints at the sizes below
     fig, axs = plt.subplots(
         1,
         4,
-        figsize=(7.5, 2.6),
+        figsize=(5.5, 2.4),
         layout="constrained",
-        gridspec_kw=dict(width_ratios=[3, 1, 3, 1]),
+        gridspec_kw=dict(width_ratios=[2.6, 1, 2.6, 1]),
     )
 
     ## calendar months on x
@@ -119,9 +121,10 @@ def plot_season_effects(effects):
             ax.plot(month, curve, c=color, marker="o", ms=2.5, lw=1.5, label=label)
             ax_bar.bar(k, float(x.sel(month_set="all")), color=color, width=0.8)
 
-        ## month initials, and the parts' names under the bars
-        ax.set_xticks(month)
-        ax.set_xticklabels([calendar.month_abbr[m][0] for m in month])
+        ## every third month by name (all 12 don't fit), and the parts' names
+        ## under the bars
+        ax.set_xticks(month[::3])
+        ax.set_xticklabels([calendar.month_abbr[m] for m in month[::3]])
 
         ## the bars are in the order of PARTS
         ax_bar.set_xticks(range(len(PARTS)))
@@ -130,20 +133,20 @@ def plot_season_effects(effects):
         ## titles: the period, and what the bars are
         ref_year = src.ro.PERIODS[period]["ref_year"]
         end_year = src.ro.PERIODS[period]["end_year"]
-        ax.set_title(f"{ref_year} to {end_year}, by season", fontsize=8.5)
+        ax.set_title(f"{ref_year} to {end_year}", fontsize=10)
 
         ## the bars' title, and what the curves' x axis is
-        ax_bar.set_title("All months", fontsize=8.5)
-        ax.set_xlabel("Middle of 3-month window", fontsize=8)
+        ax_bar.set_title("All\nmonths", fontsize=10)
+        ax.set_xlabel("Middle of 3-month window", fontsize=9)
 
     ## no effect, and small tick labels
     for ax in axs:
         ax.axhline(0, c="k", lw=0.5)
-        ax.tick_params(labelsize=7)
+        ax.tick_params(labelsize=9)
 
     ## y label, and one legend
-    axs[0].set_ylabel("Effect on DJF variance (K$^2$)", fontsize=8.5)
-    axs[0].legend(fontsize=7, frameon=False)
+    axs[0].set_ylabel("Effect on DJF variance (K$^2$)", fontsize=10)
+    axs[0].legend(fontsize=9, frameon=False, handlelength=1.2)
 
     return fig
 

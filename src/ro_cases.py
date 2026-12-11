@@ -11,7 +11,7 @@ simulate the RO for a case, or load what was saved for it.
     - fit_case_alpha: a flux's feedback alpha, fitted as the case's settings say
     - run_season_experiments: the case's experiments that remove a change in
       some calendar months only (R, R_o or alpha; MONTH_SETS)
-    - get_case_effects, get_season_effects: what these experiments say about the
+    - get_case_effects, get_season_effects, get_other_term_effects: what these experiments say about the
       changes in DJF variance and skewness (control minus experiment)
 
 A case's files, in SAVE_FP/ro_sensitivity/<tag>/ (new folders are links to
@@ -30,7 +30,8 @@ CACHE_FP/ro_sensitivity/<tag>, on scratch):
 
 Seasonal experiments, in <tag>_seasonR[_early]/sims_<month set>.nc (R) and
 <tag>_seasonsplit[_early]/sims_<part>_<month set>.nc (R_o and alpha); "_early"
-is 1870 -> 2010, no suffix 2010 -> 2080 (src.ro.PERIODS).
+is 1870 -> 2010, no suffix 2010 -> 2080 (src.ro.PERIODS). F2 and eps removed
+one at a time, in <tag>_singleterms/sims_<term>.nc (get_other_term_effects).
 
 Settings of a case:
     - taus (int): lag of the fit's covariances (src.ro.get_model)
@@ -886,6 +887,54 @@ def get_season_fits(fits, part, part_name, ref_year):
     return fits_fixed
 
 
+def simulate_missing(tag, fits_fixed, out_dir, recompute=False):
+    """
+    Simulate further experiments on a case, except those already saved. Saved
+    ones are kept unless the case was run again after them (by the files' times:
+    their fits would be outdated). Each uses the control's seed and initial
+    condition, so effects are paired differences.
+
+    Args:
+        - tag (str): the case (a key of CASES), already run
+        - fits_fixed (dict): experiment name -> xr.Dataset of parameters; only
+          their windows are simulated
+        - out_dir (str): folder of the experiments' files, sims_<name>.nc
+        - recompute (bool): simulate all of them again
+
+    Returns:
+        - None
+    """
+
+    ## the time of the case's fits
+    case_dir = get_case_dir(tag)
+    fit_time = max(
+        os.path.getmtime(f"{case_dir}/fits.nc"),
+        os.path.getmtime(f"{case_dir}/alpha.nc"),
+    )
+
+    ## the model and simulation settings, and the control's initial condition
+    model, _, sim_kwargs = get_case_model(CASES[tag])
+    data = xr.open_dataset(f"{case_dir}/data.nc").load()
+    X0 = data[src.ro.VARNAMES].isel(year=0, member=0, time=0)
+
+    ## simulate each experiment not saved yet, or older than the case's fits
+    for name, fits_exp in fits_fixed.items():
+        path = f"{out_dir}/sims_{name}.nc"
+        is_saved = os.path.exists(path) and os.path.getmtime(path) > fit_time
+        if is_saved and not recompute:
+            print(f"exists: {name}", flush=True)
+        else:
+
+            ## T in single precision (as run_case)
+            sims = src.ro.simulate_over_time(model, fits_exp, X0, sim_kwargs=sim_kwargs)
+
+            ## save it, and echo progress to the log
+            save_sims(sims, path, ["T_3"])
+            print(f"simulated: {name}", flush=True)
+
+    return None
+
+
 def run_season_experiments(
     tag, period="late", part_names=("R", "Ro", "alpha"), recompute=False
 ):
@@ -894,11 +943,9 @@ def run_season_experiments(
     the period's reference window removed in some calendar months only. Creates
     the case first if needed (ensure_case).
 
-    Only the windows from the reference to the end of the period are simulated,
-    each with the control's seed and initial condition, so effects are paired
-    differences. Saved experiments are kept unless the case was run again after
-    them (by the files' times: their fits would be outdated). As for
-    ensure_case, changes in the code need recompute.
+    Only the windows from the reference to the end of the period are simulated.
+    Saved experiments are kept unless the case was run again after them
+    (simulate_missing). As for ensure_case, changes in the code need recompute.
 
     Args:
         - tag (str): the case (a key of CASES)
@@ -912,15 +959,8 @@ def run_season_experiments(
         - None
     """
 
-    ## the case's results, and the time of its fits
-    case_dir = ensure_case(tag)
-    fit_time = max(
-        os.path.getmtime(f"{case_dir}/fits.nc"),
-        os.path.getmtime(f"{case_dir}/alpha.nc"),
-    )
-
-    ## its data (for the initial condition), fits and parts
-    data = xr.open_dataset(f"{case_dir}/data.nc").load()
+    ## the case's fits and parts
+    ensure_case(tag)
     fits, parts = load_parts(tag)
 
     ## only the windows from the reference to the end (the others aren't used)
@@ -928,37 +968,17 @@ def run_season_experiments(
     years = slice(ref_year, src.ro.PERIODS[period]["end_year"])
     fits = fits.sel(year=years)
 
-    ## the model and simulation settings, and the control's initial condition
-    model, _, sim_kwargs = get_case_model(CASES[tag])
-    X0 = data[src.ro.VARNAMES].isel(year=0, member=0, time=0)
-
     ## loop over parts, each with its output folder
     for part_name in part_names:
         out_dir = make_case_dir(
             f"{tag}_{SEASON_FOLDERS[part_name]}{src.ro.PERIODS[period]['suffix']}"
         )
 
-        ## the experiments' parameters
+        ## the experiments' parameters, and the simulations not saved yet
         fits_fixed = get_season_fits(
             fits, parts[part_name].sel(year=years), part_name, ref_year
         )
-
-        ## simulate each experiment not saved yet, or older than the case's fits
-        for name, fits_exp in fits_fixed.items():
-            path = f"{out_dir}/sims_{name}.nc"
-            is_saved = os.path.exists(path) and os.path.getmtime(path) > fit_time
-            if is_saved and not recompute:
-                print(f"exists: {name}", flush=True)
-            else:
-
-                ## T in single precision (as run_case)
-                sims = src.ro.simulate_over_time(
-                    model, fits_exp, X0, sim_kwargs=sim_kwargs
-                )
-
-                ## save it, and echo progress to the log
-                save_sims(sims, path, ["T_3"])
-                print(f"simulated: {name}", flush=True)
+        simulate_missing(tag, fits_fixed, out_dir, recompute=recompute)
 
     return None
 
@@ -1096,3 +1116,55 @@ def get_season_effects(tag, period):
     ses = xr.concat(ses, dim=part)
 
     return effects, ses
+
+
+## the RO's terms outside R that run_case only removes together (F2_eps): each
+## alone, with its name in src.ro.RO_TERMS
+SINGLE_TERMS = ["F2", "eps"]
+
+
+def get_other_term_effects(tag):
+    """
+    The effects of the RO's terms outside R, one by one: get_case_effects, with
+    F2 and eps also separately (run_case only removes their changes together,
+    which hides effects that cancel). Simulates those two first if needed, in
+    <tag>_singleterms/.
+
+    Args:
+        - tag (str): the case (a key of CASES)
+
+    Returns:
+        - effects (dict of xr.Dataset): as get_case_effects, with "F2" and "eps"
+          added; src.ro.EFFECT_STATS, dims (year,)
+    """
+
+    ## the case's effects (which creates the case if needed)
+    effects = get_case_effects(tag)
+
+    ## F2 or eps fixed to its REF_YEAR values, in every window
+    case_dir = get_case_dir(tag)
+    fits = xr.open_dataset(f"{case_dir}/fits.nc").load()
+
+    ## one set of parameters per term
+    fits_fixed = dict()
+    for name in SINGLE_TERMS:
+        fits_fixed[name] = src.ro.fix_terms(
+            fits, src.ro.RO_TERMS[name], ref_year=REF_YEAR
+        )
+
+    ## simulate them if they aren't saved
+    out_dir = make_case_dir(f"{tag}_singleterms")
+    simulate_missing(tag, fits_fixed, out_dir)
+
+    ## T's scale and the control
+    T_scale = xr.open_dataset(f"{case_dir}/data.nc").attrs["T_scale"]
+    sims_ctrl = xr.open_dataset(f"{case_dir}/sims_ctrl.nc")
+
+    ## control minus experiment, as for the case's own experiments
+    single = src.ro.get_effects(out_dir, sims_ctrl, T_scale, SINGLE_TERMS)
+
+    ## added to the others
+    for name in SINGLE_TERMS:
+        effects[name] = single[name]
+
+    return effects
