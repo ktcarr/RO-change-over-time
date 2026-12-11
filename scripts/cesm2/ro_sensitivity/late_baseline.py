@@ -188,7 +188,9 @@ def get_late_effects(tag):
 
         ## 1870 baseline: the change of the effect over the period
         effect = effects_1870[name]
-        late_1870 = effect.sel(year=END_YEAR) - effect.sel(year=START_YEAR)
+        late_1870 = effect.sel(year=END_YEAR, drop=True) - effect.sel(
+            year=START_YEAR, drop=True
+        )
 
         ## 2010 baseline: control minus experiment in END_YEAR, paired by copy
         sims = xr.open_dataset(f"{out_dir}/sims_{name}.nc").sel(year=[END_YEAR])
@@ -196,7 +198,7 @@ def get_late_effects(tag):
 
         ## drop the single year, and keep both
         late_2010 = late_2010.squeeze("year", drop=True)
-        by_part[name] = [late_1870.drop_vars("year"), late_2010]
+        by_part[name] = [late_1870, late_2010]
         se_by_part[name] = se.squeeze("year", drop=True)
 
     ## the latent + longwave sum, for each baseline
@@ -227,8 +229,8 @@ def get_late_effects(tag):
 
     ## the control's own change over the period
     ctrl = effects_1870["ctrl"]
-    ctrl_change = (ctrl.sel(year=END_YEAR) - ctrl.sel(year=START_YEAR)).drop_vars(
-        "year"
+    ctrl_change = ctrl.sel(year=END_YEAR, drop=True) - ctrl.sel(
+        year=START_YEAR, drop=True
     )
 
     return effects, se, ctrl_change
