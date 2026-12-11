@@ -11,6 +11,8 @@ simulate the RO for a case, or load what was saved for it.
     - fit_case_alpha: a flux's feedback alpha, fitted as the case's settings say
     - run_season_experiments: the case's experiments that remove a change in
       some calendar months only (R, R_o or alpha; MONTH_SETS)
+    - get_case_effects, get_season_effects: what these experiments say about the
+      changes in DJF variance and skewness (control minus experiment)
 
 A case's files, in SAVE_FP/ro_sensitivity/<tag>/ (new folders are links to
 CACHE_FP/ro_sensitivity/<tag>, on scratch):
@@ -959,3 +961,138 @@ def run_season_experiments(
                 print(f"simulated: {name}", flush=True)
 
     return None
+
+
+def get_case_effects(tag):
+    """
+    What changes a case's ENSO over time: CESM2's and the control's change since
+    REF_YEAR, the effect of each part of the RO, and the sums and leftovers
+    shown in the outline's RO figure. Creates the case first if needed
+    (ensure_case).
+
+    An experiment's effect is control minus experiment, where the experiment
+    removes one part's change since REF_YEAR (get_experiment_fits), averaged
+    over the simulated copies that diverged in neither. Effects don't have to
+    add up, because the parts interact: the leftovers are what is missing.
+
+    Args:
+        - tag (str): the case (a key of CASES)
+
+    Returns:
+        - effects (dict of xr.Dataset): name -> src.ro.EFFECT_STATS
+          (contributions to the variance of DJF T about each window's median,
+          K^2, and its skewness), dims (year,). Names:
+            - "cesm2", "ctrl": change since REF_YEAR (CESM2: mean over members,
+              in the case's own T variable)
+            - the experiments without subsets of alpha's coefficients ("R",
+              "Ro", "alpha_nhf", ...)
+            - "other_terms": F1 + (F2 and eps) + noise
+            - "other_fluxes": alpha's latent + longwave
+            - "left_terms": ctrl - R - other_terms
+            - "left_R": R - Ro - alpha_nhf. Not only interactions: if alpha has
+              an h term, its experiment also removes that part of F1
+            - "left_alpha": alpha_nhf - alpha_fsns - other_fluxes; includes the
+              sensible heat flux, which has no experiment of its own
+    """
+
+    ## the case's CESM2 data, with T's scale
+    case_dir = ensure_case(tag)
+    data = xr.open_dataset(f"{case_dir}/data.nc")
+    T_scale = data.attrs["T_scale"]
+
+    ## its control simulations
+    sims_ctrl = xr.open_dataset(f"{case_dir}/sims_ctrl.nc")
+
+    ## the experiments, without the subsets of alpha's coefficients
+    names = ["noise", "R", "F1", "F2_eps", "Ro"]
+    for flux_type in src.ro.FLUX_TYPES:
+        names.append(f"alpha_{flux_type}")
+
+    ## control minus experiment for each, and the control's change ("ctrl")
+    effects = src.ro.get_effects(case_dir, sims_ctrl, T_scale, names)
+
+    ## the same statistics for CESM2, mean over members
+    cesm2 = src.ro.get_contributions(data, T_scale)
+    cesm2["skew"] = src.ro.get_djf_skew(data, T_scale)
+    cesm2 = cesm2[src.ro.EFFECT_STATS].mean("member")
+
+    ## as a change since the reference window
+    effects["cesm2"] = cesm2 - cesm2.sel(year=REF_YEAR)
+
+    ## the parts compared with R, and with the shortwave
+    effects["other_terms"] = effects["F1"] + effects["F2_eps"] + effects["noise"]
+    effects["other_fluxes"] = effects["alpha_lhflx"] + effects["alpha_flns"]
+
+    ## what each split leaves out
+    effects["left_terms"] = effects["ctrl"] - effects["R"] - effects["other_terms"]
+    effects["left_R"] = effects["R"] - effects["Ro"] - effects["alpha_nhf"]
+    effects["left_alpha"] = (
+        effects["alpha_nhf"] - effects["alpha_fsns"] - effects["other_fluxes"]
+    )
+
+    return effects
+
+
+def get_season_effects(tag, period):
+    """
+    Effects of a case's seasonal experiments at the end of a period: control
+    minus the experiment that removes the change of R, R_o or alpha since the
+    period's start in some calendar months only. Simulates the experiments
+    first if needed (run_season_experiments).
+
+    Args:
+        - tag (str): the case (a key of CASES)
+        - period (str): "late" (2010 -> 2080) or "early" (1870 -> 2010;
+          src.ro.PERIODS)
+
+    Returns:
+        - effects (xr.Dataset): src.ro.EFFECT_STATS (K^2, and skewness), mean
+          over copies, dims (part, month_set); part "R", "Ro", "alpha"
+        - se (xr.Dataset): their standard errors, same dims
+    """
+
+    ## the simulations, created if needed
+    run_season_experiments(tag, period)
+    end_year = src.ro.PERIODS[period]["end_year"]
+
+    ## T's scale, and the control at the end of the period
+    case_dir = get_case_dir(tag)
+    T_scale = xr.open_dataset(f"{case_dir}/data.nc").attrs["T_scale"]
+    sims_ctrl = xr.open_dataset(f"{case_dir}/sims_ctrl.nc").sel(year=[end_year])
+
+    ## loop over parts, each with its folder
+    effects = []
+    ses = []
+    for part_name, folder in SEASON_FOLDERS.items():
+        part_dir = get_case_dir(f"{tag}_{folder}{src.ro.PERIODS[period]['suffix']}")
+
+        ## file names start with the part, except R's (get_season_fits)
+        if part_name == "R":
+            prefix = ""
+        else:
+            prefix = f"{part_name}_"
+
+        ## each month set's paired effect, without the single window's dim
+        part_effects = []
+        part_ses = []
+        for set_name in MONTH_SETS:
+            sims = xr.open_dataset(f"{part_dir}/sims_{prefix}{set_name}.nc")
+            effect, se = src.ro.get_effect_and_se(
+                sims_ctrl, sims.sel(year=[end_year]), T_scale
+            )
+
+            ## collect them
+            part_effects.append(effect.squeeze("year", drop=True))
+            part_ses.append(se.squeeze("year", drop=True))
+
+        ## stack this part's month sets
+        month_set = xr.DataArray(list(MONTH_SETS), dims="month_set")
+        effects.append(xr.concat(part_effects, dim=month_set))
+        ses.append(xr.concat(part_ses, dim=month_set))
+
+    ## stack the parts
+    part = xr.DataArray(list(SEASON_FOLDERS), dims="part")
+    effects = xr.concat(effects, dim=part)
+    ses = xr.concat(ses, dim=part)
+
+    return effects, ses

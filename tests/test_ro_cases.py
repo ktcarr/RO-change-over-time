@@ -12,10 +12,13 @@ Checks of src/ro_cases.py (the RO cases: loaded, or created on demand).
     - the code moved here from ro_sensitivity/ reproduces the saved ac1
       results: fits, alpha, and the simulations of two windows. The other
       windows use the same code and are covered by the full check:
+    - get_case_effects and get_season_effects (the outline's RO figures) equal
+      the numbers of robustness.py (its cache in CACHE_FP) and of season_R.py
+      and season_split.py (their tables)
     - full check (about 10 minutes, only with RUN_SLOW=1): run_case("ac1") and
       ac1's early seasonal experiments, every file against the saved one
 
-Run with the repo's environment (envs/) and DATA_FP and SAVE_FP set; the checks
+Run with the repo's environment (envs/) and DATA_FP, SAVE_FP and CACHE_FP set; the checks
 against saved results are skipped if those aren't there (they're on scratch).
 """
 
@@ -31,6 +34,9 @@ import src.ro_cases
 
 ## the real results folder, read before any test replaces SAVE_FP
 SAVED_DIR = f"{os.environ['SAVE_FP']}/ro_sensitivity"
+
+## robustness.py's cached statistics and effects, one file per case
+ROBUSTNESS_DIR = f"{os.environ['CACHE_FP']}/ro_sensitivity/robustness"
 
 ## skip the comparisons with ac1 if its saved results are gone
 needs_ac1 = pytest.mark.skipif(
@@ -337,6 +343,75 @@ def test_season_experiment_older_than_fits_is_redone(empty_folders, monkeypatch)
     ## one more simulation
     src.ro_cases.run_season_experiments("ac1", "early", part_names=["R"])
     assert len(calls) == 2
+
+
+@needs_ac1
+@pytest.mark.skipif(
+    not os.path.exists(f"{ROBUSTNESS_DIR}/ac1.nc"), reason="no robustness.py cache"
+)
+def test_case_effects_equal_robustness():
+    """ac1's effects and CESM2's change equal robustness.py's, in every window."""
+
+    ## this module's effects, and robustness.py's
+    effects = src.ro_cases.get_case_effects("ac1")
+    saved = src.ro.effects_from_dataset(xr.open_dataset(f"{ROBUSTNESS_DIR}/ac1.nc"))
+
+    ## each experiment and the control's change, every statistic
+    assert len(saved) == 10
+    for name in saved:
+        for stat in src.ro.EFFECT_STATS:
+            np.testing.assert_allclose(
+                effects[name][stat], saved[name][stat], atol=1e-6, err_msg=name
+            )
+
+    ## CESM2's change since 1870
+    cesm2 = xr.open_dataset(f"{ROBUSTNESS_DIR}/CESM2.nc")["stat_skew"]
+    change = cesm2 - cesm2.sel(year=1870)
+    np.testing.assert_allclose(effects["cesm2"]["skew"], change, atol=1e-6)
+
+    ## each split and its leftover add up to the line that is split
+    for whole, parts in [
+        ("ctrl", ["R", "other_terms", "left_terms"]),
+        ("R", ["Ro", "alpha_nhf", "left_R"]),
+        ("alpha_nhf", ["alpha_fsns", "other_fluxes", "left_alpha"]),
+    ]:
+        total = effects[parts[0]] + effects[parts[1]] + effects[parts[2]]
+        xr.testing.assert_allclose(total, effects[whole])
+
+
+@needs_ac1
+@pytest.mark.parametrize("period", ["early", "late"])
+def test_season_effects_equal_season_split(period):
+    """ac1's seasonal effects equal season_split.py's table (3 decimals)."""
+
+    ## this module's effects and standard errors
+    effects, ses = src.ro_cases.get_season_effects("ac1", period)
+    suffix = src.ro.PERIODS[period]["suffix"]
+
+    ## the table's rows: "<part>_<month set> <statistic> <effect> <se>"
+    n_compared = 0
+    with open(f"{SAVED_DIR}/season_split_effects{suffix}.txt") as f:
+        lines = f.readlines()
+    for line in lines:
+        words = line.split() + [""]
+        part_name, _, set_name = words[0].partition("_")
+
+        ## only the month sets (the table also has single terms in ASO, a
+        ## header and checks)
+        if set_name in src.ro_cases.MONTH_SETS:
+            entry = dict(part=part_name, month_set=set_name)
+            value = float(effects[words[1]].sel(entry))
+            error = float(ses[words[1]].sel(entry))
+
+            ## equal to the table's rounding
+            assert abs(value - float(words[2])) < 6e-4, words
+            assert abs(error - float(words[3])) < 6e-4, words
+            n_compared += 1
+        else:
+            pass
+
+    ## R_o and alpha in 16 month sets, R in 14, each with 4 statistics
+    assert n_compared == (16 + 16 + 14) * 4
 
 
 @needs_ac1
