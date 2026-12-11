@@ -33,6 +33,7 @@ def _():
     import xeofs as xe
     import xesmf
     import time
+    import src.data
     import src.utils
     import copy
 
@@ -104,7 +105,8 @@ def _(np, pathlib, pd, src, tqdm, xr):
         ## rename lon/lat
         data = data.rename({"lat": "latitude", "lon": "longitude"})
 
-        return data
+        ## label months by position: a few files' labels are one month later (#22)
+        return src.data.set_month_times(data)
 
 
     def load_member_Th(member_idx):

@@ -148,6 +148,40 @@ def load_nino_anom(index="sst"):
     return nino_anom
 
 
+def set_month_times(data, first_year=1850, n_months=3012):
+    """
+    Give a CESM2 series or field standard monthly time labels, by position: its
+    first value is January of first_year, its second February, and so on.
+
+    The MMLEA files (d651039/cesm2_lens) all start in January 1850, but a few
+    label each month by its end (January 1850 as 1850-02-01) and the others by
+    its start. Joined by label, those members would be shifted by one month (#22).
+
+    Args:
+        - data (xr.DataArray or xr.Dataset): monthly data, with a "time" dim
+        - first_year (int): year of the first value, a January
+        - n_months (int): number of months expected (3012: 1850-2100)
+
+    Returns:
+        - data (same type): the same values, labeled by the start of each month
+          (no-leap calendar)
+    """
+
+    ## a file of another length may not start in January of first_year
+    if data.sizes["time"] == n_months:
+        time = xr.date_range(
+            start=f"{first_year}-01-01",
+            freq="MS",
+            periods=n_months,
+            calendar="noleap",
+            use_cftime=True,
+        )
+    else:
+        raise ValueError(f"expected {n_months} months, got {data.sizes['time']}")
+
+    return data.assign_coords(time=time)
+
+
 def load_T34_anom(index="sst"):
     """
     Monthly Niño 3.4 anomalies (ensemble mean removed) for each member.
@@ -323,11 +357,11 @@ def load_T34_total(index="sst"):
         - T34 (xr.DataArray): index (degrees C), dims (member, time), 1850-2100
     """
 
-    ## SST-based index; drop the file's last time step (Jan 2101) so it ends in
+    ## SST-based index; drop Jan 2101 (only in files made before #22) so it ends in
     ## Dec 2100 like the other data (as src.utils.load_cesm_indices does)
     if index == "sst":
         fp = pathlib.Path(os.environ["DATA_FP"], "cesm", "Th.nc")
-        T34 = xr.open_dataset(fp)["T_34"].isel(time=slice(None, -1))
+        T34 = xr.open_dataset(fp)["T_34"].sel(time=slice(None, "2100-12"))
 
     ## mixed-layer index; "ml80" -> Th_80.nc
     elif index in ["ml50", "ml80"]:

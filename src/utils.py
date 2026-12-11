@@ -1899,8 +1899,9 @@ def load_cesm_indices(load_z20=False, load_h_cust=False, max_grad=False):
     ## load cvdp indices
     cvdp = xr.open_dataset(cesm_fp / "cvdp_anom.nc", decode_times=False)
 
-    ## remove last timestep for Th data and fix times on cvdp
-    Th = Th.isel(time=slice(None, -1))
+    ## end in Dec 2100 (files made before #22 have an extra Jan 2101), and fix
+    ## times on cvdp
+    Th = Th.sel(time=slice(None, "2100-12"))
     cvdp["time"] = Th.time
 
     ## merge

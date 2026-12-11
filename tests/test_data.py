@@ -2,6 +2,9 @@
 Known-answer tests for src/data.py.
 """
 
+import os
+import pathlib
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -373,3 +376,58 @@ def test_load_or_compute_caches(tmp_path, monkeypatch):
     ## recompute overwrites the cache with the new result
     ds3 = src.data.load_or_compute(fp, compute, recompute=True)
     assert len(calls) == 2 and float(ds3["x"][0]) == 2.0
+
+
+def test_set_month_times_ignores_the_labels():
+    """
+    Two series with the same months but labels one month apart (as the MMLEA
+    files, #22) get the same labels, January 1850 to December 2100, and keep
+    their values.
+    """
+
+    ## the same values, labeled by the start and by the end of each month
+    values = np.arange(3012.0)
+    series = []
+    for start in ["1850-01-01", "1850-02-01"]:
+        time = xr.date_range(
+            start, freq="MS", periods=3012, calendar="noleap", use_cftime=True
+        )
+        series.append(xr.DataArray(values, coords=dict(time=time), dims="time"))
+
+    ## relabel both
+    by_start, by_end = [src.data.set_month_times(x) for x in series]
+
+    ## identical, and the labels span the record
+    xr.testing.assert_identical(by_start, by_end)
+    np.testing.assert_array_equal(by_end.values, values)
+
+    ## from January 1850 to December 2100
+    assert str(by_end.time.values[0])[:7] == "1850-01"
+    assert str(by_end.time.values[-1])[:7] == "2100-12"
+
+
+def test_set_month_times_rejects_other_lengths():
+    """A series without 3012 months is refused: it may start in another month."""
+
+    ## 3011 months
+    short = xr.DataArray(np.zeros(3011), dims="time")
+    with pytest.raises(ValueError):
+        src.data.set_month_times(short)
+
+
+@pytest.mark.parametrize("name", ["Th.nc", "Th_anom.nc"])
+def test_index_files_have_no_shifted_member(name):
+    """
+    Every member of the T and h index files has a value in every month of
+    1850-2100, and the files have no other months. A member joined with shifted
+    labels would lack January 1850 and add January 2101 (#22). It can't find a
+    shift of all members together. Needs DATA_FP (Casper, the repo's envs).
+    """
+
+    ## the whole file (12 MB)
+    Th = xr.open_dataset(pathlib.Path(os.environ["DATA_FP"], "cesm", name)).load()
+
+    ## the months of the record, and no gaps
+    assert Th.sizes["time"] == 3012
+    for varname in Th.data_vars:
+        assert Th[varname].notnull().all(), varname
