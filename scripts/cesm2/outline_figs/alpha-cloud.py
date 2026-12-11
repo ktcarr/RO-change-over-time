@@ -16,10 +16,10 @@ alpha-cloud (paper figure): alpha*_1, the linear coefficient, in three panels
 alpha-cloud-all (supporting figure): the same for alpha*_1 and alpha*_2 (positive:
 warm anomalies damped more than cold ones), with a column for the change from
 1870 to 2010 by calendar month.
-Lines: alpha* and its low, mid and High* parts (High*: high cloud minus its
-regression on mid cloud), which with the residual (thin gray) add up to alpha*.
-In low cloud's panels the thin gray line is the leftover: k and beta changing
-together.
+Lines: alpha* and its low and mid cloud parts. alpha-cloud-all also has the small
+rest: High* (high cloud minus its regression on mid cloud) and the residual (thin
+gray), which make the parts add up to alpha*, and in low cloud's panels the
+leftover (thin gray), k and beta changing together.
 
 Outputs, in SAVE_FP/outline/<case>/: alpha-cloud and alpha-cloud-all (pdf/png),
 and alpha-cloud.txt (June-December and annual means in 1870, and their changes).
@@ -68,6 +68,11 @@ LOW_PARTS = dict(
     low_beta=(r"$\beta$", dict(c="C4", lw=1.5)),
     low_left=("Leftover", THIN),
 )
+
+## the lines of the paper figure: High*, the residual and the leftover are small,
+## and only in the supporting figure (and the table)
+PAPER_PARTS = {name: PARTS[name] for name in ["total", "cldlow", "cldmed"]}
+PAPER_LOW_PARTS = {name: LOW_PARTS[name] for name in ["cldlow", "low_k", "low_beta"]}
 
 ## the windows of the second column's change, and the table's
 REF_YEAR = src.ro_cases.REF_YEAR
@@ -183,9 +188,9 @@ def plot_paper_figure(alpha):
     fig, axs = plt.subplots(1, 3, figsize=(6.9, 2.25), layout="constrained")
 
     ## the seasonal cycle, the changes, and low cloud's change split
-    plot_lines(axs[0], alpha.sel(year=REF_YEAR), PARTS, "T1")
-    plot_lines(axs[1], change_season, PARTS, "T1")
-    plot_lines(axs[2], change_season, LOW_PARTS, "T1")
+    plot_lines(axs[0], alpha.sel(year=REF_YEAR), PAPER_PARTS, "T1")
+    plot_lines(axs[1], change_season, PAPER_PARTS, "T1")
+    plot_lines(axs[2], change_season, PAPER_LOW_PARTS, "T1")
 
     ## the two change panels are compared: same y axis
     axs[2].sharey(axs[1])
@@ -206,9 +211,8 @@ def plot_paper_figure(alpha):
     axs[0].set_ylabel(PARAMS["T1"], fontsize=10)
     axs[1].set_ylabel(r"$\Delta$" + PARAMS["T1"], fontsize=10)
 
-    ## one legend: the clouds, then k and beta (low cloud is already there, and
-    ## the leftover is drawn like the residual)
-    handles = axs[0].get_lines()[: len(PARTS)] + axs[2].get_lines()[1:3]
+    ## one legend: the clouds, then k and beta (low cloud is already there)
+    handles = axs[0].get_lines()[: len(PAPER_PARTS)] + axs[2].get_lines()[1:3]
     fig.legend(
         handles=handles,
         loc="outside right center",
