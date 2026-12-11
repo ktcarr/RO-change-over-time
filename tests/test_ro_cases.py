@@ -15,6 +15,9 @@ Checks of src/ro_cases.py (the RO cases: loaded, or created on demand).
     - get_case_effects and get_season_effects (the outline's RO figures) equal
       the numbers of robustness.py (its cache in CACHE_FP) and of season_R.py
       and season_split.py (their tables)
+    - get_cloud_alpha (the outline's cloud figure) equals xro_fit_robustness.py's
+      cached fits for ac1; with one fit per calendar month (published), its
+      split of low cloud's change into k and beta is the product rule's
     - full check (about 10 minutes, only with RUN_SLOW=1): run_case("ac1") and
       ac1's early seasonal experiments, every file against the saved one
 
@@ -37,6 +40,9 @@ SAVED_DIR = f"{os.environ['SAVE_FP']}/ro_sensitivity"
 
 ## robustness.py's cached statistics and effects, one file per case
 ROBUSTNESS_DIR = f"{os.environ['CACHE_FP']}/ro_sensitivity/robustness"
+
+## xro_fit_robustness.py's cached fits of the cloud feedback
+CLOUD_FITS_PATH = f"{os.environ['CACHE_FP']}/cloud_feedback/xro_fit_robustness.nc"
 
 ## skip the comparisons with ac1 if its saved results are gone
 needs_ac1 = pytest.mark.skipif(
@@ -434,6 +440,75 @@ def test_season_effects_equal_season_split(period):
 
     ## R_o and alpha in 16 month sets, R in 14, each with 4 statistics
     assert n_compared == (16 + 16 + 14) * 4
+
+
+@needs_ac1
+@pytest.mark.skipif(
+    not os.path.exists(CLOUD_FITS_PATH), reason="no xro_fit_robustness.py cache"
+)
+def test_cloud_alpha_equals_xro_fit_robustness():
+    """ac1's alpha* and its parts equal xro_fit_robustness.py's, every window and month."""
+
+    ## this module's, per kelvin
+    alpha = src.ro_cases.get_cloud_alpha("ac1")
+
+    ## the script's XRO fits, cached for non-dimensional T
+    saved = xr.open_dataset(CLOUD_FITS_PATH).sel(fit="xro", param=src.ro.R_PARAMS)
+    T_scale = xr.open_dataset(f"{SAVED_DIR}/ac1/data.nc").attrs["T_scale"]
+
+    ## each part, each power of T (converted to per kelvin)
+    for name in ["total", "cldlow", "cldmed", "cldhgh", "resid"]:
+        for n, param in enumerate(src.ro.R_PARAMS):
+            np.testing.assert_allclose(
+                alpha[name].sel(param=param),
+                saved[f"part_{name}"].sel(param=param) / T_scale**n,
+                atol=1e-6,
+                err_msg=f"{name} {param}",
+            )
+
+    ## in the reference window, the k-only and beta-only fits are low cloud's own
+    for name in ["low_k", "low_beta"]:
+        gap = abs(alpha[name] - alpha["cldlow"]).sel(year=src.ro_cases.REF_YEAR)
+        assert float(gap.max()) < 1e-10, name
+
+
+@pytest.mark.skipif(
+    not os.path.exists(f"{SAVED_DIR}/published/config.json"),
+    reason="no saved published results",
+)
+def test_low_cloud_split_is_the_product_rule():
+    """
+    With one fit per calendar month (the published case), low cloud's alpha* is
+    k times the clouds' response. So with k alone changing it is REF_YEAR's
+    alpha* times k / k(REF_YEAR), and with the response alone changing it is
+    each window's alpha* times k(REF_YEAR) / k: known answers for both fits.
+    """
+
+    ## the fits, and k, dims (year, cycle)
+    alpha = src.ro_cases.get_cloud_alpha("published")
+    _, k = src.ro_cases.get_cloud_sensitivity()
+
+    ## low cloud's k, and its ratio
+    k_low = k.sel(predictor="cldlow", drop=True).rename(month="cycle")
+    ratio = k_low / k_low.sel(year=src.ro_cases.REF_YEAR)
+
+    ## the fits' cycle coordinate in place of the month numbers
+    ratio = ratio.assign_coords(cycle=alpha["cycle"].values)
+
+    ## k alone
+    expected_k = alpha["cldlow"].sel(year=src.ro_cases.REF_YEAR, drop=True) * ratio
+    xr.testing.assert_allclose(
+        alpha["low_k"], expected_k.transpose(*alpha["low_k"].dims), atol=1e-8
+    )
+
+    ## the response alone
+    expected_beta = alpha["cldlow"] / ratio
+    xr.testing.assert_allclose(
+        alpha["low_beta"], expected_beta.transpose(*alpha["low_beta"].dims), atol=1e-8
+    )
+
+    ## not trivially: k changes
+    assert float(abs(ratio - 1).max()) > 0.05
 
 
 @needs_ac1

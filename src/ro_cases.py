@@ -11,6 +11,8 @@ simulate the RO for a case, or load what was saved for it.
     - fit_case_alpha: a flux's feedback alpha, fitted as the case's settings say
     - run_season_experiments: the case's experiments that remove a change in
       some calendar months only (R, R_o or alpha; MONTH_SETS)
+    - get_cloud_alpha: the feedback alpha* of the shortwave cloud effect, split
+      into low, mid and high cloud, fitted as the case's settings say
     - get_case_effects, get_season_effects, get_other_term_effects: what these experiments say about the
       changes in DJF variance and skewness (control minus experiment)
 
@@ -89,7 +91,10 @@ import os
 import numpy as np
 import xarray as xr
 
+import src.data
 import src.ro
+import src.stats
+import src.utils
 
 ## the settings of the paper drafts so far: lag 1, median removed, no constant,
 ## noise from the fit's residuals scaled up by a hand-tuned factor
@@ -1168,3 +1173,218 @@ def get_other_term_effects(tag):
         effects[name] = single[name]
 
     return effects
+
+
+def get_cloud_sensitivity():
+    """
+    How much the shortwave cloud effect over Niño 3 changes per % of low, mid
+    and high cloud, in each window and calendar month of CESM2, and the cloud
+    anomalies themselves. Uses CESM2 only, so it is the same for all cases.
+
+    The fit (src.stats.regress_by_month, pooling members and years) is
+        swcre = -(k_low C_low + k_mid C_mid + k_high High*) + residual
+    with High* = high cloud minus its regression on mid cloud, so that the deep
+    convective cloud that the two bands share counts as mid cloud.
+
+    Returns:
+        - clouds (xr.Dataset): anomalies (%) from each window and calendar
+          month's mean, variables src.data.CLOUD_VARNAMES (cldhgh is High*),
+          dims (member, year, time)
+        - k (xr.DataArray): W m^-2 %^-1, positive where more cloud means less
+          sunlight, dims (year, month, predictor)
+    """
+
+    ## cloud shortwave effect (W m^-2) and cloud fractions (% of area), Niño 3
+    ## anomalies from the ensemble mean, dims (member, time)
+    obs = xr.Dataset()
+    obs["swcre"] = src.data.load_F("swcre", region="3")
+    for name in src.data.CLOUD_VARNAMES:
+        obs[name] = 100 * src.data.load_region_avg(name, region="3")
+
+    ## cut into the RO's windows, full ones only, dims (member, year, time)
+    obs = src.utils.get_windowed(
+        obs, window_size=src.ro.WINDOW_SIZE, stride=src.ro.STRIDE
+    )
+    obs = obs.sel(year=slice(None, src.ro.LAST_YEAR))
+
+    ## remove each window and calendar month's mean: the regressions below have
+    ## no intercept
+    center = obs.groupby("time.month").mean(["time", "member"])
+    obs = (obs.groupby("time.month") - center).load()
+
+    ## High*: high cloud minus its regression on mid cloud
+    clouds = obs[src.data.CLOUD_VARNAMES].copy()
+    clouds["cldhgh"], _ = src.stats.remove_regression_by_month(
+        obs["cldhgh"], obs["cldmed"]
+    )
+
+    ## regress -swcre on the three clouds (minus, so that k > 0)
+    X = clouds.to_dataarray(dim="predictor")
+    X = X.transpose("member", "year", "time", "predictor")
+    k, _ = src.stats.regress_by_month(X, -obs["swcre"])
+
+    return clouds.drop_vars("month", errors="ignore"), k
+
+
+def get_flux_factor(case, T_scale):
+    """
+    What 1 W m^-2 of surface shortwave gives the RO's T equation in a case: the
+    warming rate of its mixed layer, divided by T_scale. Includes the case's
+    mixed-layer depth (mld) and shortwave penetration (sw_penetration), as
+    src.ro.load_ro_flux_data does.
+
+    Args:
+        - case (dict): the case's settings (a value of CASES)
+        - T_scale (float): standard deviation of T (K)
+
+    Returns:
+        - factor (float or xr.DataArray): yr^-1 (W m^-2)^-1; a float for a
+          constant depth, else dims (year, time)
+    """
+
+    ## mixed-layer depth (m): a number, or dims (time,)
+    H = src.ro.get_mld(case["mld"], H_mean=H_ML, ref_year=REF_YEAR)
+
+    ## warming rate (K yr^-1) of 1 W m^-2, non-dimensional
+    factor = src.data.flux_to_tendency(1.0, H=H) / T_scale
+
+    ## only the part absorbed above H, if the case says so
+    if case["sw_penetration"]:
+        factor = factor * src.ro.get_sw_absorbed_fraction(H)
+    else:
+        pass
+
+    ## a depth that varies in time: cut into windows like the fluxes
+    if isinstance(factor, xr.DataArray):
+        factor = src.utils.get_windowed(
+            factor, window_size=src.ro.WINDOW_SIZE, stride=src.ro.STRIDE
+        )
+        factor = factor.sel(year=slice(None, src.ro.LAST_YEAR))
+    else:
+        pass
+
+    return factor
+
+
+def center_like_case(x, case):
+    """
+    Remove each window and calendar month's median or mean (over members and
+    years), whichever the case removes from T and the fluxes.
+
+    Args:
+        - x (xr.DataArray): dims (member, year, time)
+        - case (dict): the case's settings (a value of CASES)
+
+    Returns:
+        - x_centered (xr.DataArray): same dims
+    """
+
+    ## as src.ro.load_ro_flux_data
+    if case["remove_median"]:
+        center = x.groupby("time.month").median(["time", "member"])
+    else:
+        center = x.groupby("time.month").mean(["time", "member"])
+
+    ## drop the month label that groupby adds
+    x_centered = (x.groupby("time.month") - center).drop_vars("month")
+
+    return x_centered
+
+
+def get_cloud_alpha(tag):
+    """
+    The feedback alpha* of the shortwave cloud effect (swcre = all-sky minus
+    clear-sky shortwave) over Niño 3, and its split into clouds, fitted as the
+    case's alpha is (fit_case_alpha). Runs the case first if needed.
+
+    Each part of swcre, -k_i C_i (get_cloud_sensitivity), is fitted like a flux.
+    The fit is linear in the flux, so the parts add up to alpha*.
+
+    Low cloud's part changes because k changes (the sunlight blocked per % of
+    cloud) or because the clouds' response to T, beta, does. Two more fits
+    separate them, each with one of the two kept as in REF_YEAR:
+        - "low_k": each window's k on REF_YEAR's clouds and T
+        - "low_beta": REF_YEAR's k on each window's clouds and T
+    Their changes since REF_YEAR don't add up exactly to low cloud's: the rest
+    is both changing together. (With one fit per calendar month they are
+    (change in k) beta and k (change in beta); this form works for any fit. If
+    the case's mixed-layer depth varies in time, its change goes with k.)
+
+    Args:
+        - tag (str): the case (a key of CASES)
+
+    Returns:
+        - alpha (xr.Dataset): positive damps T; variables "total" (alpha*),
+          "cldlow", "cldmed", "cldhgh" (High*), "resid" (total minus the three),
+          "low_k" and "low_beta"; dims (year, cycle, param), param T1 (yr^-1),
+          T2 (K^-1 yr^-1), T3 (K^-2 yr^-1). The fit's h term, if any, is left out
+    """
+
+    ## the case's RO data (T, h_hat; non-dimensional) and fits
+    case = CASES[tag]
+    case_dir = ensure_case(tag)
+    data = xr.open_dataset(f"{case_dir}/data.nc").load()
+
+    ## T's scale (K), and the fits' seasonal coordinate
+    T_scale = data.attrs["T_scale"]
+    cycle = xr.open_dataset(f"{case_dir}/fits.nc")["cycle"].load()
+
+    ## clouds (%), k (W m^-2 %^-1), and the conversion to the T equation's units
+    clouds, k = get_cloud_sensitivity()
+    factor = get_flux_factor(case, T_scale)
+
+    ## each cloud's part of swcre as a warming rate (yr^-1)
+    Q = xr.Dataset()
+    for name in src.data.CLOUD_VARNAMES:
+        k_cloud = k.sel(predictor=name, drop=True)
+        part = -(clouds[name].groupby("time.month") * k_cloud).drop_vars("month")
+        Q[name] = center_like_case(part * factor, case)
+
+    ## the total, as the case's other fluxes, and what the clouds don't explain
+    Q["total"] = src.ro.load_ro_flux_data(
+        T_scale,
+        flux_types=["swcre"],
+        H=src.ro.get_mld(case["mld"], H_mean=H_ML, ref_year=REF_YEAR),
+        remove_median=case["remove_median"],
+        sw_penetration=case["sw_penetration"],
+    )["swcre"].load()
+    Q["resid"] = Q["total"] - Q["cldlow"] - Q["cldmed"] - Q["cldhgh"]
+
+    ## REF_YEAR's k and conversion in every window, on each window's low cloud
+    k_low = k.sel(predictor="cldlow", drop=True)
+    k_ref = k_low.sel(year=REF_YEAR, drop=True)
+    part = -(clouds["cldlow"].groupby("time.month") * k_ref).drop_vars("month")
+
+    ## the conversion varies only if the mixed-layer depth does
+    if isinstance(factor, xr.DataArray):
+        part = part * factor.sel(year=REF_YEAR, drop=True)
+    else:
+        part = part * factor
+    Q["low_beta"] = center_like_case(part, case)
+
+    ## fit all of these on each window's T (and h_hat)
+    alpha = xr.Dataset()
+    for name in Q.data_vars:
+        Q_one = Q[name].transpose("member", "year", "time")
+        alpha[name] = fit_case_alpha(case, data, Q_one, cycle=cycle)
+
+    ## REF_YEAR's low cloud repeated in every window, times each window's k
+    years = data["year"]
+    low_ref = clouds["cldlow"].sel(year=REF_YEAR, drop=True).expand_dims(year=years)
+
+    ## as a warming rate, centered
+    part = -(low_ref.groupby("time.month") * k_low).drop_vars("month")
+    Q_k = center_like_case(part * factor, case).transpose("member", "year", "time")
+
+    ## fitted on REF_YEAR's T (and h_hat), also repeated
+    data_ref = data.sel(year=REF_YEAR, drop=True).expand_dims(year=years)
+    data_ref = data_ref.transpose("member", "year", "time")
+    alpha["low_k"] = fit_case_alpha(case, data_ref, Q_k, cycle=cycle)
+
+    ## T's terms per kelvin: alpha_n is divided by T_scale^(n-1)
+    per_K = xr.DataArray(
+        [1.0, T_scale, T_scale**2], coords=dict(param=src.ro.R_PARAMS), dims="param"
+    )
+    alpha = alpha.sel(param=src.ro.R_PARAMS) / per_K
+
+    return alpha
