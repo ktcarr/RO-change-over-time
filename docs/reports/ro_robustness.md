@@ -855,10 +855,30 @@ values of each calendar month, centered (one-sided in the first and last 15 year
   members / √100): the rest is forced (1870 window: Krakatoa, 1883) or, in 2080, likely the
   one-sided running mean at the end of the record. So 3 and 5 are not cleaner: they count
   forced and sampling departures as ENSO.
-- **Not checked: the RO's parameters.** The common error subtracted from every member
-  (about 0.1σ) should change the linear coefficients by about 1/N and R₂, R₃ by terms of
-  order 1/N too. A direct test: remove the ensemble mean of each 100-copy round-trip
-  ensemble (known parameters, no forcing) and refit.
+- **The RO's parameters barely change either** (round trip, `ro_sensitivity/roundtrip_ensmean.py`,
+  `results/ro_sensitivity/<tag>/roundtrip_ensmean.nc`). The RO fitted to CESM2 in 1870
+  and in 2080 is the truth; 5 synthetic ensembles of 100 members × 40 years (no forcing)
+  are refitted as simulated and with the ensemble mean at each month removed, on the same
+  seeds. The bias from removing the ensemble mean is the refit with it removed minus the
+  refit as simulated: its annual mean over the cycle, mean over the 5 seeds (yr⁻¹, T and
+  ĥ in units of their standard deviations), against the fit's own bias (as simulated
+  minus truth):
+
+  | Case, window | R₁ | R₂ | R₃ | F₁, F₂, ε | Fit's own bias, R₁ / R₂ |
+  |---|---|---|---|---|---|
+  | ac1_alphaTc, 1870 | −0.023 | −0.009 | +0.011 | −0.013 to +0.001 | −0.03 / +0.01 |
+  | ac1_alphaTc, 2080 | −0.021 | +0.007 | +0.007 | −0.008 to −0.004 | +0.04 / +0.03 |
+  | published, 1870 | −0.005 | −0.009 | +0.006 | −0.009 to −0.004 | +0.04 / −0.10 |
+  | published, 2080 | −0.004 | −0.008 | +0.001 | −0.007 to −0.005 | +0.08 / +0.01 |
+
+  In single calendar months the bias reaches 0.05 (ac1_alphaTc) and, with published's 3
+  harmonics, 0.15 in R₂ in one month, against the fit's own monthly bias of up to 0.16 and
+  0.40. It is about the same in both windows, so it nearly cancels in the 1870 → 2080
+  changes (R₂ +0.016 against a true change of −0.42 for ac1_alphaTc). Removing the other
+  members' mean instead (leave-one-out) gives the same biases, so they come from the
+  sampling error common to all members, not from each member's own share. The synthetic
+  ensembles are stationary within a window, so the test doesn't include a forced change
+  in variance within the window.
 
 ## Robust and not robust
 
@@ -912,7 +932,6 @@ values of each calendar month, centered (one-sided in the first and last 15 year
 - The early asymmetry rise: published gets it from the median and the missing constant
   (Dec 11); open whether any physically motivated setting gets the level, the rise and
   the late drop together.
-- Removing the ensemble mean: its effect on the fitted parameters (round-trip test above).
 - The La Niña overshoot after 2010 with lag 2: R_o, the noise and F1 each add 0.15–0.3
   K² to La Niña by 2080.
 - Alternative variables: T₅₀, relative SST, the mixed-layer depth and shortwave
