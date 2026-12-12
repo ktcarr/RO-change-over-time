@@ -8,12 +8,12 @@ sw-post2010, four panels:
         window (1990-2029) to the 2080 window (2060-2099), for alpha* and its
         low and mid cloud parts (src.ro_cases.get_cloud_alpha, fitted as the
         case's alpha). As alpha-cloud-all's 1870 -> 2010 column (alpha-cloud.py).
-    (ii) DJF means over Niño 3 of the relative SST (x: Niño 3 SST minus the
+    (ii) OND means over Niño 3 of the relative SST (x: Niño 3 SST minus the
         15°S-15°N mean SST, total, so the forced change is included; K)
         against the net surface shortwave anomaly (y: ensemble mean removed,
         positive into the ocean; W m^-2), in the 2010 and 2080 windows side by
-        side. Each point is one member's DJF in one year of the window (100
-        members x 39 full DJFs); black dots, joined, are the mean of y in bins
+        side. Each point is one member's OND in one year of the window (100
+        members x 40 years); black dots, joined, are the mean of y in bins
         of x (2010's are repeated on the 2080 panel, dashed, in 2010's color);
         gray lines mark zero; the dashed vertical line is the window's mean
         relative SST, i.e. where on the curve the climate sits.
@@ -26,7 +26,7 @@ sw-post2010, four panels:
     (iv) beta_mid, mid cloud's linear response to the Niño 3 T (% K^-1,
         positive: more mid cloud over a warm Niño 3), along the equator in
         2010 and 2080, October-December mean, from the same fit.
-    The profiles' season, OND, is where the change in alpha lowers the DJF
+    The season of (ii)-(iv), OND, is where the change in alpha lowers the DJF
     variance most after 2010 (ro-seasonal.py).
 
 Outputs, in SAVE_FP/outline/<case>/: sw-post2010 (pdf/png) and
@@ -70,23 +70,21 @@ PARTS = dict(
 SEASON = "Jun-Dec"
 SEASON_MONTHS = list(range(6, 13))
 
-## the season of the profiles, (iii)-(iv): where the change in alpha lowers the
+## the season of (ii)-(iv): where the change in alpha lowers the
 ## DJF variance most after 2010 (ro-seasonal.txt for ac1_alphaTc: -0.92 K^2 in
 ## OND, -0.88 in NDJ, -0.62 in DJF); Jun-Dec is where alpha raised it before
-PROFILE_SEASON = "OND"
-PROFILE_MONTHS = [10, 11, 12]
+FIG_SEASON = "OND"
+FIG_MONTHS = [10, 11, 12]
 
 ## panel (ii): the flux on the y axis (src.data.load_F; "swcre" for the cloud
 ## effect alone), and the tropical-mean SST subtracted from Niño 3's
 SW_FLUX = "fsns"
 TROP_SST = "trop_sst_15"
 
-## DJF: the season starting in December (src.data.get_season)
-DJF_START = 12
 
 ## bins of relative SST (K) for the binned means, and the fewest points a bin
 ## needs for its mean to be drawn
-RSST_BINS = np.arange(-4.25, 2.75, 0.5)
+RSST_BINS = np.arange(-6.25, 2.75, 0.5)
 MIN_BIN_COUNT = 20
 
 ## window length (months), as the RO's
@@ -126,32 +124,32 @@ def load_nino3_rsst():
     return rsst
 
 
-def get_window_djf(x, year):
+def get_window_season(x, year):
     """
-    DJF means in one window, flattened over members and years.
+    FIG_SEASON means in one window, flattened over members and years.
 
     Args:
         - x (xr.DataArray): monthly data, dims (member, time)
         - year (int): window center (src.data.get_window)
 
     Returns:
-        - x_djf (np.ndarray): 1-D, one value per member and full DJF
+        - x_season (np.ndarray): 1-D, one value per member and full season
     """
 
-    ## the window's months, then the DJF means (seasons cut by the window
+    ## the window's months, then the season's means (seasons cut by the window
     ## are dropped)
     window = src.data.get_window(x, year, window_size=WINDOW_SIZE)
-    x_djf = src.data.get_season(window, DJF_START)
+    x_season = src.data.get_season(window, FIG_MONTHS[0])
 
     ## flattened, members first
-    x_djf = x_djf.transpose("member", "time").values.ravel()
+    x_season = x_season.transpose("member", "time").values.ravel()
 
-    return x_djf
+    return x_season
 
 
 def get_scatter_data(rsst, flux):
     """
-    Panel (ii)'s points: DJF relative SST and shortwave flux in each window.
+    Panel (ii)'s points: FIG_SEASON relative SST and shortwave flux in each window.
 
     Args:
         - rsst (xr.DataArray): from load_nino3_rsst, dims (member, time)
@@ -164,11 +162,11 @@ def get_scatter_data(rsst, flux):
     ## the same months in both (the files can differ at the ends)
     rsst, flux = xr.align(rsst, flux, join="inner")
 
-    ## each window's DJF means
+    ## each window's seasonal means
     points = {}
     for year in [MID_YEAR, END_YEAR]:
-        x = get_window_djf(rsst, year)
-        y = get_window_djf(flux, year)
+        x = get_window_season(rsst, year)
+        y = get_window_season(flux, year)
 
         ## drop missing values in either, keeping the pairs matched
         is_valid = np.isfinite(x) & np.isfinite(y)
@@ -234,8 +232,8 @@ def plot_binned(ax, x, y, **style):
 
     Args:
         - ax (matplotlib.axes.Axes): axis
-        - x (np.ndarray): DJF relative SST (K), 1-D
-        - y (np.ndarray): DJF shortwave flux anomaly (W m^-2), 1-D
+        - x (np.ndarray): FIG_SEASON relative SST (K), 1-D
+        - y (np.ndarray): FIG_SEASON shortwave flux anomaly (W m^-2), 1-D
         - style: passed to ax.plot (color, label)
 
     Returns:
@@ -259,8 +257,8 @@ def plot_scatter(ax, x, y, year):
 
     Args:
         - ax (matplotlib.axes.Axes): axis
-        - x (np.ndarray): DJF relative SST (K), 1-D
-        - y (np.ndarray): DJF shortwave flux anomaly (W m^-2), 1-D
+        - x (np.ndarray): FIG_SEASON relative SST (K), 1-D
+        - y (np.ndarray): FIG_SEASON shortwave flux anomaly (W m^-2), 1-D
         - year (int): the window's center (title and color)
 
     Returns:
@@ -283,7 +281,7 @@ def plot_scatter(ax, x, y, year):
     ax.axvline(0, c="gray", lw=0.5)
 
     ## title and x label
-    ax.set_title(f"(ii) {year}, DJF", fontsize=10, loc="left")
+    ax.set_title(f"(ii) {year}, {FIG_SEASON}", fontsize=10, loc="left")
     ax.set_xlabel("Niño 3 relative SST (K)", fontsize=10)
 
     return None
@@ -344,7 +342,7 @@ def plot_alpha_profiles(ax, profiles):
     ## labels and legend
     ax.set_ylabel(r"$\alpha^*_1$ (yr$^{-1}$)", fontsize=10)
     ax.set_title(
-        f"(iii) {PROFILE_SEASON}; {MID_YEAR} solid, {END_YEAR} dashed",
+        f"(iii) {FIG_SEASON}; {MID_YEAR} solid, {END_YEAR} dashed",
         fontsize=10,
         loc="left",
     )
@@ -377,7 +375,7 @@ def plot_beta_profiles(ax, profiles):
 
     ## labels and legend
     ax.set_ylabel(r"$\beta_\mathrm{mid}$ (% K$^{-1}$)", fontsize=10)
-    ax.set_title(f"(iv) {PROFILE_SEASON}", fontsize=10, loc="left")
+    ax.set_title(f"(iv) {FIG_SEASON}", fontsize=10, loc="left")
     ax.legend(fontsize=8, frameon=False, handlelength=1.5)
 
     return None
@@ -462,9 +460,9 @@ def write_table(change, points, profiles, tag, path):
         value = float(change_season[name].sel(param="T1"))
         lines.append(f"    {name:8s}{value:8.3f}")
 
-    ## panel (ii): each window's mean DJF relative SST and flux, and the count
+    ## panel (ii): each window's mean relative SST and flux, and the count
     lines.append(
-        f"(ii) DJF Niño 3 relative SST (K) and {SW_FLUX} anomaly (W m^-2), "
+        f"(ii) {FIG_SEASON} Niño 3 relative SST (K) and {SW_FLUX} anomaly (W m^-2), "
         "window means:"
     )
     for year, (x, y) in points.items():
@@ -474,7 +472,7 @@ def write_table(change, points, profiles, tag, path):
 
     ## (iii)-(iv): the profiles' means over Niño 3's longitudes
     lines.append(
-        f"(iii)-(iv) {PROFILE_SEASON} means over Niño 3's longitudes of the profiles: "
+        f"(iii)-(iv) {FIG_SEASON} means over Niño 3's longitudes of the profiles: "
         "alpha*_1 (yr^-1), beta_mid (% K^-1):"
     )
     nino3 = profiles.sel(longitude=slice(*NINO3_LONS), param="T1").mean("longitude")
@@ -507,14 +505,14 @@ if __name__ == "__main__":
     alpha = src.ro_cases.get_cloud_alpha(tag)[list(PARTS)]
     change = alpha.sel(year=END_YEAR) - alpha.sel(year=MID_YEAR)
 
-    ## (ii) Niño 3 relative SST and shortwave anomaly, their DJF means
+    ## (ii) Niño 3 relative SST and shortwave anomaly, their seasonal means
     rsst = load_nino3_rsst()
     flux = src.data.load_F(SW_FLUX, region="3")
     points = get_scatter_data(rsst, flux)
 
     ## (iii)-(iv) the equatorial profiles in the two windows, season means
     profiles = src.ro_cases.get_cloud_alpha_profile(tag, list(YEAR_STYLES))
-    profiles = src.ro.get_month_mean(profiles, PROFILE_MONTHS)
+    profiles = src.ro.get_month_mean(profiles, FIG_MONTHS)
 
     ## the figure
     ro_tools.plot.set_plot_style()
