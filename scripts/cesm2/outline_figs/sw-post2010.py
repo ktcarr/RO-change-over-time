@@ -7,7 +7,8 @@ sw-post2010, four panels:
         (yr^-1, positive damps T), by calendar month: its change from the 2010
         window (1990-2029) to the 2080 window (2060-2099), for alpha* and its
         low and mid cloud parts (src.ro_cases.get_cloud_alpha, fitted as the
-        case's alpha). As alpha-cloud-all's 1870 -> 2010 column (alpha-cloud.py).
+        case's alpha), with OND (the season of (ii)-(v)) shaded. As
+        alpha-cloud-all's 1870 -> 2010 column (alpha-cloud.py).
     (ii) OND means over Niño 3 of the relative SST (x: Niño 3 SST minus the
         15°S-15°N mean SST, total, so the forced change is included; K)
         against the net surface shortwave anomaly (y: ensemble mean removed,
@@ -17,22 +18,19 @@ sw-post2010, four panels:
         of x (2010's are repeated on the 2080 panel, dashed, in 2010's color);
         gray lines mark zero; the dashed vertical line is the window's mean
         relative SST, i.e. where on the curve the climate sits.
-    (iii) alpha*_1 along the equator (5°S-5°N mean at each longitude,
-        120°E-80°W), total and low/mid cloud parts, in 2010 (solid) and 2080
-        (dashed), October-December mean (src.ro_cases.get_cloud_alpha_profile:
-        each longitude's swcre fitted on the Niño 3 T as the case's alpha,
-        split into clouds with k fitted at that longitude). Niño 3's edges in
-        gray.
-    (iv) beta_mid, mid cloud's linear response to the Niño 3 T (% K^-1,
-        positive: more mid cloud over a warm Niño 3), along the equator in
-        2010 and 2080, October-December mean, from the same fit.
-    The season of (ii)-(iv), OND, is where the change in alpha lowers the DJF
+    (iii)-(v) alpha*_1 (iii) and its low (iv) and mid (v) cloud parts along
+        the equator (5°S-5°N mean at each longitude, 120°E-80°W), in 2010
+        (solid) and 2080 (dashed), October-December mean, on one y axis
+        (src.ro_cases.get_cloud_alpha_profile: each longitude's swcre fitted
+        on the Niño 3 T as the case's alpha, split into clouds with k fitted
+        at that longitude). Niño 3's edges in gray.
+    The season of (ii)-(v), OND, is where the change in alpha lowers the DJF
     variance most after 2010 (ro-seasonal.py).
 
 Outputs, in SAVE_FP/outline/<case>/: sw-post2010 (pdf/png) and
 sw-post2010.txt (panel (i)'s June-December means, to compare with
 alpha-cloud.txt's 2010-2080 column; each window's mean relative SST; and the
-Niño 3 means of (iii)-(iv)).
+Niño 3 means of (iii)-(v)).
 
 Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set); about 3
 minutes, plus ~4 to run the case if it isn't saved:
@@ -70,7 +68,7 @@ PARTS = dict(
 SEASON = "Jun-Dec"
 SEASON_MONTHS = list(range(6, 13))
 
-## the season of (ii)-(iv): where the change in alpha lowers the
+## the season of (ii)-(v): where the change in alpha lowers the
 ## DJF variance most after 2010 (ro-seasonal.txt for ac1_alphaTc: -0.92 K^2 in
 ## OND, -0.88 in NDJ, -0.62 in DJF); Jun-Dec is where alpha raised it before
 FIG_SEASON = "OND"
@@ -90,11 +88,14 @@ MIN_BIN_COUNT = 20
 ## window length (months), as the RO's
 WINDOW_SIZE = src.ro.WINDOW_SIZE
 
-## Niño 3's longitudes (degrees east), marked in (iii)-(iv) and averaged in
+## Niño 3's longitudes (degrees east), marked in (iii)-(v) and averaged in
 ## the table
 NINO3_LONS = (210, 270)
 
-## line styles of the windows in (iii)-(iv)
+## the bottom row's panels, left to right: variable in PARTS -> panel label
+PROFILE_PANELS = dict(total="(iii)", cldlow="(iv)", cldmed="(v)")
+
+## line styles of the windows in (iii)-(v)
 YEAR_STYLES = {MID_YEAR: "-", END_YEAR: "--"}
 
 ## the windows' colors in panel (ii) (C0, C1 are taken by low and mid cloud)
@@ -214,6 +215,9 @@ def plot_alpha_change(ax, change):
     for name, (label, style) in PARTS.items():
         ax.plot(months, change[name].sel(param="T1"), label=label, **style)
 
+    ## the season of (ii)-(v), shaded (each month spans its number +- 0.5)
+    ax.axvspan(FIG_MONTHS[0] - 0.5, FIG_MONTHS[-1] + 0.5, color="0.9", zorder=0)
+
     ## zero; months on x
     ax.axhline(0, c="k", lw=0.5)
     set_month_ticks(ax)
@@ -310,80 +314,41 @@ def set_profile_axis(ax):
     return None
 
 
-def plot_alpha_profiles(ax, profiles):
+def plot_alpha_profiles(ax, profiles, name):
     """
-    Panel (iii): alpha*_1 and its low and mid parts along the equator, 2010
-    solid and 2080 dashed.
+    One panel of the bottom row: alpha*_1 or one cloud's part of it along the
+    equator, 2010 solid and 2080 dashed.
 
     Args:
         - ax (matplotlib.axes.Axes): axis
         - profiles (xr.Dataset): season means from get_cloud_alpha_profile,
           dims (year, param, longitude)
+        - name (str): the variable, a key of PARTS
 
     Returns:
         - None
     """
 
-    ## one line per part and window
-    for name, (label, style) in PARTS.items():
-        for year, ls in YEAR_STYLES.items():
-
-            ## label each part once (2010's line)
-            if year == MID_YEAR:
-                line_label = label
-            else:
-                line_label = None
-            x = profiles[name].sel(year=year, param="T1")
-            ax.plot(x.longitude, x, ls=ls, label=line_label, **style)
-
-    ## zero, Niño 3 and longitudes
-    set_profile_axis(ax)
-
-    ## labels and legend
-    ax.set_ylabel(r"$\alpha^*_1$ (yr$^{-1}$)", fontsize=10)
-    ax.set_title(
-        f"(iii) {FIG_SEASON}; {MID_YEAR} solid, {END_YEAR} dashed",
-        fontsize=10,
-        loc="left",
-    )
-    ax.legend(fontsize=8, frameon=False, handlelength=1.2, ncols=3)
-
-    return None
-
-
-def plot_beta_profiles(ax, profiles):
-    """
-    Panel (iv): mid cloud's linear response to T along the equator, 2010 solid
-    and 2080 dashed.
-
-    Args:
-        - ax (matplotlib.axes.Axes): axis
-        - profiles (xr.Dataset): as for plot_alpha_profiles
-
-    Returns:
-        - None
-    """
-
-    ## one line per window, in mid cloud's color
-    style = PARTS["cldmed"][1]
+    ## one line per window, in the part's color
+    label, style = PARTS[name]
     for year, ls in YEAR_STYLES.items():
-        x = profiles["beta_mid"].sel(year=year, param="T1")
+        x = profiles[name].sel(year=year, param="T1")
         ax.plot(x.longitude, x, ls=ls, label=str(year), **style)
 
     ## zero, Niño 3 and longitudes
     set_profile_axis(ax)
 
-    ## labels and legend
-    ax.set_ylabel(r"$\beta_\mathrm{mid}$ (% K$^{-1}$)", fontsize=10)
-    ax.set_title(f"(iv) {FIG_SEASON}", fontsize=10, loc="left")
-    ax.legend(fontsize=8, frameon=False, handlelength=1.5)
+    ## the part and the season as the title
+    ax.set_title(
+        f"{PROFILE_PANELS[name]} {label}, {FIG_SEASON}", fontsize=10, loc="left"
+    )
 
     return None
 
 
 def plot_figure(change, points, profiles):
     """
-    The figure: panels (i) and (ii) on top, (iii) and (iv) below.
+    The figure: panels (i) and (ii) on top, (iii)-(v) below.
 
     Args:
         - change (xr.Dataset): for plot_alpha_change
@@ -394,8 +359,8 @@ def plot_figure(change, points, profiles):
         - fig (matplotlib.figure.Figure): the figure
     """
 
-    ## two rows: (i) and (ii)'s two windows; (iii), wider, and (iv)
-    mosaic = [["i", "ii_mid", "ii_end"], ["iii", "iii", "iv"]]
+    ## two rows: (i) and (ii)'s two windows; alpha* and its low and mid parts
+    mosaic = [["i", "ii_mid", "ii_end"], list(PROFILE_PANELS)]
     fig, ax_dict = plt.subplot_mosaic(mosaic, figsize=(7.5, 5), layout="constrained")
     axs = [ax_dict["i"], ax_dict["ii_mid"], ax_dict["ii_end"]]
 
@@ -420,10 +385,21 @@ def plot_figure(change, points, profiles):
     ## the flux's label once
     axs[1].set_ylabel(r"Shortwave anomaly (W m$^{-2}$)", fontsize=10)
 
-    ## (iii) and (iv), sharing longitudes
-    ax_dict["iv"].sharex(ax_dict["iii"])
-    plot_alpha_profiles(ax_dict["iii"], profiles)
-    plot_beta_profiles(ax_dict["iv"], profiles)
+    ## the bottom row, sharing both axes (y labels on the first only)
+    first = list(PROFILE_PANELS)[0]
+    for name in PROFILE_PANELS:
+        ax = ax_dict[name]
+        if name != first:
+            ax.sharex(ax_dict[first])
+            ax.sharey(ax_dict[first])
+            ax.tick_params(labelleft=False)
+        else:
+            pass
+        plot_alpha_profiles(ax, profiles, name)
+
+    ## the coefficient's label, and the windows' line styles, once
+    ax_dict[first].set_ylabel(r"$\alpha^*_1$ (yr$^{-1}$)", fontsize=10)
+    ax_dict[first].legend(fontsize=8, frameon=False, handlelength=1.5)
 
     ## tick sizes
     for ax in ax_dict.values():
@@ -435,7 +411,7 @@ def plot_figure(change, points, profiles):
 def write_table(change, points, profiles, tag, path):
     """
     Write panel (i)'s seasonal means, panel (ii)'s window means and the Niño 3
-    means of (iii)-(iv) to a text file, and print them.
+    means of (iii)-(v) to a text file, and print them.
 
     Args:
         - change (xr.Dataset): as for plot_alpha_change
@@ -470,13 +446,13 @@ def write_table(change, points, profiles, tag, path):
             f"    {year}  rsst {x.mean():6.2f}  flux {y.mean():6.2f}  n {x.size}"
         )
 
-    ## (iii)-(iv): the profiles' means over Niño 3's longitudes
+    ## (iii)-(v): the profiles' means over Niño 3's longitudes
     lines.append(
-        f"(iii)-(iv) {FIG_SEASON} means over Niño 3's longitudes of the profiles: "
-        "alpha*_1 (yr^-1), beta_mid (% K^-1):"
+        f"(iii)-(v) {FIG_SEASON} means over Niño 3's longitudes of the profiles: "
+        "alpha*_1 (yr^-1):"
     )
     nino3 = profiles.sel(longitude=slice(*NINO3_LONS), param="T1").mean("longitude")
-    for name in list(PARTS) + ["beta_mid"]:
+    for name in PARTS:
         values = ""
         for year in YEAR_STYLES:
             values += f"  {year} {float(nino3[name].sel(year=year)):7.3f}"
@@ -510,7 +486,7 @@ if __name__ == "__main__":
     flux = src.data.load_F(SW_FLUX, region="3")
     points = get_scatter_data(rsst, flux)
 
-    ## (iii)-(iv) the equatorial profiles in the two windows, season means
+    ## (iii)-(v) the equatorial profiles in the two windows, season means
     profiles = src.ro_cases.get_cloud_alpha_profile(tag, list(YEAR_STYLES))
     profiles = src.ro.get_month_mean(profiles, FIG_MONTHS)
 
