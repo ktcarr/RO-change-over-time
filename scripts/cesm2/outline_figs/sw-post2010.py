@@ -11,12 +11,13 @@ sw-post2010, four panels:
         alpha-cloud-all's 1870 -> 2010 column (alpha-cloud.py).
     (ii) OND means over Niño 3 of the relative SST (x: Niño 3 SST minus the
         15°S-15°N mean SST, total, so the forced change is included; K)
-        against the net surface shortwave anomaly (y: ensemble mean removed,
-        positive into the ocean; W m^-2), in the 2010 and 2080 windows side by
+        against the net surface shortwave (y: also total, positive into the
+        ocean; W m^-2; anomalies would average zero in each window, offsetting
+        the two curves by the change in the mean), in the 2010 and 2080 windows side by
         side. Each point is one member's OND in one year of the window (100
         members x 40 years); black dots, joined, are the mean of y in bins
         of x (2010's are repeated on the 2080 panel, dashed, in 2010's color);
-        gray lines mark zero; the dashed vertical line is the window's mean
+        the gray line marks zero relative SST; the dashed vertical line is the window's mean
         relative SST, i.e. where on the curve the climate sits.
     (iii)-(v) alpha*_1 (iii) and its low (iv) and mid (v) cloud parts along
         the equator (5°S-5°N mean at each longitude, 120°E-80°W), in 2010
@@ -214,7 +215,7 @@ def plot_scatter(ax, x, y, year):
     Args:
         - ax (matplotlib.axes.Axes): axis
         - x (np.ndarray): FIG_SEASON relative SST (K), 1-D
-        - y (np.ndarray): FIG_SEASON shortwave flux anomaly (W m^-2), 1-D
+        - y (np.ndarray): FIG_SEASON shortwave flux, total (W m^-2), 1-D
         - year (int): the window's center (title and color)
 
     Returns:
@@ -233,9 +234,7 @@ def plot_scatter(ax, x, y, year):
     ## where the window sits: its mean relative SST
     ax.axvline(x.mean(), c="k", lw=1, ls="--")
 
-    ## zero flux anomaly, and zero relative SST (Niño 3 as warm as the
-    ## tropical mean)
-    ax.axhline(0, c="gray", lw=0.5)
+    ## zero relative SST (Niño 3 as warm as the tropical mean)
     ax.axvline(0, c="gray", lw=0.5)
 
     ## title and x label
@@ -346,7 +345,7 @@ def plot_figure(change, points, profiles):
     axs[2].legend(fontsize=8, frameon=False, handlelength=1.5, loc="lower left")
 
     ## the flux's label once
-    axs[1].set_ylabel(r"Shortwave anomaly (W m$^{-2}$)", fontsize=10)
+    axs[1].set_ylabel(r"Net shortwave (W m$^{-2}$)", fontsize=10)
 
     ## the bottom row, sharing both axes (y labels on the first only)
     first = list(PROFILE_PANELS)[0]
@@ -401,7 +400,7 @@ def write_table(change, points, profiles, tag, path):
 
     ## panel (ii): each window's mean relative SST and flux, and the count
     lines.append(
-        f"(ii) {FIG_SEASON} Niño 3 relative SST (K) and {SW_FLUX} anomaly (W m^-2), "
+        f"(ii) {FIG_SEASON} Niño 3 relative SST (K) and total {SW_FLUX} (W m^-2), "
         "window means:"
     )
     for year, (x, y) in points.items():
@@ -444,9 +443,9 @@ if __name__ == "__main__":
     alpha = src.ro_cases.get_cloud_alpha(tag)[list(PARTS)]
     change = alpha.sel(year=END_YEAR) - alpha.sel(year=MID_YEAR)
 
-    ## (ii) Niño 3 relative SST and shortwave anomaly, their seasonal means
+    ## (ii) Niño 3 relative SST and shortwave (totals), their seasonal means
     rsst = src.data.load_nino3_rsst(TROP_SST)
-    flux = src.data.load_F(SW_FLUX, region="3")
+    flux = src.data.load_F(SW_FLUX, region="3", total=True)
     points = get_scatter_data(rsst, flux)
 
     ## (iii)-(v) the equatorial profiles in the two windows, season means
