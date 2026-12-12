@@ -11,10 +11,11 @@
 ##
 ## Outputs, in SAVE_FP/outline/:
 ##     shared/: figures without RO settings (cesm2-meanstate, variance-changes)
-##     <case>/: ro-experiments, ro-seasonal, ro-other-terms, alpha-cloud and
-##         alpha-cloud-all (PDF and PNG), and tables of their numbers (.txt)
+##     <case>/: ro-experiments, ro-seasonal, ro-other-terms, alpha-cloud,
+##         alpha-cloud-all and sw-post2010 (PDF and PNG), and tables of their
+##         numbers (.txt)
 ##
-## Time: ~30 s for the shared figures and ~1.5 minutes per case, plus ~15 minutes
+## Time: ~30 s for the shared figures and ~3 minutes per case, plus ~15 minutes
 ## for a case whose fits and simulations aren't saved yet.
 
 ## stop at the first error (also for unset variables), so that the figures copied
@@ -23,7 +24,7 @@ set -euo pipefail
 
 ## the figure scripts: shared ones (in fig_scripts/), and per case (in outline_figs/)
 SHARED_FIGS=(cesm2-meanstate variance-changes)
-CASE_FIGS=(ro-experiments ro-seasonal ro-other-terms alpha-cloud)
+CASE_FIGS=(ro-experiments ro-seasonal ro-other-terms alpha-cloud sw-post2010)
 
 ## split the arguments into the option and the cases
 to_ch3=false
