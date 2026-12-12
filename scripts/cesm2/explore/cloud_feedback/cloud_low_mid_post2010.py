@@ -18,10 +18,10 @@ season of sw-post2010's panels (ii)-(v)), windows 2010 (1990-2029) and 2080
        ocean). This is the flux whose fit on T gives the cloud's part of alpha*
        in sw-post2010's panel (i). Both windows on one panel: points, binned
        means (joined), and each window's mean relative SST (dashed)
-    4. OND means of T_3 (x: the Niño 3 SST anomaly, ensemble mean removed, the
-       RO's T; K) against the Niño 3 cloud fraction (y: total, ensemble mean
-       included, so a change in the climatology shows as a shift; %). Both
-       windows on one panel, with binned means
+    4. OND means over Niño 3 of the relative SST (x: as column 3; K) against
+       the cloud fraction (y: total, ensemble mean included, so a change in the
+       climatology shows as a shift; %). Both windows on one panel, with binned
+       means and each window's mean relative SST (dashed)
 Points: one member's OND in one year of the window (100 members x 40 years).
 
 Outputs, in SAVE_FP/cloud_feedback/figs/: cloud_low_mid_post2010 (pdf/png), and
@@ -67,10 +67,9 @@ BETA_NAMES = dict(cldlow="beta_low", cldmed="beta_mid")
 ## Niño 3's longitudes (degrees east)
 NINO3_LONS = (210, 270)
 
-## bins (K) of the scatter plots' x: relative SST (column 3) and T_3 (column 4),
-## and the fewest points a bin needs for its mean to be drawn
+## bins (K) of the scatter plots' x (relative SST, columns 3-4), and the fewest
+## points a bin needs for its mean to be drawn
 RSST_BINS = np.arange(-6.25, 2.75, 0.5)
-T3_BINS = np.arange(-4.25, 4.75, 0.5)
 MIN_BIN_COUNT = 20
 
 ## output folder under SAVE_FP, as the other cloud feedback scripts
@@ -180,29 +179,32 @@ def get_rsst_cre_points(rsst, parts):
     return points
 
 
-def get_T3_cloud_points():
+def get_rsst_cloud_points(rsst):
     """
-    Column 4's points: SEASON means of T_3 and of each cloud's total fraction
-    over Niño 3, in each window.
+    Column 4's points: SEASON means of the relative SST and of each cloud's
+    total fraction over Niño 3, in each window.
+
+    Args:
+        - rsst (xr.DataArray): monthly Niño 3 relative SST (K), dims (member,
+          time) (src.data.load_nino3_rsst)
 
     Returns:
         - points (dict): (cloud, year) -> (x, y), 1-D arrays (K, %)
     """
 
-    ## T_3 (anomaly) and the clouds (total, %), dims (member, time)
-    T3 = src.data.load_nino_anom("sst")["T_3"]
+    ## the clouds (total, %), dims (member, time)
     clouds = xr.Dataset()
     for name in CLOUDS:
         clouds[name] = 100 * src.data.load_region_avg(name, region="3", total=True)
 
     ## the same months in both (the files can differ at the ends)
-    T3, clouds = xr.align(T3, clouds, join="inner")
+    rsst, clouds = xr.align(rsst, clouds, join="inner")
 
     ## each window's season means, flattened
     points = {}
     for year in YEARS:
-        T3_s = get_season_means(src.data.get_window(T3, year, src.ro.WINDOW_SIZE))
-        x = T3_s.transpose("member", "time").values.ravel()
+        window = src.data.get_window(rsst, year, src.ro.WINDOW_SIZE)
+        x = get_season_means(window).transpose("member", "time").values.ravel()
         for name in CLOUDS:
             window = src.data.get_window(clouds[name], year, src.ro.WINDOW_SIZE)
             y = get_season_means(window).transpose("member", "time").values.ravel()
@@ -319,7 +321,7 @@ def plot_figure(clim, profiles, points_cre, points_cloud):
         - profiles (xr.Dataset): season means from get_cloud_alpha_profile,
           dims (year, param, longitude)
         - points_cre (dict): from get_rsst_cre_points
-        - points_cloud (dict): from get_T3_cloud_points
+        - points_cloud (dict): from get_rsst_cloud_points
 
     Returns:
         - fig (matplotlib.figure.Figure): the figure
@@ -346,8 +348,8 @@ def plot_figure(clim, profiles, points_cre, points_cloud):
         axs[i, 2].axhline(0, c="gray", lw=0.5)
         axs[i, 2].set_ylabel(rf"$-k_\mathrm{{{label.lower()}}} C$ (W m$^{{-2}}$)")
 
-        ## 4. T_3 against the cloud fraction
-        plot_scatter(axs[i, 3], points_cloud, name, T3_BINS, mean_line=False)
+        ## 4. relative SST against the cloud fraction
+        plot_scatter(axs[i, 3], points_cloud, name, RSST_BINS, mean_line=True)
         axs[i, 3].set_ylabel(f"{label} cloud (%)", fontsize=10)
 
     ## column titles
@@ -365,7 +367,7 @@ def plot_figure(clim, profiles, points_cre, points_cloud):
         "Longitude (°E)",
         "Longitude (°E)",
         "Niño 3 relative SST (K)",
-        r"$T_3$ (K)",
+        "Niño 3 relative SST (K)",
     ]
     for ax, xlabel in zip(axs[-1], xlabels):
         ax.set_xlabel(xlabel, fontsize=10)
@@ -445,9 +447,10 @@ if __name__ == "__main__":
     profiles = src.ro_cases.get_cloud_alpha_profile(tag, YEARS)
     profiles = src.ro.get_month_mean(profiles, SEASON_MONTHS)
 
-    ## columns 3-4: the scatter plots' points
-    points_cre = get_rsst_cre_points(src.data.load_nino3_rsst(), load_cre_parts())
-    points_cloud = get_T3_cloud_points()
+    ## columns 3-4: the scatter plots' points, both against the relative SST
+    rsst = src.data.load_nino3_rsst()
+    points_cre = get_rsst_cre_points(rsst, load_cre_parts())
+    points_cloud = get_rsst_cloud_points(rsst)
 
     ## the figure
     ro_tools.plot.set_plot_style()
