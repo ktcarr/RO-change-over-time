@@ -12,12 +12,16 @@ season of sw-post2010's panels (ii)-(v)), windows 2010 (1990-2029) and 2080
        case's alpha (src.ro_cases.get_cloud_alpha_profile); same styles
     3. OND means over Niño 3 of the relative SST (x: Niño 3 SST minus the
        15°S-15°N mean, total; K) against the cloud's part of the shortwave
-       cloud effect (y: -k C, with C the cloud anomaly and k the shortwave
-       blocked per % of cloud, fitted over Niño 3 in each window and calendar
-       month by src.ro_cases.get_cloud_sensitivity; W m^-2, positive into the
-       ocean). This is the flux whose fit on T gives the cloud's part of alpha*
-       in sw-post2010's panel (i). Both windows on one panel: points, binned
-       means (joined), and each window's mean relative SST (dashed)
+       cloud effect (y: -k C, with C the total cloud fraction, ensemble mean
+       included, and k the shortwave blocked per % of cloud, fitted to the
+       anomalies over Niño 3 in each window and calendar month by
+       src.ro_cases.get_cloud_sensitivity; W m^-2, positive into the ocean, zero
+       for no cloud). With the total C, the two windows' curves differ only where
+       k or the cloud fraction's curve does; with anomalies, each window's would
+       average zero and the curves be offset by the change in the mean. The
+       slope is about that of the anomalies, whose fit on T gives the cloud's
+       part of alpha* in sw-post2010's panel (i). Both windows on one panel:
+       points, binned means (joined), and each window's mean relative SST (dashed)
     4. OND means over Niño 3 of the relative SST (x: as column 3; K) against
        the cloud fraction (y: total, ensemble mean included, so a change in the
        climatology shows as a shift; %). Both windows on one panel, with binned
@@ -135,22 +139,31 @@ def load_clim_profiles():
 def load_cre_parts():
     """
     Column 3's y: each cloud's part of the shortwave cloud effect over Niño 3,
-    -k C, in the RO's windows.
+    -k C with C the total cloud fraction, in the RO's windows.
 
     Returns:
         - parts (xr.Dataset): CLOUDS variables (W m^-2, positive into the
           ocean), dims (member, year, time), YEARS only
     """
 
-    ## cloud anomalies (%) and k (W m^-2 %^-1) over Niño 3, in every window
-    clouds, k = src.ro_cases.get_cloud_sensitivity()
+    ## k (W m^-2 %^-1) over Niño 3, by window and calendar month
+    _, k = src.ro_cases.get_cloud_sensitivity()
 
-    ## -k C with each sample's window and calendar month's k
+    ## one cloud at a time
     parts = xr.Dataset()
     for name in CLOUDS:
-        k_cloud = k.sel(predictor=name, drop=True)
-        part = -(clouds[name].groupby("time.month") * k_cloud)
-        parts[name] = part.drop_vars("month").sel(year=YEARS)
+
+        ## total cloud fraction (%), in the same windows as k
+        cloud = 100 * src.data.load_region_avg(name, region="3", total=True)
+        cloud = src.utils.get_windowed(
+            cloud, window_size=src.ro.WINDOW_SIZE, stride=src.ro.STRIDE
+        )
+        cloud = cloud.sel(year=YEARS)
+
+        ## -k C with each sample's window and calendar month's k
+        k_cloud = k.sel(predictor=name, year=YEARS).drop_vars("predictor")
+        part = -(cloud.groupby("time.month") * k_cloud)
+        parts[name] = part.drop_vars("month")
 
     return parts
 
@@ -386,7 +399,6 @@ def plot_figure(clim, profiles, points_cre, points_cloud):
 
         ## 3. relative SST against the cloud's part of the cloud effect
         plot_scatter(axs[i, 2], points_cre, name, RSST_BINS, mean_line=True)
-        axs[i, 2].axhline(0, c="gray", lw=0.5)
         axs[i, 2].set_ylabel(rf"$-k_\mathrm{{{label.lower()}}} C$ (W m$^{{-2}}$)")
 
         ## 4. relative SST against the cloud fraction
