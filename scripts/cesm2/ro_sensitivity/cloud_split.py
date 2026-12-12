@@ -20,6 +20,13 @@ R = R_o - alpha), with all its coefficients (T, T^2, T^3) or only the linear one
 nonlinear, and the variance is too in its growth rate. "lowmid" removes low and
 mid cloud's changes together, to see how far their effects do.
 
+In which months does each cloud's change matter? Further experiments remove the
+change of all shortwave, low cloud or mid cloud (all coefficients) in one running
+3-month window only, as outline_figs/ro-seasonal.py does for the net heat flux
+feedback. The windows overlap (each month is in three), so their effects don't
+add up to the all-months one; and with one seasonal harmonic, removing a change
+in 3 months gives a stepwise seasonal cycle that the fit never produced.
+
 Statistics of DJF Niño 3 SST (T): the variance about the window's median (K^2),
 its warm and cold contributions (the warmest and coldest quarters of DJFs; the
 middle half makes up the rest of it), and the skewness.
@@ -31,7 +38,8 @@ in the same folder, SAVE_FP/ro_sensitivity/<case>_late2010/ (on scratch).
 Outputs, in SAVE_FP/ro_sensitivity/: cloud_split (pdf/png): effects on the
 variance and the skewness, bars (all coefficients, and the linear one);
 cloud_split.txt: those numbers, the warm and cold contributions, and each part's
-change in the linear coefficient.
+change in the coefficients. cloud_split_season (pdf/png/txt): the change in
+alpha_1 by calendar month, and the 3-month windows' effects on the variance.
 
 Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set); a few
 minutes:
@@ -39,6 +47,7 @@ minutes:
 """
 
 import argparse
+import calendar
 import os
 
 import matplotlib.pyplot as plt
@@ -67,6 +76,9 @@ PARTS = dict(
 
 ## the figure's statistics, with their labels (K^2, and no unit)
 PANELS = dict(total="Variance of DJF $T$ (K$^2$)", skew="Skewness of DJF $T$")
+
+## the parts with experiments by season (removing one 3-month window's change)
+SEASON_PARTS = ["fsns", "low", "mid"]
 
 ## the season of the table's coefficients (as outline_figs/sw-post2010.py)
 SEASON = "OND"
@@ -190,6 +202,190 @@ def get_effects(tag, T_scale):
             )
 
     return effects
+
+
+def get_running_sets():
+    """
+    The running 3-month windows, ordered by their middle month (as
+    outline_figs/ro-seasonal.py).
+
+    Returns:
+        - sets (dict): name (e.g. "DJF") -> calendar months (list of int); the
+          k-th (from 0) is centered on calendar month k + 1
+    """
+
+    ## the 3-month sets, by middle month
+    by_middle = dict()
+    for name, months in src.ro_cases.MONTH_SETS.items():
+        if len(months) == 3:
+            by_middle[months[1]] = name
+        else:
+            pass
+
+    ## January (DJF) to December (NDJ)
+    sets = dict()
+    for month in sorted(by_middle):
+        name = by_middle[month]
+        sets[name] = src.ro_cases.MONTH_SETS[name]
+
+    return sets
+
+
+def get_season_effects(tag, parts, T_scale):
+    """
+    The effect in END_YEAR of each SEASON_PARTS part's change since START_YEAR
+    in one running 3-month window. Simulates those not saved yet (END_YEAR only).
+
+    Args:
+        - tag (str): the RO case
+        - parts (dict): from get_parts
+        - T_scale (float): standard deviation of T (K)
+
+    Returns:
+        - effects (xr.DataArray): effect on the variance of DJF T (K^2), dims
+          (part, month), month the window's middle calendar month
+        - se (xr.DataArray): its standard error, same dims
+    """
+
+    ## the case's fits in the period's windows
+    case_dir = src.ro_cases.get_case_dir(tag)
+    fits = xr.open_dataset(f"{case_dir}/fits.nc").load()
+    fits = fits.sel(year=slice(START_YEAR, END_YEAR))
+
+    ## the experiments: one part's change (its part of R is -alpha) kept in a
+    ## window's months only, then removed
+    fits_fixed = dict()
+    for name in SEASON_PARTS:
+        for set_name, months in get_running_sets().items():
+            part_months = src.ro.restrict_part_to_months(
+                -parts[name], months, ref_year=START_YEAR
+            )
+
+            ## without that change
+            fixed = src.ro.remove_change_in_R(fits, part_months, ref_year=START_YEAR)
+
+            ## only the window whose effect is read
+            fits_fixed[f"alpha_{name}_{set_name}"] = fixed.sel(year=[END_YEAR])
+
+    ## simulate those not saved yet, in the folder of the other experiments
+    out_dir = src.ro_cases.make_case_dir(f"{tag}_late{START_YEAR}")
+    src.ro_cases.simulate_missing(tag, fits_fixed, out_dir)
+
+    ## control minus experiment, paired by copy
+    sims_ctrl = xr.open_dataset(f"{case_dir}/sims_ctrl.nc").sel(year=[END_YEAR])
+
+    ## one value per part and window
+    effects = np.zeros((len(SEASON_PARTS), 12))
+    ses = np.zeros_like(effects)
+    for i, name in enumerate(SEASON_PARTS):
+        for k, set_name in enumerate(get_running_sets()):
+            sims = xr.open_dataset(f"{out_dir}/sims_alpha_{name}_{set_name}.nc")
+            effect, se = src.ro.get_effect_and_se(sims_ctrl, sims, T_scale)
+
+            ## the variance's, in the only year
+            effects[i, k] = float(effect["total"].squeeze())
+            ses[i, k] = float(se["total"].squeeze())
+
+    ## labelled
+    coords = dict(part=SEASON_PARTS, month=np.arange(1, 13))
+    effects = xr.DataArray(effects, coords=coords, dims=["part", "month"])
+    ses = xr.DataArray(ses, coords=coords, dims=["part", "month"])
+
+    return effects, ses
+
+
+def plot_season_figure(parts, effects):
+    """
+    By calendar month: each part's change in alpha_1 (left), and the effect of
+    its change in the 3-month window around the month (right).
+
+    Args:
+        - parts (dict): from get_parts
+        - effects (xr.DataArray): from get_season_effects
+
+    Returns:
+        - fig (matplotlib.figure.Figure): the figure
+    """
+
+    ## two panels, calendar months on x
+    fig, axs = plt.subplots(1, 2, figsize=(6.5, 2.6), layout="constrained")
+    month = np.arange(1, 13)
+
+    ## one line per part
+    for name in SEASON_PARTS:
+        label, color = PARTS[name]
+        style = dict(c=color, marker="o", ms=2.5, lw=1.5)
+
+        ## the linear coefficient's change (per kelvin as it is: T_scale^0)
+        alpha_1 = parts[name].sel(param="T1")
+        change = alpha_1.sel(year=END_YEAR) - alpha_1.sel(year=START_YEAR)
+        axs[0].plot(month, change, label=label.replace("\n", " "), **style)
+
+        ## the windows' effects, at their middle months
+        axs[1].plot(month, effects.sel(part=name), **style)
+
+    ## zero lines, and every third month by name
+    for ax in axs:
+        ax.axhline(0, c="k", lw=0.5)
+
+        ## the names
+        ax.set_xticks(month[::3])
+        ax.set_xticklabels([calendar.month_abbr[m] for m in month[::3]])
+        ax.tick_params(labelsize=8)
+
+    ## titles and labels
+    axs[0].set_title(r"Change in $\alpha_1$ (yr$^{-1}$)", fontsize=10)
+    axs[1].set_title(r"Effect on DJF variance (K$^2$)", fontsize=10)
+
+    ## what the x axes are
+    axs[0].set_xlabel("Calendar month", fontsize=9)
+    axs[1].set_xlabel("Middle of 3-month window", fontsize=9)
+
+    ## one legend
+    axs[0].legend(fontsize=8, frameon=False, handlelength=1.2)
+
+    return fig
+
+
+def write_season_table(effects, ses, tag, path):
+    """
+    Write the seasonal effects and their standard errors to a text file, and
+    print them.
+
+    Args:
+        - effects, ses (xr.DataArray): from get_season_effects
+        - tag (str): the RO case
+        - path (str): output file
+
+    Returns:
+        - None
+    """
+
+    ## header
+    lines = [
+        f"RO case {tag}: effect on the variance of DJF T in {END_YEAR} (K^2) of "
+        f"each part's change since {START_YEAR}",
+        "in one 3-month window (control minus experiment, mean ± standard error "
+        "over copies). The windows overlap.",
+        f"{'window':<8}" + "".join(f"{name:>16}" for name in SEASON_PARTS),
+    ]
+
+    ## one row per window
+    for k, set_name in enumerate(get_running_sets()):
+        row = f"{set_name:<8}"
+        for name in SEASON_PARTS:
+            value = float(effects.sel(part=name, month=k + 1))
+            error = float(ses.sel(part=name, month=k + 1))
+            row += f"{value:>9.3f} ±{error:.3f}"
+        lines.append(row)
+
+    ## write, and echo
+    text = "\n".join(lines) + "\n"
+    with open(path, "w") as f:
+        f.write(text)
+    print(text)
+
+    return None
 
 
 def plot_figure(effects):
@@ -349,3 +545,11 @@ if __name__ == "__main__":
     ## its numbers
     out_dir = f"{os.environ['SAVE_FP']}/ro_sensitivity"
     write_table(parts, effects, tag, T_scale, f"{out_dir}/cloud_split.txt")
+
+    ## the experiments by season: figure and numbers
+    season_effects, season_ses = get_season_effects(tag, parts, T_scale)
+    fig = plot_season_figure(parts, season_effects)
+    src.plot.save_fig(fig, "cloud_split_season", subdir="ro_sensitivity", png=True)
+    write_season_table(
+        season_effects, season_ses, tag, f"{out_dir}/cloud_split_season.txt"
+    )
