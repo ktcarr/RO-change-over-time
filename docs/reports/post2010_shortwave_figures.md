@@ -1,0 +1,96 @@
+# Shortwave cloud feedback after 2010: figures for Figure A (#24)
+
+*Figures to choose from for the post-2010 variance section of the Dec 2026 outline. The images
+are in `results/` (gitignored, so they show only in a local preview). RO case `ac1_alphaTc`.*
+
+**Definitions, used throughout**
+
+- **Windows**: 2010 = 1990–2029, 2080 = 2060–2099 (100 members × 40 years each).
+  **OND** = October–December. **Niño 3** = 5°S–5°N, 210–270°E.
+- **α₁\***: linear coefficient of the shortwave cloud feedback on the Niño 3 SST anomaly T₃
+  (yr⁻¹), fitted with T₃² and T₃³ terms and a constant. Positive damps T₃, negative amplifies it.
+- **RSST**: relative SST, Niño 3 SST minus the 15°S–15°N mean (K). Its OND mean warms from
+  −2.61 K (2010) to −1.75 K (2080).
+- **C**: low or mid cloud fraction (%). **k**: surface shortwave blocked per % of cloud
+  (W m⁻² per %), from a regression on low, mid and high cloud. −kC is the cloud's part of the
+  shortwave cloud effect. High cloud shared with mid cloud counts as mid.
+- **β₁**: linear response of cloud fraction to T₃ (% per K), same fit as α₁\*.
+
+**Summary**
+
+- α₁\* rises by 0.98 yr⁻¹ in OND from 2010 to 2080: mid cloud responds more strongly to T₃ (more
+  damping, +0.62) and low cloud more weakly (less amplification, +0.39).
+- Cloud fraction against RSST follows similar curves in the two windows. Warmer RSST moves the
+  climate along them, onto a steeper part for mid cloud and a flatter part for low cloud.
+- This sliding gives about 70% of the change in α₁\*: nearly all of low cloud's part, about half
+  of mid cloud's. The rest of mid cloud's is a steeper curve and a larger k.
+
+## 1. Current Figure A
+
+![Current Figure A](../../results/outline/ac1_alphaTc/sw-post2010.png)
+
+*(i) Change in α₁\* from 2010 to 2080 by calendar month, total and low and mid cloud parts; OND
+shaded. (ii) OND Niño 3 RSST against the net surface shortwave anomaly; one point per member and
+year, dots are binned means, the vertical dashed line is the window's mean RSST, and 2010's curve
+is repeated on the 2080 panel (green). (iii)–(v) α₁\* and its low and mid cloud parts along the
+equator (5°S–5°N) in OND; vertical lines are Niño 3's edges.*
+
+The (ii) panels use anomalies, which average zero in each window, so part of the vertical offset
+between their curves is not a real change. Figure 2's right two columns avoid this.
+
+Script: `scripts/cesm2/outline_figs/sw-post2010.py`
+
+## 2. Low and mid cloud: along the equator, and against relative SST
+
+![Low and mid cloud](../../results/cloud_feedback/figs/cloud_low_mid_post2010.png)
+
+*Low cloud (top) and mid cloud (bottom), OND. Columns: climatology along the equator (5°S–5°N);
+β₁ along the equator; −kC over Niño 3 against RSST, with C the total cloud fraction; C over Niño 3
+against RSST. Dots are binned means; vertical dashed lines are each window's mean RSST.*
+
+Slope of the fourth column's curves (% per K of RSST; cubic fits):
+
+| Cloud | 2010 curve at 2010 mean | 2010 curve at 2080 mean | 2080 curve at 2080 mean | Share of the change from sliding |
+|---|---|---|---|---|
+| Low | −9.6 | −7.6 | −7.5 | 95% |
+| Mid | 2.1 | 3.7 | 4.7 | 62% |
+
+Script: `scripts/cesm2/explore/cloud_feedback/cloud_low_mid_post2010.py`
+
+## 3. Low and mid cloud by latitude
+
+![Meridional profiles](../../results/cloud_feedback/figs/cloud_low_mid_meridional.png)
+
+*As Figure 2's first two columns, but averaged over 150°W–90°W at each latitude; vertical lines are
+5°S and 5°N.*
+
+Mid cloud's changes are in the northern half of Niño 3: the convective band spreads toward the
+equator, while its peak near 9°N barely changes.
+
+Script: `scripts/cesm2/explore/cloud_feedback/cloud_low_mid_meridional.py`
+
+## 4. α₁ with k, the curve and the RSST distribution held at 2010
+
+![alpha_1 with parts held fixed](../../results/cloud_feedback/figs/alpha_mean_shift.png)
+
+*α₁\* parts from low (top) and mid (bottom) cloud in every 40-year window, OND and Jun–Dec. Black:
+actual. Blue: 2010's k. Orange: also 2010's curve of C against RSST. Red dotted: also 2010's RSST
+distribution, with only its mean changing.*
+
+Where the orange and red lines follow the black one, sliding along the 2010 curve explains the
+change: closely for low cloud after 2010, about half for mid cloud.
+
+Script: `scripts/cesm2/explore/cloud_feedback/alpha_mean_shift.py`
+
+## 5. The same split, including the total shortwave feedback
+
+![Split of the alpha_1 change](../../results/cloud_feedback/figs/alpha_curve_shift.png)
+
+*Rows: total α₁\*, low cloud's part, mid cloud's part. Left: by calendar month, the actual fits,
+fits to each window's own curve, and to 2010's curve at 2080's RSST (dotted). Right: the 2010 to
+2080 change split into the mean moving along 2010's curve, the curve's change (here of shortwave,
+−kC, against RSST, so k's change is included), and scatter about the curve.*
+
+In OND, sliding gives 0.70 of the total's 0.98 yr⁻¹.
+
+Script: `scripts/cesm2/explore/cloud_feedback/alpha_curve_shift.py`
