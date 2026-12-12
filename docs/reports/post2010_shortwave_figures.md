@@ -66,8 +66,21 @@ T³); outlined: the T term (α₁) only. Rest: all shortwave minus low and mid c
   damping (not tested on its own).
 - The shortwave's skewness effect (−0.12) is all mid cloud's, mostly from its T² and T³ terms.
 
+**By season**
+
+![RO experiments by cloud and season](../../results/ro_sensitivity/cloud_split_season.png)
+
+*Left: change in α₁ from 2010 to 2080 by calendar month. Right: effect on the 2080 DJF variance of each
+part's change (all terms) in one 3-month window only, plotted at its middle month. The windows overlap,
+so the effects don't add up to the all-months ones above.*
+
+- **Both clouds' changes matter most in OND** (low −0.29 K², mid −0.49, all shortwave −0.86), the season
+  of Figure A's panels (ii)–(v). Mid cloud's α₁ rises most in January–February, but changes before the
+  DJF peak affect its variance more.
+- Mid cloud's effect is larger than low cloud's in every window.
+
 Script: `scripts/cesm2/ro_sensitivity/cloud_split.py`; numbers in
-`results/ro_sensitivity/cloud_split.txt`
+`results/ro_sensitivity/cloud_split.txt` and `cloud_split_season.txt`
 
 ## S2. Low and mid cloud: along the equator, and against relative SST
 
