@@ -21,12 +21,17 @@ season of sw-post2010's panels (ii)-(v)), windows 2010 (1990-2029) and 2080
     4. OND means over Niño 3 of the relative SST (x: as column 3; K) against
        the cloud fraction (y: total, ensemble mean included, so a change in the
        climatology shows as a shift; %). Both windows on one panel, with binned
-       means and each window's mean relative SST (dashed)
+       means and each window's mean relative SST (dashed). Black lines: the
+       curves' local slopes (tangents; % K^-1, printed in the panel), each a
+       linear fit to the points within 0.75 K of a window's mean relative SST.
+       Solid, each window's curve at its own mean; dotted, 2010's curve at
+       2080's mean. Solid to dotted is the mean sliding along 2010's curve,
+       dotted to solid the curve's own change
 Points: one member's OND in one year of the window (100 members x 40 years).
 
 Outputs, in SAVE_FP/cloud_feedback/figs/: cloud_low_mid_post2010 (pdf/png), and
-cloud_low_mid_post2010.txt (the Niño 3 means of columns 1-2 and the windows'
-means of columns 3-4).
+cloud_low_mid_post2010.txt (the Niño 3 means of columns 1-2, the windows' means
+of columns 3-4, and column 4's local slopes).
 
 Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set); ~3 minutes:
     python explore/cloud_feedback/cloud_low_mid_post2010.py [--case ac1_alphaTc]
@@ -71,6 +76,18 @@ NINO3_LONS = (210, 270)
 ## points a bin needs for its mean to be drawn
 RSST_BINS = np.arange(-6.25, 2.75, 0.5)
 MIN_BIN_COUNT = 20
+
+## column 4's tangents: the points fitted, within this distance (K) of a mean,
+## and how far each line is drawn on either side of it (K)
+TANGENT_HALF_WIDTH = 0.75
+TANGENT_HALF_LENGTH = 1.5
+
+## the tangents drawn: (curve's window, window whose mean it is taken at) -> style
+TANGENTS = {
+    (MID_YEAR, MID_YEAR): "-",
+    (MID_YEAR, END_YEAR): ":",
+    (END_YEAR, END_YEAR): "-",
+}
 
 ## output folder under SAVE_FP, as the other cloud feedback scripts
 SUBDIR = "cloud_feedback/figs"
@@ -213,6 +230,81 @@ def get_rsst_cloud_points(rsst):
     return points
 
 
+def get_tangent(points, name, curve_year, mean_year):
+    """
+    The local slope of one window's curve of y against x, at a window's mean x:
+    a linear fit to the points within TANGENT_HALF_WIDTH of it.
+
+    Args:
+        - points (dict): (cloud, year) -> (x, y)
+        - name (str): the cloud
+        - curve_year (int): the window whose points are fitted
+        - mean_year (int): the window whose mean x it is taken at
+
+    Returns:
+        - slope (float): y's units per unit of x
+        - x0 (float): mean_year's mean x
+        - y0 (float): the fitted line's value at x0
+    """
+
+    ## where the slope is taken
+    x0 = float(np.nanmean(points[(name, mean_year)][0]))
+
+    ## the curve's points near it (missing values compare as False)
+    x, y = points[(name, curve_year)]
+    is_near = (np.abs(x - x0) < TANGENT_HALF_WIDTH) & np.isfinite(y)
+
+    ## fitted with x measured from x0, so that the intercept is the value there
+    slope, y0 = np.polyfit(x[is_near] - x0, y[is_near], 1)
+
+    return float(slope), x0, float(y0)
+
+
+def plot_tangents(ax, points, name):
+    """
+    The TANGENTS on one of column 4's panels, with their slopes printed.
+
+    Args:
+        - ax (matplotlib.axes.Axes): axis with plot_scatter's points
+        - points (dict): (cloud, year) -> (x, y)
+        - name (str): the cloud
+
+    Returns:
+        - None
+    """
+
+    ## half the line's extent, around the mean
+    dx = np.array([-TANGENT_HALF_LENGTH, TANGENT_HALF_LENGTH])
+
+    ## one line per tangent, above the points and binned means
+    handles = []
+    for (curve_year, mean_year), ls in TANGENTS.items():
+        slope, x0, y0 = get_tangent(points, name, curve_year, mean_year)
+        ax.plot(x0 + dx, y0 + slope * dx, c="k", ls=ls, lw=1.5, zorder=5)
+
+        ## its slope, in the curve's color, for the panel's text
+        text = f"{curve_year} at {mean_year} mean: {slope:.1f}"
+        handles.append((text, YEAR_COLORS[curve_year]))
+
+    ## the corner the curve leaves empty: low cloud falls with x, mid cloud rises
+    if name == "cldlow":
+        x_text, ha = 0.98, "right"
+    else:
+        x_text, ha = 0.02, "left"
+
+    ## white behind the text, which the windows' mean lines would cross
+    box = dict(fc="white", ec="none", pad=0.8)
+
+    ## the slopes, one line of text each, under a heading
+    handles.insert(0, (r"Slope (% K$^{-1}$)", "k"))
+    for i, (text, color) in enumerate(handles):
+        y_text = 0.98 - 0.08 * i
+        kwargs = dict(transform=ax.transAxes, ha=ha, va="top", fontsize=7.5)
+        ax.text(x_text, y_text, text, color=color, bbox=box, zorder=6, **kwargs)
+
+    return None
+
+
 def set_profile_axis(ax):
     """
     Zero, Niño 3's edges and longitude ticks of a profile panel.
@@ -350,6 +442,7 @@ def plot_figure(clim, profiles, points_cre, points_cloud):
 
         ## 4. relative SST against the cloud fraction
         plot_scatter(axs[i, 3], points_cloud, name, RSST_BINS, mean_line=True)
+        plot_tangents(axs[i, 3], points_cloud, name)
         axs[i, 3].set_ylabel(f"{label} cloud (%)", fontsize=10)
 
     ## column titles
@@ -386,8 +479,8 @@ def plot_figure(clim, profiles, points_cre, points_cloud):
 
 def write_table(clim, profiles, points_cre, points_cloud, tag, path):
     """
-    Write the Niño 3 means of columns 1-2 and the windows' means of columns 3-4
-    to a text file, and print them.
+    Write the Niño 3 means of columns 1-2, the windows' means of columns 3-4 and
+    column 4's local slopes to a text file, and print them.
 
     Args:
         - clim, profiles, points_cre, points_cloud: as for plot_figure
@@ -423,6 +516,20 @@ def write_table(clim, profiles, points_cre, points_cloud, tag, path):
                 f"  rsst {np.nanmean(x_cre):6.2f}  -kC {np.nanmean(y_cre):6.2f}"
                 f"  cloud {np.nanmean(y_cloud):6.2f}"
             )
+
+    ## column 4's local slopes: every curve at every window's mean
+    lines.append(
+        "Local slope of the cloud fraction against the relative SST (% K^-1), "
+        f"points within {TANGENT_HALF_WIDTH} K of the mean:"
+    )
+    for name in CLOUDS:
+        for curve_year in YEARS:
+            for mean_year in YEARS:
+                slope, x0, _ = get_tangent(points_cloud, name, curve_year, mean_year)
+                lines.append(
+                    f"{name:8s}{curve_year} curve at {mean_year} mean "
+                    f"({x0:5.2f} K)  {slope:6.2f}"
+                )
 
     ## write, and echo
     text = "\n".join(lines) + "\n"
