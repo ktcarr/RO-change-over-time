@@ -21,17 +21,20 @@ season of sw-post2010's panels (ii)-(v)), windows 2010 (1990-2029) and 2080
     4. OND means over Niño 3 of the relative SST (x: as column 3; K) against
        the cloud fraction (y: total, ensemble mean included, so a change in the
        climatology shows as a shift; %). Both windows on one panel, with binned
-       means and each window's mean relative SST (dashed). Black lines: the
-       curves' local slopes (tangents; % K^-1, printed in the panel), each a
-       linear fit to the points within 0.75 K of a window's mean relative SST.
-       Solid, each window's curve at its own mean; dotted, 2010's curve at
-       2080's mean. Solid to dotted is the mean sliding along 2010's curve,
-       dotted to solid the curve's own change
+       means and each window's mean relative SST (dashed)
 Points: one member's OND in one year of the window (100 members x 40 years).
 
 Outputs, in SAVE_FP/cloud_feedback/figs/: cloud_low_mid_post2010 (pdf/png), and
 cloud_low_mid_post2010.txt (the Niño 3 means of columns 1-2, the windows' means
-of columns 3-4, and column 4's local slopes).
+of columns 3-4, and the slopes of column 4's curves at the windows' means).
+
+The slopes (table only): how much of the change in the cloud's sensitivity to
+relative SST is the mean sliding along 2010's curve, and how much the curve's own
+change? Each window's points in column 4 are fitted with a polynomial (constant
+included; cubic as the RO's T, T^2, T^3, other degrees as a check), and its
+derivative taken at a window's mean relative SST:
+    sliding share = [2010's curve at 2080's mean - 2010's at 2010's mean]
+                  / [2080's curve at 2080's mean - 2010's at 2010's mean]
 
 Usage (from scripts/cesm2, with DATA_FP, SAVE_FP and CACHE_FP set); ~3 minutes:
     python explore/cloud_feedback/cloud_low_mid_post2010.py [--case ac1_alphaTc]
@@ -77,17 +80,8 @@ NINO3_LONS = (210, 270)
 RSST_BINS = np.arange(-6.25, 2.75, 0.5)
 MIN_BIN_COUNT = 20
 
-## column 4's tangents: the points fitted, within this distance (K) of a mean,
-## and how far each line is drawn on either side of it (K)
-TANGENT_HALF_WIDTH = 0.75
-TANGENT_HALF_LENGTH = 1.5
-
-## the tangents drawn: (curve's window, window whose mean it is taken at) -> style
-TANGENTS = {
-    (MID_YEAR, MID_YEAR): "-",
-    (MID_YEAR, END_YEAR): ":",
-    (END_YEAR, END_YEAR): "-",
-}
+## degrees of the polynomials fitted to column 4's points (table only)
+POLY_DEGREES = [2, 3, 4, 5]
 
 ## output folder under SAVE_FP, as the other cloud feedback scripts
 SUBDIR = "cloud_feedback/figs"
@@ -230,79 +224,34 @@ def get_rsst_cloud_points(rsst):
     return points
 
 
-def get_tangent(points, name, curve_year, mean_year):
+def get_poly_slope(points, name, curve_year, mean_year, degree):
     """
-    The local slope of one window's curve of y against x, at a window's mean x:
-    a linear fit to the points within TANGENT_HALF_WIDTH of it.
+    The slope of one window's curve of y against x, at a window's mean x: the
+    derivative of a polynomial (with a constant) fitted to all its points.
 
     Args:
         - points (dict): (cloud, year) -> (x, y)
         - name (str): the cloud
         - curve_year (int): the window whose points are fitted
-        - mean_year (int): the window whose mean x it is taken at
+        - mean_year (int): the window whose mean x the slope is taken at
+        - degree (int): the polynomial's degree
 
     Returns:
         - slope (float): y's units per unit of x
-        - x0 (float): mean_year's mean x
-        - y0 (float): the fitted line's value at x0
     """
 
     ## where the slope is taken
-    x0 = float(np.nanmean(points[(name, mean_year)][0]))
+    x0 = np.nanmean(points[(name, mean_year)][0])
 
-    ## the curve's points near it (missing values compare as False)
+    ## the curve's points, without missing values
     x, y = points[(name, curve_year)]
-    is_near = (np.abs(x - x0) < TANGENT_HALF_WIDTH) & np.isfinite(y)
+    is_valid = np.isfinite(x) & np.isfinite(y)
 
-    ## fitted with x measured from x0, so that the intercept is the value there
-    slope, y0 = np.polyfit(x[is_near] - x0, y[is_near], 1)
+    ## the fit (polyfit includes the constant), and its derivative there
+    coefs = np.polyfit(x[is_valid], y[is_valid], degree)
+    slope = np.polyval(np.polyder(coefs), x0)
 
-    return float(slope), x0, float(y0)
-
-
-def plot_tangents(ax, points, name):
-    """
-    The TANGENTS on one of column 4's panels, with their slopes printed.
-
-    Args:
-        - ax (matplotlib.axes.Axes): axis with plot_scatter's points
-        - points (dict): (cloud, year) -> (x, y)
-        - name (str): the cloud
-
-    Returns:
-        - None
-    """
-
-    ## half the line's extent, around the mean
-    dx = np.array([-TANGENT_HALF_LENGTH, TANGENT_HALF_LENGTH])
-
-    ## one line per tangent, above the points and binned means
-    handles = []
-    for (curve_year, mean_year), ls in TANGENTS.items():
-        slope, x0, y0 = get_tangent(points, name, curve_year, mean_year)
-        ax.plot(x0 + dx, y0 + slope * dx, c="k", ls=ls, lw=1.5, zorder=5)
-
-        ## its slope, in the curve's color, for the panel's text
-        text = f"{curve_year} at {mean_year} mean: {slope:.1f}"
-        handles.append((text, YEAR_COLORS[curve_year]))
-
-    ## the corner the curve leaves empty: low cloud falls with x, mid cloud rises
-    if name == "cldlow":
-        x_text, ha = 0.98, "right"
-    else:
-        x_text, ha = 0.02, "left"
-
-    ## white behind the text, which the windows' mean lines would cross
-    box = dict(fc="white", ec="none", pad=0.8)
-
-    ## the slopes, one line of text each, under a heading
-    handles.insert(0, (r"Slope (% K$^{-1}$)", "k"))
-    for i, (text, color) in enumerate(handles):
-        y_text = 0.98 - 0.08 * i
-        kwargs = dict(transform=ax.transAxes, ha=ha, va="top", fontsize=7.5)
-        ax.text(x_text, y_text, text, color=color, bbox=box, zorder=6, **kwargs)
-
-    return None
+    return float(slope)
 
 
 def set_profile_axis(ax):
@@ -442,7 +391,6 @@ def plot_figure(clim, profiles, points_cre, points_cloud):
 
         ## 4. relative SST against the cloud fraction
         plot_scatter(axs[i, 3], points_cloud, name, RSST_BINS, mean_line=True)
-        plot_tangents(axs[i, 3], points_cloud, name)
         axs[i, 3].set_ylabel(f"{label} cloud (%)", fontsize=10)
 
     ## column titles
@@ -480,7 +428,7 @@ def plot_figure(clim, profiles, points_cre, points_cloud):
 def write_table(clim, profiles, points_cre, points_cloud, tag, path):
     """
     Write the Niño 3 means of columns 1-2, the windows' means of columns 3-4 and
-    column 4's local slopes to a text file, and print them.
+    the slopes of column 4's curves to a text file, and print them.
 
     Args:
         - clim, profiles, points_cre, points_cloud: as for plot_figure
@@ -517,19 +465,27 @@ def write_table(clim, profiles, points_cre, points_cloud, tag, path):
                 f"  cloud {np.nanmean(y_cloud):6.2f}"
             )
 
-    ## column 4's local slopes: every curve at every window's mean
+    ## the slopes of column 4's curves, and the share due to the mean's change
     lines.append(
-        "Local slope of the cloud fraction against the relative SST (% K^-1), "
-        f"points within {TANGENT_HALF_WIDTH} K of the mean:"
+        "Slope of the cloud fraction against the relative SST (% K^-1): "
+        "polynomial fits (with a constant), curve@mean;"
     )
+    lines.append(f"share: sliding along {MID_YEAR}'s curve / total change.")
     for name in CLOUDS:
-        for curve_year in YEARS:
-            for mean_year in YEARS:
-                slope, x0, _ = get_tangent(points_cloud, name, curve_year, mean_year)
-                lines.append(
-                    f"{name:8s}{curve_year} curve at {mean_year} mean "
-                    f"({x0:5.2f} K)  {slope:6.2f}"
-                )
+        for degree in POLY_DEGREES:
+
+            ## 2010's curve at its own mean, then at 2080's; 2080's at its own
+            start = get_poly_slope(points_cloud, name, MID_YEAR, MID_YEAR, degree)
+            slid = get_poly_slope(points_cloud, name, MID_YEAR, END_YEAR, degree)
+            end = get_poly_slope(points_cloud, name, END_YEAR, END_YEAR, degree)
+
+            ## one line per fit
+            share = (slid - start) / (end - start)
+            lines.append(
+                f"{name:8s}degree {degree}  {MID_YEAR}@{MID_YEAR} {start:6.2f}"
+                f"  {MID_YEAR}@{END_YEAR} {slid:6.2f}"
+                f"  {END_YEAR}@{END_YEAR} {end:6.2f}  share {share:5.2f}"
+            )
 
     ## write, and echo
     text = "\n".join(lines) + "\n"
