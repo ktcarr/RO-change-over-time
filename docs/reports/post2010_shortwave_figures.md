@@ -33,13 +33,18 @@ in `results/` (gitignored, so they show only in a local preview). RO case `ac1_a
 ![Current Figure A](../../results/outline/ac1_alphaTc/sw-post2010.png)
 
 *(i) Change in α₁\* from 2010 to 2080 by calendar month, total and low and mid cloud parts; OND
-shaded. (ii) OND Niño 3 RSST against the net surface shortwave (total); one point per member and
+shaded. (ii) OND Niño 3 RSST against the shortwave cloud effect (all-sky minus clear-sky net surface shortwave, total); one point per member and
 year, dots are binned means, the vertical dashed line is the window's mean RSST, and 2010's curve
 is repeated on the 2080 panel (green). (iii)–(v) α₁\* and its low and mid cloud parts along the
 equator (5°S–5°N) in OND; vertical lines are Niño 3's edges.*
 
-The 2080 curve in (ii) is close to 2010's on the cold side (about 3 W m⁻² lower) and further below
-it on the warm side (8–10 W m⁻²), where mid cloud grows fastest. The mean shortwave hardly changes (236 W m⁻² in both windows).
+The two curves in (ii) nearly overlap: 2080 is 1–2 W m⁻² higher on the cold side and 3–5 lower on the
+warm side. The mean cloud effect weakens from −52.3 to −46.5 W m⁻²: sliding to warmer RSST along
+2010's curve gives +7.1, and the curve's own change −1.2.
+
+The all-sky net shortwave doesn't change in the mean (236 W m⁻² in both windows), because the clear-sky
+flux drops by about 6 W m⁻², by nearly the same amount at every RSST. Panel (ii) leaves this out: it
+would lower the 2080 curve without changing its slope, which is what sets the feedback.
 
 Script: `scripts/cesm2/outline_figs/sw-post2010.py`
 
