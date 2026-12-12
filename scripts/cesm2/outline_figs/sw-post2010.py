@@ -102,29 +102,6 @@ YEAR_STYLES = {MID_YEAR: "-", END_YEAR: "--"}
 YEAR_COLORS = {MID_YEAR: "C2", END_YEAR: "C3"}
 
 
-def load_nino3_rsst():
-    """
-    Monthly Niño 3 relative SST: Niño 3 SST minus the tropical-mean SST, both
-    totals (ensemble mean included).
-
-    Returns:
-        - rsst (xr.DataArray): K, dims (member, time), 1850-2100
-    """
-
-    ## Niño 3 SST (total), to December 2100 as the other data
-    fp = os.path.join(os.environ["DATA_FP"], "cesm", "Th.nc")
-    T3 = xr.open_dataset(fp)["T_3"].sel(time=slice(None, "2100-12"))
-
-    ## the 15°S-15°N mean SST (all longitudes, ocean only)
-    fp = os.path.join(os.environ["DATA_FP"], "cesm", "trop_sst.nc")
-    trop = xr.open_dataset(fp)[TROP_SST]
-
-    ## relative SST
-    rsst = T3 - trop
-
-    return rsst
-
-
 def get_window_season(x, year):
     """
     FIG_SEASON means in one window, flattened over members and years.
@@ -153,7 +130,7 @@ def get_scatter_data(rsst, flux):
     Panel (ii)'s points: FIG_SEASON relative SST and shortwave flux in each window.
 
     Args:
-        - rsst (xr.DataArray): from load_nino3_rsst, dims (member, time)
+        - rsst (xr.DataArray): from src.data.load_nino3_rsst, dims (member, time)
         - flux (xr.DataArray): W m^-2, dims (member, time)
 
     Returns:
@@ -230,31 +207,6 @@ def plot_alpha_change(ax, change):
     return None
 
 
-def plot_binned(ax, x, y, **style):
-    """
-    The mean of y in bins of x (RSST_BINS), as dots joined by a line.
-
-    Args:
-        - ax (matplotlib.axes.Axes): axis
-        - x (np.ndarray): FIG_SEASON relative SST (K), 1-D
-        - y (np.ndarray): FIG_SEASON shortwave flux anomaly (W m^-2), 1-D
-        - style: passed to ax.plot (color, label)
-
-    Returns:
-        - None
-    """
-
-    ## the bins with enough points, and their means
-    centres, means = src.stats.get_binned_means(
-        x, y, RSST_BINS, min_count=MIN_BIN_COUNT
-    )
-
-    ## dots joined by a line
-    ax.plot(centres, means, marker="o", ms=2.5, lw=1.2, **style)
-
-    return None
-
-
 def plot_scatter(ax, x, y, year):
     """
     Panel (ii), one window: points, binned means and the mean relative SST.
@@ -274,7 +226,9 @@ def plot_scatter(ax, x, y, year):
     ax.scatter(x, y, s=1, alpha=0.15, color=color, rasterized=True)
 
     ## mean of y in bins of x (the curve's shape), connected
-    plot_binned(ax, x, y, c="k", label=str(year))
+    src.plot.plot_binned_means(
+        ax, x, y, RSST_BINS, min_count=MIN_BIN_COUNT, c="k", label=str(year)
+    )
 
     ## where the window sits: its mean relative SST
     ax.axvline(x.mean(), c="k", lw=1, ls="--")
@@ -379,7 +333,16 @@ def plot_figure(change, points, profiles):
 
     ## 2010's binned means on the 2080 panel too, to compare the curves
     x, y = points[MID_YEAR]
-    plot_binned(axs[2], x, y, c=YEAR_COLORS[MID_YEAR], ls="--", label=str(MID_YEAR))
+    src.plot.plot_binned_means(
+        axs[2],
+        x,
+        y,
+        RSST_BINS,
+        min_count=MIN_BIN_COUNT,
+        c=YEAR_COLORS[MID_YEAR],
+        ls="--",
+        label=str(MID_YEAR),
+    )
     axs[2].legend(fontsize=8, frameon=False, handlelength=1.5, loc="lower left")
 
     ## the flux's label once
@@ -482,7 +445,7 @@ if __name__ == "__main__":
     change = alpha.sel(year=END_YEAR) - alpha.sel(year=MID_YEAR)
 
     ## (ii) Niño 3 relative SST and shortwave anomaly, their seasonal means
-    rsst = load_nino3_rsst()
+    rsst = src.data.load_nino3_rsst(TROP_SST)
     flux = src.data.load_F(SW_FLUX, region="3")
     points = get_scatter_data(rsst, flux)
 

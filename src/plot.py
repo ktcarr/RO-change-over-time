@@ -1050,6 +1050,32 @@ def plot_effects_over_time(effects, cases, experiments, rows, figsize=None):
     return fig
 
 
+def plot_binned_means(ax, x, y, bins, min_count=20, **style):
+    """
+    The mean of y in bins of x (src.stats.get_binned_means), as dots joined by
+    a line.
+
+    Args:
+        - ax (matplotlib.axes.Axes): axis
+        - x (np.ndarray): values that are binned, 1-D
+        - y (np.ndarray): values averaged in each bin, 1-D, same length as x
+        - bins (np.ndarray): bin edges, 1-D
+        - min_count (int): fewest points in a bin for its mean to be drawn
+        - style: passed to ax.plot (color, line style, label)
+
+    Returns:
+        - None
+    """
+
+    ## the bins with enough points, and their means
+    centres, means = src.stats.get_binned_means(x, y, bins, min_count=min_count)
+
+    ## dots joined by a line
+    ax.plot(centres, means, marker="o", ms=2.5, lw=1.2, **style)
+
+    return None
+
+
 def plot_season_window_scatter(
     x, y, xlabel, ylabel, bins, seasons, years, window_size=480, min_count=20
 ):

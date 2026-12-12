@@ -1457,9 +1457,9 @@ def get_cloud_alpha_profile(tag, years):
           T2, T3, per kelvin (as get_cloud_alpha):
             - "total" (alpha*), "cldlow", "cldmed", "cldhgh" (High*), "resid"
               (total minus the three): positive damps T; T1 in yr^-1
-            - "beta_mid": mid cloud's response to T, C_mid = beta_1 T +
-              beta_2 T^2 + beta_3 T^3 (T1 in % K^-1, positive: more mid cloud
-              over a warm Niño 3)
+            - "beta_low", "beta_mid": low and mid cloud's response to T,
+              C = beta_1 T + beta_2 T^2 + beta_3 T^3 (T1 in % K^-1, positive:
+              more cloud over a warm Niño 3)
     """
 
     ## the case's settings, and its folder (running the case if needed)
@@ -1501,7 +1501,7 @@ def get_cloud_alpha_profile(tag, years):
     obs = (obs.groupby("time.month") - center).drop_vars("month").load()
 
     ## one longitude at a time (the regressions take (member, year, time))
-    names = ["total"] + src.data.CLOUD_VARNAMES + ["resid", "beta_mid"]
+    names = ["total"] + src.data.CLOUD_VARNAMES + ["resid", "beta_low", "beta_mid"]
     profiles = []
     for lon in obs.longitude.values:
         obs_x = obs.sel(longitude=lon, drop=True)
@@ -1531,7 +1531,9 @@ def get_cloud_alpha_profile(tag, years):
         ## what the three clouds don't explain
         Q["resid"] = Q["total"] - Q["cldlow"] - Q["cldmed"] - Q["cldhgh"]
 
-        ## mid cloud itself (%), whose fit is minus its response to T
+        ## low and mid cloud themselves (%), whose fits are minus their
+        ## responses to T
+        Q["beta_low"] = center_like_case(obs_x["cldlow"], case)
         Q["beta_mid"] = center_like_case(obs_x["cldmed"], case)
 
         ## fit each on T as the case's alpha
@@ -1545,6 +1547,7 @@ def get_cloud_alpha_profile(tag, years):
     alpha = xr.concat(profiles, dim=obs.longitude)
 
     ## the cloud response: minus the fit (fit_case_alpha's alpha damps T)
+    alpha["beta_low"] = -alpha["beta_low"]
     alpha["beta_mid"] = -alpha["beta_mid"]
 
     ## T's terms per kelvin: coefficient n is divided by T_scale^(n-1)

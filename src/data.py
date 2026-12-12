@@ -243,6 +243,33 @@ def load_T3_anom(t_source="sst"):
     return T3_anom.rename("T_3")
 
 
+def load_nino3_rsst(trop_var="trop_sst_15"):
+    """
+    Monthly Niño 3 relative SST: Niño 3 SST minus the tropical-mean SST, both
+    totals (ensemble mean included, so the forced change is in it).
+
+    Args:
+        - trop_var (str): the tropical mean subtracted, a variable of
+          trop_sst.nc (default: 15°S-15°N, all longitudes, ocean only)
+
+    Returns:
+        - rsst (xr.DataArray): K, dims (member, time), 1850-2100
+    """
+
+    ## Niño 3 SST (total), to December 2100 as the other data
+    fp = pathlib.Path(os.environ["DATA_FP"], "cesm", "Th.nc")
+    T3 = xr.open_dataset(fp)["T_3"].sel(time=slice(None, "2100-12"))
+
+    ## the tropical-mean SST
+    fp = pathlib.Path(os.environ["DATA_FP"], "cesm", "trop_sst.nc")
+    trop = xr.open_dataset(fp)[trop_var]
+
+    ## relative SST
+    rsst = T3 - trop
+
+    return rsst
+
+
 def load_eli(varname="eli_05"):
     """
     Monthly ENSO longitude index (ELI) anomalies (ensemble mean removed): the
